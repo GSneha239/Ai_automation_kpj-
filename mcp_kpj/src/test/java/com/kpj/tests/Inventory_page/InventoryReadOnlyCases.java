@@ -105,6 +105,7 @@ public abstract class InventoryReadOnlyCases extends DevHisBase {
 
     /** Runs one case; an exception becomes FAIL (AUTOMATION ERROR). A screenshot follows every case; FAIL / BLOCKED also get a PNG file. */
     protected Case tc(String id, String scenario, String steps, String expected, Supplier<Outcome> body) {
+        startOrder.add(id);
         Case c = new Case(id, scenario, steps, expected);
         long t0 = System.currentTimeMillis();
         log("---- " + id + " " + scenario);
@@ -133,6 +134,32 @@ public abstract class InventoryReadOnlyCases extends DevHisBase {
         log(String.format("%-8s [%-7s] %s -> %s", id, c.status, scenario, oneLine(c.actual, 600)));
         System.out.printf("  %-8s [%-7s] %s%n", id, c.status, scenario);
         return c;
+    }
+
+    // ======================================================================= optional: report rows in execution order
+
+    /** Case IDs in the order the cases started. */
+    private final List<String> startOrder = new ArrayList<>();
+
+    /**
+     * {@code true} = the HTML report lists the cases in the order they ran instead of sorted by ID. Default {@code false}: the report (and the
+     * JUnit dynamic tests, the summary file and the log) stay sorted by ID exactly as before. A subclass opts in by overriding this.
+     */
+    protected boolean reportInExecutionOrder() { return false; }
+
+    @Override
+    protected List<String[]> reportStepOrder(List<String[]> recorded) {
+        if (!reportInExecutionOrder()) return recorded;
+        List<String[]> out = new ArrayList<>(recorded.size());
+        List<String[]> rest = new ArrayList<>(recorded);
+        for (String id : startOrder) {
+            for (Iterator<String[]> it = rest.iterator(); it.hasNext(); ) {
+                String[] row = it.next();   // report row name = "<id> - <scenario>" (see flush)
+                if (row[1] != null && (row[1].equals(id) || row[1].startsWith(id + " - "))) { out.add(row); it.remove(); break; }
+            }
+        }
+        out.addAll(rest);                   // anything not started through tc keeps its place at the end
+        return out;
     }
 
     protected void log(String line) {

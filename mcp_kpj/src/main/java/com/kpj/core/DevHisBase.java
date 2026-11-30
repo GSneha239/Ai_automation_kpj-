@@ -286,6 +286,7 @@ public abstract class DevHisBase {
 
     public void start() {
         Reasons.clear(); // a prior test in the same JVM must not leak its pending reasons into this one
+        executedAt = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss"));
         if (attached) return; // shared browser already provided
         pw = Playwright.create();
         browser = pw.chromium().launch(launchOptions());
@@ -710,6 +711,35 @@ public abstract class DevHisBase {
     /** Set report metadata (call early in body() so a report can be written even on failure). */
     public void meta(String title, String module, String note) { rTitle = title; rModule = module; rNote = note; }
 
+    // ---- optional: the full REPORT_TEMPLATE.html layout (opt-in per test) ------------------------------------------------------------
+    // A test that calls useTemplateReport(...) gets the template's exact Test Summary (Test Case / Application URL / Total Steps / Passed /
+    // Manual / Failed / Overall Result), an Executed / Tester header line, step_N.png screenshot links, step-named screenshot captions and a
+    // separate Known Defects section; its other addSummary(...) rows move to an "Execution Details" table. Tests that never call it keep the
+    // classic layout from HtmlReport.write(...) unchanged.
+    private boolean templateReport = false;
+    private String templateTestCase = "";
+    private String executedAt = "";
+    private final List<Object[]> knownDefects = new ArrayList<>(); // {defect, manual observation, automated check, Supplier<String> automated status}
+
+    /** Write this test's report in the full REPORT_TEMPLATE.html layout; {@code testCaseName} fills the summary's "Test Case" row. */
+    public void useTemplateReport(String testCaseName) { templateReport = true; templateTestCase = testCaseName == null ? "" : testCaseName; }
+
+    /**
+     * Record a MANUALLY OBSERVED defect for the report's Known Defects section (template layout only). It is never counted as a step.
+     * {@code automatedStatus} is read when the report is written: the status of the automated check that covers the defect
+     * (PASS / FAIL / BLOCKED / NOT RUN), or e.g. "NOT AUTOMATED" when none does; {@code null} = not automated.
+     */
+    public void addKnownDefect(String defect, String manualObservation, String automatedCheck, java.util.function.Supplier<String> automatedStatus) {
+        knownDefects.add(new Object[]{defect, manualObservation, automatedCheck, automatedStatus});
+    }
+
+    /**
+     * Order of the steps in the HTML report. Default: as recorded (unchanged for every existing test). A test may override this to present the
+     * rows in another order (e.g. the order its checks executed); it must return the same rows. The report numbers the rows 1..N in the
+     * returned order, so each Screenshot link still points at its own image.
+     */
+    protected List<String[]> reportStepOrder(List<String[]> recorded) { return recorded; }
+
     /** Append a Test-Summary key/value row (call anytime during body()). */
     public void addSummary(String key, String value) { summaryRows.add(new String[]{key, value}); }
 
@@ -883,7 +913,29 @@ public abstract class DevHisBase {
         boolean anyFailed = false;
         for (String[] s : steps) if ("FAIL".equalsIgnoreCase(s[5])) { anyFailed = true; break; }
         if (anyFailed) summaryRows.addAll(diagnosticRows);
-        HtmlReport.write(reportDir, reportFile, rTitle, BASE, rModule, rNote, summaryRows, steps);
+        List<String[]> reportSteps = steps;
+        try {
+            List<String[]> recorded = new ArrayList<>(steps);
+            List<String[]> ordered = reportStepOrder(recorded);
+            if (ordered != null && ordered != recorded && ordered.size() == steps.size()) {   // default (returns its argument): rows used exactly as recorded
+                reportSteps = new ArrayList<>();
+                int n = 0;
+                for (String[] s : ordered) { String[] c = s.clone(); c[0] = String.valueOf(++n); reportSteps.add(c); }
+            }
+        } catch (Throwable t) { System.out.println("[" + testId + "] report step order kept as recorded: " + t); }
+        if (templateReport) {
+            List<String[]> defects = new ArrayList<>();
+            for (Object[] d : knownDefects) {
+                String st;
+                try { st = d[3] == null ? "NOT AUTOMATED" : String.valueOf(((java.util.function.Supplier<?>) d[3]).get()); }
+                catch (Throwable t) { st = "NOT RUN"; }
+                defects.add(new String[]{String.valueOf(d[0]), String.valueOf(d[1]), d[2] == null ? "" : String.valueOf(d[2]), st});
+            }
+            HtmlReport.writeTemplate(reportDir, reportFile, rTitle, BASE, rModule, rNote, templateTestCase.isBlank() ? rTitle : templateTestCase,
+                    executedAt, USER, summaryRows, reportSteps, defects);
+        } else {
+            HtmlReport.write(reportDir, reportFile, rTitle, BASE, rModule, rNote, summaryRows, reportSteps);
+        }
         System.out.println("Report: " + reportDir.resolve(reportFile).toAbsolutePath());
 
         // Machine-readable per-step result for the CI aggregator (ReportAggregator):
