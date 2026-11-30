@@ -1,0 +1,9 @@
+Module	Menu path	Screen	Route	Status	Existing script	Note	Suggested folder
+Rehab	Rehab > Referral List HIS	Referral List HIS	https://nhisrehabtest.sancyberhad.com/Sso/SsoLogin?returnUrl=%2F%23%2FReferralListHIS	LEFT OUT		New module "Rehab" (new in the menu). Opens the separate NHIS Rehab site (nhisrehabtest) in a new tab through SSO	tests/Rehab_page (new)
+Billing	Billing > Credit Note Refund	Credit Note Refund	/CreditNoteRefund	LEFT OUT		New in the menu	tests/Billing_page
+Ancillary Services	Ancillary Services > MRD > SMRPDashboard	SMRPDashboard	/SMRPDashboard	LEFT OUT		New in the menu	tests/AncillaryServices_page/MRD_page
+Ancillary Services	Ancillary Services > MRD > SMRPSubmission	SMRPSubmission	/SMRPSubmission	LEFT OUT		New in the menu	tests/AncillaryServices_page/MRD_page
+System Access Configuration	System Configuration > P/L reports	P/L reports	(HTML view, menu id 11071)	LEFT OUT		New in the menu. No route: the entry opens a report view (SetTitleOfHTMLView), href is "#"	tests/SystemConfiguration_page
+Application Configuration	Application Configuration > Billing > SurchargeMarkupMaster	SurchargeMarkupMaster	/SurchargeMarkupList	LEFT OUT		New in the menu	tests/ApplicationConfiguration_page/Billing_page
+Application Configuration	Application Configuration > General > Data Subject Requests (PDPA)	Data Subject Requests (PDPA)	/DataSubjectRequestList	LEFT OUT		New in the menu	tests/ApplicationConfiguration_page/General_page
+Application Configuration	Application Configuration > Nursing > AllergenType	AllergenType	/AllergenType	LEFT OUT		New in the menu	tests/ApplicationConfiguration_page/Nursing_page

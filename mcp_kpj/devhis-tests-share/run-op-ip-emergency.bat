@@ -25,7 +25,7 @@ REM  Usage:
 REM    run-op-ip-emergency.bat              Run all 10 flows
 REM    set OUTDIR=my-folder & run-op-ip-emergency.bat    Run into a different report folder
 REM
-REM  Reports:  %OUTDIR%\reports\<Page>.html   +   %OUTDIR%\FAILED_STEPS.html
+REM  Reports:  %OUTDIR%\reports\<Page>.html   +   %OUTDIR%\SUMMARY_REPORT.html
 REM  Exit code: 0 = all steps passed, 1 = one or more steps FAILED.
 REM ============================================================================
 setlocal
@@ -94,11 +94,11 @@ echo.
 echo ============================================================
 echo   Module           : %MODULE%
 echo   Per-flow reports : %CD%\%OUTDIR%\reports\
-echo   FAILED steps     : %CD%\%OUTDIR%\FAILED_STEPS.html
+echo   Summary report   : %CD%\%OUTDIR%\SUMMARY_REPORT.html
 if "%FAILEXIT%"=="0" (
   echo   RESULT           : ALL STEPS PASSED
 ) else (
-  echo   RESULT           : SOME STEPS FAILED  ^(see FAILED_STEPS.html^)
+  echo   RESULT           : SOME STEPS FAILED  ^(see SUMMARY_REPORT.html^)
 )
 echo ============================================================
 pause

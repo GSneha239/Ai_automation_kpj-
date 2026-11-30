@@ -10,7 +10,7 @@ REM    run.bat Op_Page.Appointment.AppointmentListTest  Run one flow (package pa
 REM
 REM  Reports (OUTDIR defaults to test-output; run-klg.bat overrides to test-output-klg):
 REM    %OUTDIR%\reports\<Page>.html     per-flow report (with screenshots)
-REM    %OUTDIR%\FAILED_STEPS.html       consolidated FAILED steps + page name
+REM    %OUTDIR%\SUMMARY_REPORT.html       consolidated summary: every page run + its failed steps
 REM
 REM  Exit code: 0 = all steps passed, 1 = one or more steps FAILED.
 REM ============================================================================
@@ -109,6 +109,7 @@ if "%~1"=="" (
     com.kpj.tests.Investigation_page
     com.kpj.tests.OT_page
     com.kpj.tests.Report_page
+    com.kpj.tests.Pharmacy_page
   ) do (
     echo.
     echo ---- module: %%M ----
@@ -159,11 +160,11 @@ if exist "%OUTDIR%\aggregate-exit.txt" set /p FAILEXIT=<"%OUTDIR%\aggregate-exit
 echo.
 echo ============================================================
 echo   Per-flow reports : %CD%\%OUTDIR%\reports\
-echo   FAILED steps     : %CD%\%OUTDIR%\FAILED_STEPS.html
+echo   Summary report   : %CD%\%OUTDIR%\SUMMARY_REPORT.html
 if "%FAILEXIT%"=="0" (
   echo   RESULT           : ALL STEPS PASSED
 ) else (
-  echo   RESULT           : SOME STEPS FAILED  ^(see FAILED_STEPS.html^)
+  echo   RESULT           : SOME STEPS FAILED  ^(see SUMMARY_REPORT.html^)
 )
 echo ============================================================
 REM  Automatic post-run analysis of THIS run's fresh results (analysis + proposal only; never applies). Always returns; the exit

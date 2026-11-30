@@ -10,7 +10,7 @@ REM      TC01_MAB                          (Multiple Appointment Booking)
 REM      OP_ExistingPatientAppointment     (Existing)
 REM
 REM  Reports : test-output-appointment-dsh\reports\<Page>.html
-REM            test-output-appointment-dsh\FAILED_STEPS.html
+REM            test-output-appointment-dsh\SUMMARY_REPORT.html
 REM  Exit code: 0 = all steps passed, 1 = one or more steps FAILED.
 REM
 REM  Just double-click this file. The module list lives in module-runner.bat.

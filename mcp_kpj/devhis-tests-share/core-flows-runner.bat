@@ -29,7 +29,7 @@ REM      core-flows-runner.bat devhis                 -> Malaysian  -> test-outp
 REM      core-flows-runner.bat devhis Australian      -> Australian -> test-output-core-devhis-australian\
 REM
 REM  Reports:  test-output-core-<env>\reports\<Page>.html
-REM            test-output-core-<env>\FAILED_STEPS.html
+REM            test-output-core-<env>\SUMMARY_REPORT.html
 REM  Exit code: 0 = all steps passed, 1 = one or more steps FAILED.
 REM ============================================================================
 setlocal
@@ -149,11 +149,11 @@ echo.
 echo ============================================================
 echo   Environment      : %ENVLABEL%
 echo   Per-flow reports : %CD%\%OUTDIR%\reports\
-echo   FAILED steps     : %CD%\%OUTDIR%\FAILED_STEPS.html
+echo   Summary report   : %CD%\%OUTDIR%\SUMMARY_REPORT.html
 if "%FAILEXIT%"=="0" (
   echo   RESULT           : ALL STEPS PASSED
 ) else (
-  echo   RESULT           : SOME STEPS FAILED  ^(see FAILED_STEPS.html^)
+  echo   RESULT           : SOME STEPS FAILED  ^(see SUMMARY_REPORT.html^)
 )
 echo ============================================================
 REM  Automatic post-run analysis of THIS pass's fresh results (analysis + proposal only; never applies). Each pass has its own

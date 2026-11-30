@@ -19,7 +19,7 @@ REM      run-ot-devhis.bat            run-ot-klg.bat            run-ot-dsh.bat
 REM
 REM  Runs EVERY flow in the module's package, into its own folder:
 REM      test-output-<module>-<env>\reports\<Page>.html
-REM      test-output-<module>-<env>\FAILED_STEPS.html
+REM      test-output-<module>-<env>\SUMMARY_REPORT.html
 REM
 REM  Every module also has a run-<module>-nhistest.bat for the NHIS Test environment
 REM  (https://nhistest.sancyberhad.com).
@@ -146,11 +146,11 @@ echo ============================================================
 echo   Module           : %MODULE%
 echo   Environment      : %ENVLABEL%
 echo   Per-flow reports : %CD%\%OUTDIR%\reports\
-echo   FAILED steps     : %CD%\%OUTDIR%\FAILED_STEPS.html
+echo   Summary report   : %CD%\%OUTDIR%\SUMMARY_REPORT.html
 if "%FAILEXIT%"=="0" (
   echo   RESULT           : ALL STEPS PASSED
 ) else (
-  echo   RESULT           : SOME STEPS FAILED  ^(see FAILED_STEPS.html^)
+  echo   RESULT           : SOME STEPS FAILED  ^(see SUMMARY_REPORT.html^)
 )
 echo ============================================================
 REM  Automatic post-run analysis of THIS run's fresh results (analysis + proposal only; never applies). Always returns; the exit

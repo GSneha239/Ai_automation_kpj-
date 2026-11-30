@@ -4,7 +4,7 @@ REM  DevHIS Playwright flows - OP module runner (no Maven needed)
 REM  Runs every flow under com.kpj.tests.Op_Page
 REM  Keep this next to mcp-kpj-1.0.0-shaded.jar.
 REM
-REM  Reports:  %OUTDIR%\reports\<Page>.html   +   %OUTDIR%\FAILED_STEPS.html
+REM  Reports:  %OUTDIR%\reports\<Page>.html   +   %OUTDIR%\SUMMARY_REPORT.html
 REM  Exit code: 0 = all steps passed, 1 = one or more steps FAILED.
 REM ============================================================================
 setlocal
@@ -58,11 +58,11 @@ echo.
 echo ============================================================
 echo   Module           : %MODULE%
 echo   Per-flow reports : %CD%\%OUTDIR%\reports\
-echo   FAILED steps     : %CD%\%OUTDIR%\FAILED_STEPS.html
+echo   Summary report   : %CD%\%OUTDIR%\SUMMARY_REPORT.html
 if "%FAILEXIT%"=="0" (
   echo   RESULT           : ALL STEPS PASSED
 ) else (
-  echo   RESULT           : SOME STEPS FAILED  ^(see FAILED_STEPS.html^)
+  echo   RESULT           : SOME STEPS FAILED  ^(see SUMMARY_REPORT.html^)
 )
 echo ============================================================
 pause

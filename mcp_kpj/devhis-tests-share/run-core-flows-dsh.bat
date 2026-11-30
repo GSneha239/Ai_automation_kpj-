@@ -14,7 +14,7 @@ REM  Or name the nationality (ADJECTIVAL, as the dropdown spells it):
 REM      run-core-flows-dsh.bat American
 REM
 REM  Reports    : test-output-core-dsh*\reports\<Page>.html
-REM  FAILED list: test-output-core-dsh*\FAILED_STEPS.html
+REM  FAILED list: test-output-core-dsh*\SUMMARY_REPORT.html
 REM  Exit code  : 0 = every step of BOTH passes passed, 1 = something failed.
 REM  The screen list lives in core-flows-runner.bat.
 REM ============================================================================

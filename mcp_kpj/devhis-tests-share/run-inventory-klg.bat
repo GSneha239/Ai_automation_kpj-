@@ -4,7 +4,7 @@ REM  Inventory module  ->  KLG QA - https://klg-nhisqa.kpjhealth.com.my (user Po
 REM
 REM  Runs EVERY flow under com.kpj.tests.Inventory_page
 REM  Reports : test-output-inventory-klg\reports\<Page>.html
-REM            test-output-inventory-klg\FAILED_STEPS.html
+REM            test-output-inventory-klg\SUMMARY_REPORT.html
 REM  Exit code: 0 = all steps passed, 1 = one or more steps FAILED.
 REM
 REM  Just double-click this file. The module list lives in module-runner.bat.

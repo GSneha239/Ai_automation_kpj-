@@ -107,7 +107,7 @@ Double-click  run-<module>-<environment>.bat  - every module x 4 environments
    Report           run-report-devhis|klg|dsh|nhistest.bat         Report_page
 
 Each writes to its own folder:  test-output-<module>-<environment>\
-e.g.  run-ip-klg.bat  ->  test-output-ip-klg\reports\  +  FAILED_STEPS.html
+e.g.  run-ip-klg.bat  ->  test-output-ip-klg\reports\  +  SUMMARY_REPORT.html
 
 The module list and the environment URLs live ONCE in module-runner.bat - add a
 module there and all four environments follow. Do NOT run module-runner.bat
@@ -166,8 +166,8 @@ After a run (relative to the folder you ran it in):
 
    2) Consolidated FAILED-STEPS report (only the steps that FAILED, with the
       page name, the step, what was expected, and the actual reason):
-          <OUTDIR>\FAILED_STEPS.html
-      Open it with:   start test-output-ip-klg\FAILED_STEPS.html
+          <OUTDIR>\SUMMARY_REPORT.html
+      Open it with:   start test-output-ip-klg\SUMMARY_REPORT.html
 
    3) Pass/fail exit code (for CI pipelines):
           <OUTDIR>\aggregate-exit.txt   ->  0 = all passed, 1 = failures

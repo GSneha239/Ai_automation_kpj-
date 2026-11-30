@@ -4,7 +4,7 @@ REM  Report module  ->  NHIS Test - https://nhistest.sancyberhad.com (admin Tieb
 REM
 REM  Runs EVERY flow under com.kpj.tests.Report_page
 REM  Reports : test-output-report-nhistest\reports\<Page>.html
-REM            test-output-report-nhistest\FAILED_STEPS.html
+REM            test-output-report-nhistest\SUMMARY_REPORT.html
 REM  Exit code: 0 = all steps passed, 1 = one or more steps FAILED.
 REM
 REM  Just double-click this file. The module list lives in module-runner.bat.

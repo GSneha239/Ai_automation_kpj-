@@ -31,7 +31,7 @@ for (const [env, label] of Object.entries(envs)) {
     'REM      run-core-flows-' + env + '.bat American',
     'REM',
     'REM  Reports    : ' + out + '*' + BS + 'reports' + BS + '<Page>.html',
-    'REM  FAILED list: ' + out + '*' + BS + 'FAILED_STEPS.html',
+    'REM  FAILED list: ' + out + '*' + BS + 'SUMMARY_REPORT.html',
     'REM  Exit code  : 0 = every step of BOTH passes passed, 1 = something failed.',
     'REM  The screen list lives in core-flows-runner.bat.',
     'REM ============================================================================',

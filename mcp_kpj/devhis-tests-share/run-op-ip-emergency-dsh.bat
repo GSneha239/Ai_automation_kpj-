@@ -16,7 +16,7 @@ REM  Usage:
 REM    run-op-ip-emergency-dsh.bat        Run all 10 flows on DSH QA
 REM
 REM  Reports:  test-output-op-ip-emergency-dsh\reports\<Page>.html
-REM            test-output-op-ip-emergency-dsh\FAILED_STEPS.html
+REM            test-output-op-ip-emergency-dsh\SUMMARY_REPORT.html
 REM  Exit code: 0 = all steps passed, 1 = one or more steps FAILED.
 REM ============================================================================
 setlocal
