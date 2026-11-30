@@ -522,6 +522,9 @@ public class District extends BasePage {
             lastListCheck = "could not read the list: " + e.getMessage().split("\n")[0];
         }
         System.out.println("District: list check -> " + lastListCheck);
-        return lastListCheck.contains("FOUND:");
+        // "FOUND (grid data, row not drawn)" is still a real confirmation — the record is in the grid's own data
+        // model, ui-grid's virtualisation just didn't render it into the DOM at this scroll position/page. That is
+        // a rendering limitation of the check, not evidence the save failed (same accepted pattern as CurrencyMaster).
+        return lastListCheck.contains("FOUND:") || lastListCheck.contains("FOUND (grid data");
     }
 }

@@ -82,7 +82,11 @@ public class LoanSupplierReturnNote extends BasePage {
 
     // ---- navigation ------------------------------------------------------
 
-    /** Application menu &rarr; Inventory &rarr; Purchase &rarr; Loan Supplier Return Note. */
+    /** Application menu &rarr; Inventory &rarr; Purchase &rarr; <b>Loan Out &amp; Returns</b> (confirmed live,
+     *  2026-11-30: the menu item that was "Loan Supplier Return Note" has been renamed — same screen, same
+     *  fields (Supplier select, Search Item button opening the transaction-search dialog), route
+     *  {@code #/add-LoanGoodsReturnNote} reached via {@code #/LoanGoodsReturnNoteList} + New — only the menu
+     *  label changed, matching the same renaming pattern already seen on other screens in this module). */
     public boolean navigateViaMenu(String baseUrl) {
         try { page.waitForFunction("() => window.angular", null,
                 new Page.WaitForFunctionOptions().setTimeout(20000)); } catch (Exception ignore) { }
@@ -94,7 +98,7 @@ public class LoanSupplierReturnNote extends BasePage {
             lastMenu = describeMenu();
             href = page.evaluate("() => {" + JS
                     + " const a=[...document.querySelectorAll('a[href]')]"
-                    + "   .find(x=>/^\\s*loan\\s*supplier\\s*return\\s*note\\s*$/i.test(norm(x.textContent)));"
+                    + "   .find(x=>/^\\s*loan\\s*(supplier\\s*return\\s*note|out\\s*(&|and)?\\s*returns?)\\s*$/i.test(norm(x.textContent)));"
                     + " if(!a) return ''; a.id='__lsrnMenu'; return a.getAttribute('href')||''; }");
             if (href != null && !href.toString().isEmpty()) break;
             page.waitForTimeout(1500);

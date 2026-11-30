@@ -257,10 +257,11 @@ public class ReceiveIssueItem extends InventoryReadOnlyCases {
                 });
 
         tc("RII-12", "Verify mandatory field validations",
-                "1. Confirm the form holds no transfer and no item. 2. Click Save with Transferred From empty. 3. Choose a Transferred From store (still no item),"
-                        + " click Save again. (Any save request is aborted by the read-only guard.)",
-                "Step 2: \"Please Select Transferred From\"-type message; step 3: \"Please add at least one item\"-type message; no save request is sent and no"
-                        + " success message appears.",
+                "1. Confirm the form holds no transfer and no item. 2. Click Save with Transferred From empty. 3. Choose a Transferred From store (still no item,"
+                        + " Received To empty), click Save again. 4. Choose a Received To store too (still no item), click Save a third time."
+                        + " (Any save request is aborted by the read-only guard.)",
+                "Step 2: \"Please Select Transferred From\"-type message; step 3: \"Please Select Received To\"-type message; step 4: \"Please add at least one"
+                        + " item\"-type message; no save request is sent and no success message appears.",
                 () -> {
                     if (!ADD_STATE.equals(ri.currentState()) && !ri.goState(ADD_STATE)) return blocked("The add form could not be opened (see RII-11).");
                     int rows = ri.gridRows(ADD_GRID);
@@ -281,9 +282,27 @@ public class ReceiveIssueItem extends InventoryReadOnlyCases {
                     ri.clickSaveForValidation("Transferred From set but no transfer/item listed");
                     List<String> m2 = ri.messages(2500);
                     ri.dismissBoxes();
+                    // Live behaviour: the app validates Received To BEFORE it checks for at least one item — a
+                    // third, intermediate required field this case originally did not account for.
+                    boolean needsReceivedTo = mentions(m2, "received to");
+                    List<String> m3 = m2;
+                    String receivedToStore = "";
+                    if (needsReceivedTo) {
+                        List<String> rtOpts = ri.options(ADD_RECEIVED_TO);
+                        receivedToStore = rtOpts.stream().filter(o -> !o.equalsIgnoreCase(store)).findFirst().orElse("");
+                        if (receivedToStore.isEmpty()) return blocked("Received To has no other store to choose. Second Save gave " + m2);
+                        ri.choose(ADD_RECEIVED_TO, receivedToStore);
+                        if (ri.gridRows(ADD_GRID) > 0) return blocked("Choosing Received To \"" + receivedToStore + "\" listed transfers; Save was not clicked again. Second Save gave " + m2);
+                        ri.clearMessages();
+                        ri.clickSaveForValidation("Transferred From and Received To set but no transfer/item listed");
+                        m3 = ri.messages(2500);
+                        ri.dismissBoxes();
+                    }
                     List<String> writes = writesSince(w0);
-                    boolean ok = mentions(m1, "transferred from|select") && mentions(m2, "item") && writes.isEmpty() && !success(m1) && !success(m2);
+                    boolean ok = mentions(m1, "transferred from|select") && (needsReceivedTo ? mentions(m2, "received to") : mentions(m2, "item"))
+                            && mentions(m3, "item") && writes.isEmpty() && !success(m1) && !success(m2) && !success(m3);
                     return verdict(ok, "Save on empty form -> " + m1 + "; with Transferred From \"" + store + "\" and no item -> " + m2
+                            + (needsReceivedTo ? "; with Received To \"" + receivedToStore + "\" too and still no item -> " + m3 : "")
                             + (writes.isEmpty() ? "; no save request sent" : "; save request SENT (aborted by the guard): " + writes));
                 });
 

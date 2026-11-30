@@ -57,16 +57,32 @@ public class DaySpecificMenu extends DevHisBase {
         LocalDate from = LocalDate.now();
         LocalDate to = from.plusMonths(1).plusDays(15);
 
-        String meal = dm.selectMealType(List.of("Lunch", "Evening Snacks", "Dinner"));
+        // Try every candidate meal type for a free day BEFORE committing to one — checking only the single
+        // (often randomly-first) meal type the dropdown picked meant that once ITS week filled up (the 1.5-month
+        // window overlaps almost every prior run's), the test fell back to Monday and collided with an existing
+        // menu, even though another meal type still had a free day.
+        List<String> preferredMeals = List.of("Lunch", "Evening Snacks", "Dinner");
+        List<String[]> existing = dm.existingMenus();
+        String pickedMeal = "", pickedDay = "";
+        for (String candidate : preferredMeals) {
+            for (String d : com.kpj.pages.AncillaryServices_page.KitchenMenu_page.DaySpecificMenu.DAYS) {
+                if (!com.kpj.pages.AncillaryServices_page.KitchenMenu_page.DaySpecificMenu.overlaps(existing, candidate, d, from, to)) {
+                    pickedMeal = candidate; pickedDay = d; break;
+                }
+            }
+            if (!pickedMeal.isEmpty()) break;
+        }
+
+        String meal = dm.selectMealType(pickedMeal.isEmpty() ? preferredMeals : List.of(pickedMeal));
         step("Select meal type", "Select the Meal Type", "A meal type is selected",
                 !meal.isEmpty() ? "Meal Type \"" + meal + "\" selected (a name the list offers only once; \"Breakfast\" is offered " + dm.optionNames("DaySpecificMenu.MealTypeId").stream().filter(x -> x.equalsIgnoreCase("Breakfast")).count() + " times)"
                         : "Problem — " + dm.problems, !meal.isEmpty() ? "PASS" : "FAIL");
         if (meal.isEmpty()) { addSummary("Result", "FAILED — meal type: " + dm.problems); return; }
 
-        String freeDay = dm.freeDay(meal, from, to);
+        String freeDay = pickedDay.isEmpty() ? dm.freeDay(meal, from, to) : pickedDay;
         String day = dm.selectDay(freeDay.isEmpty() ? "Monday" : freeDay);
         step("Select day", "Select the Day", "A day is selected",
-                !day.isEmpty() ? "Day \"" + day + "\" selected" + (freeDay.isEmpty() ? " (every day already has a " + meal + " menu in that period; Monday used)" : " (the first day with no " + meal + " menu covering " + from.format(dmy) + " - " + to.format(dmy) + ")")
+                !day.isEmpty() ? "Day \"" + day + "\" selected" + (freeDay.isEmpty() ? " (every day already has a menu of every candidate meal type in that period; Monday used)" : " (the first day with no " + meal + " menu covering " + from.format(dmy) + " - " + to.format(dmy) + ")")
                         : "Problem — " + dm.problems, !day.isEmpty() ? "PASS" : "FAIL");
         if (day.isEmpty()) { addSummary("Result", "FAILED — day: " + dm.problems); return; }
 

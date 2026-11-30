@@ -157,9 +157,16 @@ public class OpdBill extends BasePage {
 
     // ---- broken custom autocomplete workaround (same defect as OpdCharges) ----
 
+    /** Confirmed live: {@code #txtServiceName} does not exist inside the Procedure popup — its own Procedure Name
+     *  box is {@code #txtProcedureServiceName}, bound to the scope's {@code AutoCompleteOptionsForProcedureServiceName}
+     *  (not the generic {@code AutoCompleteOptionsForServiceName}, which is a *different* field's autocomplete on
+     *  this shared controller scope and throws if called against this element). With the old selector/property,
+     *  this silently picked nothing every time (returned "", not caught by {@link #addProcedure}'s "" check) — the
+     *  popup then closed on a genuinely empty form, which Save's own validation later rejects, reopening the same
+     *  popup forever. */
     private String pickViaAutoComplete(String inputSelector, String query) {
         Object r = page.evaluate("(a) => { const n=document.querySelector(a.sel); if(!n) return null; const A=window.angular; const s=A.element(n).scope();"
-                + " const o=s.AutoCompleteOptionsForServiceName; if(!o) return null;"
+                + " const o=s.AutoCompleteOptionsForProcedureServiceName; if(!o) return null;"
                 + " return o.data(a.q).then(items => { const item=(items||[])[0]; if(!item) return null; o.itemSelected({item}); try{s.$apply&&s.$apply();}catch(e){}"
                 + "   return { code:item.ServiceCode||'', name:item.ServiceName||'' }; }); }",
                 java.util.Map.of("sel", inputSelector, "q", query));
@@ -199,22 +206,35 @@ public class OpdBill extends BasePage {
         page.evaluate("() => { const b=[...document.querySelectorAll('[ng-click]')].find(x=>/openProcedurePopup/.test(x.getAttribute('ng-click')||'') && x.offsetParent!==null); if(b) b.click(); }");
         try { page.waitForFunction("() => [...document.querySelectorAll('.modal')].some(m=>m.offsetParent!==null && /Procedure Details/i.test(m.textContent||''))", null, new Page.WaitForFunctionOptions().setTimeout(8000)); } catch (Exception ignore) { }
         waitForAngular(500);
-        String picked = pickViaAutoComplete(".modal #txtServiceName", query);
-        if (picked.equals("|")) { System.out.println("addProcedure: no procedure matched '" + query + "'"); return ""; }
+        String picked = pickViaAutoComplete(".modal #txtProcedureServiceName", query);
+        // "" (the field/autocomplete wasn't found at all) is just as much a no-pick as "|" (found the field but no
+        // match) — both used to let addProcedure() carry on and Ok an empty form, which is what silently produced
+        // a bill with no procedure ever really attached (see pickViaAutoComplete's Javadoc).
+        if (picked.isEmpty() || picked.equals("|")) { System.out.println("addProcedure: no procedure matched '" + query + "'"); return ""; }
         lastProcedure = picked;
         try { page.waitForFunction("() => [...document.querySelectorAll('.modal table select')].filter(s=>s.offsetParent!==null).length > 0", null, new Page.WaitForFunctionOptions().setTimeout(6000)); } catch (Exception ignore) { }
         waitForAngular(500);
-        Object n = page.evaluate("() => { const sels=[...document.querySelectorAll('.modal table select')].filter(s=>s.offsetParent!==null); sels.forEach((s,i)=>s.id='__docSel'+i); return sels.length; }");
-        int rows = n instanceof Number ? ((Number) n).intValue() : 0;
-        for (int i = 0; i < rows; i++) {
-            try {
-                com.microsoft.playwright.Locator sel = page.locator("#__docSel" + i);
-                int optIdx = (int) sel.evaluate("(e) => [...e.options].findIndex(o=>o.value && (o.textContent||'').trim() && (o.textContent||'').trim()!=='--Select--')");
-                if (optIdx >= 0) sel.selectOption(new com.microsoft.playwright.options.SelectOption().setIndex(optIdx));
-            } catch (Exception ignore) { }
+        // Reproduced live: a procedure can expand into a companion service row (e.g. "DRFEE - DOCTOR FEE") that is
+        // only added to the table a short moment AFTER the first rows appear — a single snapshot-then-fill pass
+        // here missed it, leaving its Doctor at "--Select--" all the way to Save, where a later read-only summary
+        // box reports it but offers no way to fix it there. Repeat the scan-and-fill a few times, re-querying the
+        // table fresh each time, so a late-arriving row still gets its Doctor set here while the form is editable.
+        int rows = 0;
+        for (int pass = 0; pass < 4; pass++) {
+            Object n = page.evaluate("() => { const sels=[...document.querySelectorAll('.modal table select')].filter(s=>s.offsetParent!==null"
+                    + "   && s.selectedOptions[0] && (s.selectedOptions[0].textContent||'').trim()==='--Select--'); sels.forEach((s,i)=>s.id='__docSel'+i); return sels.length; }");
+            int toFill = n instanceof Number ? ((Number) n).intValue() : 0;
+            for (int i = 0; i < toFill; i++) {
+                try {
+                    com.microsoft.playwright.Locator sel = page.locator("#__docSel" + i);
+                    int optIdx = (int) sel.evaluate("(e) => [...e.options].findIndex(o=>o.value && (o.textContent||'').trim() && (o.textContent||'').trim()!=='--Select--')");
+                    if (optIdx >= 0) { sel.selectOption(new com.microsoft.playwright.options.SelectOption().setIndex(optIdx)); rows++; }
+                } catch (Exception ignore) { }
+            }
+            page.evaluate("() => { for(let i=0;;i++){ const e=document.getElementById('__docSel'+i); if(!e) break; e.removeAttribute('id'); } }");
+            waitForAngular(600);
+            if (toFill == 0 && pass > 0) break;
         }
-        page.evaluate("() => { for(let i=0;;i++){ const e=document.getElementById('__docSel'+i); if(!e) break; e.removeAttribute('id'); } }");
-        waitForAngular(300);
         // A stray $ngConfirm (e.g. "Visit is closed. Please contact billing team to add charges.") can pop up on
         // top of the Procedure popup right here and intercept every click on its "Ok" button — dismiss it (click
         // its own OK) and report that message instead of retrying the intercepted click for ~13 attempts / 5s+
@@ -360,15 +380,43 @@ public class OpdBill extends BasePage {
      */
     private void answerSaveConfirms() {
         for (int i = 0; i < 20; i++) {
+            // Reproduced live: the same Procedure Details popup used to pick the procedure (Open Procedure Popup
+            // step) can reopen during Save itself — with a row whose Doctor select is back at "--Select--" (reset,
+            // or a freshly-expanded row). Clicking its Ok without filling that first just re-validates and
+            // reopens the SAME popup every time (seen looping 20 times straight) — fill every empty Doctor select
+            // inside it first, the same way addProcedure() does, before any Ok click is attempted below.
+            // Confirmed live: this reopened box is NOT a .modal (a diagnostic dump here found "NO BOX" every time
+            // while .modal was the only class searched) — it's one of the other confirm-box flavours, so search
+            // the same broad set the detection loop below already matches on.
+            // NOT offsetParent!==null — this box is confirmed live to be position:fixed (same as the other
+            // confirm/alert boxes on this screen), which always reports offsetParent===null even while visible;
+            // use getBoundingClientRect().width>0 alone, exactly like the detection loop below already does.
+            Object fillDump = page.evaluate("() => { const box=[...document.querySelectorAll('.ng-confirm-box,.jconfirm,.modal,.sweet-alert,[class*=confirm]')].find(m=>m.getBoundingClientRect().width>0 && /procedure details/i.test(m.textContent||''));"
+                    + " if(!box) return 'NO BOX';"
+                    + " const sels=[...box.querySelectorAll('select')].filter(s=>s.getBoundingClientRect().width>0);"
+                    + " const log=[];"
+                    + " sels.forEach(s=>{"
+                    + "   const before=(s.selectedOptions[0]&&s.selectedOptions[0].textContent||'').trim();"
+                    + "   const cls=s.className; const name=s.getAttribute('ng-model')||s.name||'?';"
+                    + "   if(before && before!=='--Select--') { log.push(name+'/'+cls+': already='+before); return; }"
+                    + "   const idx=[...s.options].findIndex(o=>o.value && (o.textContent||'').trim() && (o.textContent||'').trim()!=='--Select--');"
+                    + "   if(idx<0) { log.push(name+'/'+cls+': no real option to pick (opts='+s.options.length+')'); return; }"
+                    + "   s.selectedIndex=idx; s.dispatchEvent(new Event('change',{bubbles:true}));"
+                    + "   try{ jQuery&&jQuery(s).trigger('change'); }catch(e){}"
+                    + "   const after=(s.selectedOptions[0]&&s.selectedOptions[0].textContent||'').trim();"
+                    + "   log.push(name+'/'+cls+': set idx='+idx+' after='+after); });"
+                    + " return 'sels='+sels.length+' :: '+log.join(' | '); }");
+            System.out.println("DoctorFill DIAGNOSTIC: " + fillDump);
             Object handled = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
                     + " const boxes=[...document.querySelectorAll('.ng-confirm-box,.jconfirm,.modal,.sweet-alert,[class*=confirm]')].filter(m=>m.getBoundingClientRect().width>0);"
                     + " for (const box of boxes) {"
                     + "   const txt = norm(box.textContent).toLowerCase();"
                     + "   let want = null;"
-                    + "   if (/proceed saving the (interim|final) bill/.test(txt)) want = 'yes';"
+                    + "   if (/proceed saving the (interim |final )?bill/.test(txt)) want = 'yes';"
                     + "   else if (/cost centers are defined/.test(txt)) want = 'validated';"
                     + "   else if (/do you want to close a visit/.test(txt)) want = 'no';"
                     + "   else if (/ic number which is not validated/.test(txt)) want = 'yes';"
+                    + "   else if (/procedure details/.test(txt)) want = 'ok';"
                     + "   else continue;"
                     + "   const b=[...box.querySelectorAll('button,a')].find(x=>new RegExp('^'+want+'$','i').test(norm(x.textContent)) && x.getBoundingClientRect().width>0);"
                     + "   if (b) { b.click(); return txt.slice(0,90); }"

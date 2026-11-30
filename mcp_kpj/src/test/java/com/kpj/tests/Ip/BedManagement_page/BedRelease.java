@@ -140,6 +140,12 @@ public class BedRelease extends DevHisBase {
         boolean startedNow = false;
         if (br.rowHas(mrn, "StartTime")) {
             step(page, "Release · Start housekeeping", "Click Start", "Start date-time and user are filled", "Already started earlier - " + br.rowState(mrn), "PASS");
+        } else if (br.rowHas(mrn, "EndTime") || br.rowHas(mrn, "iscleaningcomplete")) {
+            // Reproduced live: a row can already have End/Cleaning Complete set with Start still blank (left over
+            // from an earlier, interrupted run) — the Start button is then correctly disabled, since the workflow
+            // has already moved past that step. Clicking it would only ever fail, so skip it instead.
+            step(page, "Release · Start housekeeping", "Click Start", "Start date-time and user are filled",
+                    "Start was never recorded, but End/Cleaning Complete already are - the workflow is already past this step (Start is correctly disabled) - " + br.rowState(mrn), "PASS");
         } else {
             String c = br.clickControl(mrn, "Start");
             boolean ok = br.waitForRow(mrn, "StartTime", 15000);

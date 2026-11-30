@@ -62,7 +62,14 @@ public class SupplierReturnNoteApproval extends BasePage {
 
     // ---- navigation ------------------------------------------------------
 
-    /** Application menu &rarr; Inventory &rarr; Purchase &rarr; Supplier Return Note Approval. */
+    /** Application menu &rarr; Inventory &rarr; Purchase &rarr; <b>Supplier Return Note</b> (confirmed live,
+     *  2026-11-30: there is no longer a separate "Supplier Return Note Approval" menu entry — the Purchase
+     *  submenu under the live app only has a single "Supplier Return Note" item, route
+     *  {@code #/GoodsReturnNoteList}, whose one screen now carries the Status filter (All/Pending/Approved/
+     *  Cancel) that an "...Approval" screen would have had, plus the same List of GRN Return / Return Item
+     *  Details / Print layout this page object already expects — the approval workflow was folded into the
+     *  plain list screen, matching the same consolidation already seen on the sibling Loan screens (see
+     *  {@link LoanSupplierReturnNote})). */
     public boolean navigateViaMenu(String baseUrl) {
         try { page.waitForFunction("() => window.angular", null,
                 new Page.WaitForFunctionOptions().setTimeout(20000)); } catch (Exception ignore) { }
@@ -76,7 +83,7 @@ public class SupplierReturnNoteApproval extends BasePage {
             lastMenu = describeMenu();
             href = page.evaluate("() => {" + JS
                     + " const a=[...document.querySelectorAll('a[href]')].filter(vis)"
-                    + "   .find(x=>/^\\s*supplier\\s*return\\s*note\\s*approval\\s*$/i.test(norm(x.textContent)));"
+                    + "   .find(x=>/^\\s*supplier\\s*return\\s*note\\s*(approval\\s*)?$/i.test(norm(x.textContent)));"
                     + " if(!a) return ''; a.id='__srnaMenu'; return a.getAttribute('href')||''; }");
             if (href != null && !href.toString().isEmpty()) break;
             page.waitForTimeout(1500);

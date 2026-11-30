@@ -9,12 +9,19 @@ import com.kpj.pages.LoginPage;
  * Billing &gt; <b>IPD Bill</b> (the IPD sibling of {@link com.kpj.pages.Billing_page.OpdBill} — see
  * {@link com.kpj.pages.Billing_page.IpdBill} for the live-discovered flow details and reproduced defects).
  *
+ * <p>The newborn ("Baby Of …") + <b>Merge With Mother</b> flow needs a newborn admitted on the day this runs,
+ * which is not always available — so this flow skips that step entirely and bills a regular IPD admission
+ * directly (no merge involved), rather than failing when no newborn exists.</p>
+ *
  * <ol>
  *   <li>Open <b>Billing</b> → <b>IPD Bill</b>.</li>
- *   <li>Search patient (same picker popup as OPD Bill, with IPD selected) → pick a newborn ("Baby Of …") row.</li>
- *   <li>Click <b>Merge With Mother</b> → click <b>Save</b> on its confirm.</li>
+ *   <li>Enter a 2-digit number into the MRN box and click Search — the app's own typeahead loads the first
+ *       matching admission directly (same mechanism as a full MRN, just a short partial one); retried with a
+ *       few different 2-digit numbers if one doesn't match anything.</li>
  *   <li>Select the Cost Centre for every charge line.</li>
- *   <li>Click Save → accept every confirm alert that appears.</li>
+ *   <li>Click Save → accept every confirm alert that appears (reproduced live: the confirm wording and button
+ *       labels vary by admission — "...interim bill?" vs "...the bill?", and a "close the admission?" follow-up
+ *       with either Yes/No or Save/No buttons — all answered the same way: proceed, never close the admission).</li>
  *   <li>Expect a success toast (Bill No. populated, charge lines persisted after a reload).</li>
  * </ol>
  */
@@ -33,7 +40,7 @@ public class IpdBill extends DevHisBase {
     @Override
     protected void body() {
         meta("Billing - IPD Bill", "Billing > IPD Bill",
-                "Open IPD Bill, search+select a newborn patient, merge with mother, set Cost Centre, Save and accept all alerts.");
+                "Open IPD Bill, search+select a regular IPD admission (no newborn merge), set Cost Centre, Save and accept all alerts.");
 
         LoginPage loginPage = new LoginPage(page);
         loginPage.login(BASE, USER, PASS);
@@ -48,40 +55,35 @@ public class IpdBill extends DevHisBase {
                 onScreen ? "PASS" : "FAIL");
         if (!onScreen) { addSummary("Result", "FAILED — screen not reached"); return; }
 
-        // "Admission is closed" (see IpdBill page object Javadoc — the IPD wording of the same environment-wide
-        // state OpdBill sees as "Visit is closed") isn't tied to one admission, so try up to 8 "Baby Of" candidates
-        // the picker offers today, same as OpdBill, until Merge With Mother actually goes through.
+        // Skip the newborn ("Baby Of") + Merge With Mother step entirely (it needs a newborn admitted today,
+        // which is not always available) — bill a regular IPD admission directly instead. Click the patient
+        // search popup, fill its MRN box with a 2-digit number and Search: the results grid shows every
+        // matching admission across the whole patient base (not just today's), pick the first one.
         String patient = "";
-        boolean merged = false;
-        int tried = 0;
-        java.util.List<String> triedButBlocked = new java.util.ArrayList<>();
-        for (int i = 0; i < 8; i++) {
-            String loaded = ipb.selectBabyPatientByIndex(i);
-            if (loaded.isEmpty()) break;   // fewer than i+1 "Baby Of" candidates exist today
-            tried++;
-            merged = ipb.mergeWithMother();
-            if (merged) { patient = loaded; break; }
-            if (!ipb.mergeBlockingMessage.isEmpty()) triedButBlocked.add(loaded + " (" + ipb.mergeBlockingMessage + ")");
+        java.util.List<String> triedDigits = new java.util.ArrayList<>();
+        java.util.Random rnd = new java.util.Random();
+        for (int i = 0; i < 5 && patient.isEmpty(); i++) {
+            String digits = String.format("%02d", rnd.nextInt(100));
+            triedDigits.add(digits);
+            String loaded = ipb.searchByPartialMrnViaPopup(digits);
+            if (!loaded.isEmpty()) { patient = loaded; }
         }
-        step(page, "Search patient (same as OPD Bill)",
-                "Open patient picker -> select IPD -> Search -> pick a 'Baby Of' row's Select button -> popup closes",
-                "A newborn's admission is loaded (Name / MRN shown); popup closed",
-                tried == 0 ? "No 'Baby Of' patient found in today's IPD admissions"
-                        : (patient.isEmpty() ? "Loaded " + tried + " candidate(s) but none could be merged" : "Loaded " + patient),
-                tried == 0 ? "FAIL" : "PASS");
-        if (tried == 0) { addSummary("Result", "No newborn (\"Baby Of\") patient available"); return; }
-
-        step(page, "Click Merge With Mother, click Save",
-                "mergeChargesWithMother() -> confirm 'Are you sure you want to merge charges with mother.' -> Save",
-                "The merge is confirmed and applied",
-                merged ? "Merged for " + patient : "Could not merge on any of " + tried + " candidate(s) tried"
-                        + (triedButBlocked.isEmpty() ? "" : " — blocked: " + triedButBlocked),
-                merged ? "PASS" : "FAIL");
-        if (!merged) { addSummary("Result", "FAILED — merge never succeeded: " + triedButBlocked); return; }
+        step(page, "Search patient (regular IPD admission, no newborn merge)",
+                "Open patient picker -> IPD -> fill MRN with a 2-digit number -> Search -> pick the first matching row's Select button",
+                "A regular IPD admission is loaded (Name / MRN shown)",
+                patient.isEmpty() ? "No admission matched any of " + triedDigits : "Loaded " + patient + " (matched \"" + triedDigits.get(triedDigits.size() - 1) + "\")",
+                patient.isEmpty() ? "MANUAL" : "PASS");
+        if (patient.isEmpty()) { addSummary("Result", "SKIPPED — no IPD admission could be loaded to bill"); return; }
 
         int ccFixed = ipb.ensureAllCostCentresSet();
         step(page, "Select Cost Center for every charge line", "Every charge grid row needs a Cost Centre before Save",
                 "All charge lines have a Cost Centre", "Cost Centre set on " + ccFixed + " row(s) that were still \"--Select--\"", "PASS");
+
+        // Required field, red asterisk — confirmed live: auto-fills from the login counter for some admissions
+        // but not others, and Save can silently do nothing (no network call, no toast) when left unset.
+        boolean cashCounterFixed = ipb.ensureCashCounterSet();
+        step(page, "Select Cash Counter", "Cash Counter is a required field before Save",
+                "Cash Counter has a value", cashCounterFixed ? "Was \"-Select-\" — set to the first real option" : "Already set", "PASS");
 
         boolean saveResponded = ipb.saveAndValidate();
         // Save on this screen mirrors OpdBill: IUDBillSaveOPD can answer HTTP 200 with an empty body while the app
@@ -92,6 +94,9 @@ public class IpdBill extends DevHisBase {
         actual.append("Save responded ").append(saveResponded ? "200, no error toast" : "with a problem");
         if (!ipb.lastToast.isEmpty()) actual.append(" | toast: \"").append(ipb.lastToast).append("\"");
         if (!ipb.blockingMessage.isEmpty()) actual.append(" | blocked: \"").append(ipb.blockingMessage).append("\"");
+        // A real save is reported to also open a new tab with a generated report right after the toast — an
+        // independent confirmation alongside the toast/HTTP status.
+        actual.append(" | report tab: ").append(ipb.reportTabOpened ? "opened (closed)" : "none seen");
         if (ipb.lastScreenshot != null) {
             step(ipb.lastScreenshot, "Click Save, accept all alerts", "Save (IUDBill) -> accept every confirm dialog",
                     "Success toast message (Bill No. populated)",

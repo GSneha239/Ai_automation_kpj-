@@ -39,6 +39,10 @@ public class IpdBill extends BasePage {
     /** Screenshot taken the moment {@link #saveAndValidate()} first sees the toast — see {@link OpdBill#lastScreenshot}
      *  for why a caller's own later {@code step(page, ...)} screenshot would miss it. */
     public byte[] lastScreenshot = null;
+    /** Whether a new browser tab (a generated report, confirmed live to open after the success toast) appeared
+     *  during {@link #saveAndValidate()} — a second, independent signal of a real save alongside the toast/HTTP
+     *  status, same convention as {@link com.kpj.pages.Billing_page.DoctorShare_page.DoctorBill#pagesBeforeSave}. */
+    public boolean reportTabOpened = false;
 
     // ---- navigation ------------------------------------------------------
 
@@ -78,9 +82,22 @@ public class IpdBill extends BasePage {
         try { page.locator("#__mrnSearch").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(5000)); } catch (Exception ignore) { }
         page.evaluate("() => { const e=document.getElementById('__mrnSearch'); if(e) e.removeAttribute('id'); }");
         waitForAngular(1500);
-        Object nm = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim(); const l=[...document.querySelectorAll('label')].find(e=>/^Name\\s*:/.test(norm(e.textContent))); return l ? norm(l.textContent) : ''; }");
+        // The "Name :" caption here is a <strong>/<b> element, not a <label> (confirmed live) — and the patient's
+        // actual name is a text node in its PARENT, not inside the caption element itself, so both the selector
+        // and which node's text is read must account for that, unlike a plain <label>Name : John</label>.
+        Object nm = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
+                + " const l=[...document.querySelectorAll('label,b,strong')].find(e=>/^Name\\s*:/.test(norm(e.textContent)));"
+                + " return l ? norm(l.parentElement.textContent) : ''; }");
         String name = nm == null ? "" : nm.toString().trim();
-        if (name.length() > "Name :".length()) { lastPatient = mrn; lastVisit = name; return true; }
+        if (name.length() > "Name :".length()) {
+            // A partial MRN (e.g. a 2-digit number) matches, but the app fills the MRN box with the actual
+            // full MRN it loaded — read that back rather than reporting the (possibly partial) typed value.
+            Object full = null;
+            try { full = page.locator("input[ng-model='PatientDetails.MRNo']").first().inputValue(); } catch (Exception ignore) { }
+            lastPatient = (full == null || full.toString().isEmpty()) ? mrn : full.toString();
+            lastVisit = name;
+            return true;
+        }
         return false;
     }
 
@@ -149,9 +166,81 @@ public class IpdBill extends BasePage {
         if (mrn.isEmpty()) { System.out.println("selectBabyPatientByIndex: no 'Baby Of' row at index " + index); return ""; }
         try { page.waitForFunction("() => ![...document.querySelectorAll('.app-modal-window')].some(m=>m.getBoundingClientRect().width>0)", null, new Page.WaitForFunctionOptions().setTimeout(8000)); } catch (Exception ignore) { }
         waitForAngular(800);
-        Object nm = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim(); const l=[...document.querySelectorAll('label')].find(e=>/^Name\\s*:/.test(norm(e.textContent))); return l ? norm(l.textContent) : ''; }");
+        // Same fix as searchByMrn(): the "Name :" caption is a <strong>/<b>, not a <label>, and the name itself
+        // is a text node in its PARENT, not inside the caption — confirmed live.
+        Object nm = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
+                + " const l=[...document.querySelectorAll('label,b,strong')].find(e=>/^Name\\s*:/.test(norm(e.textContent)));"
+                + " return l ? norm(l.parentElement.textContent) : ''; }");
         String name = nm == null ? "" : nm.toString().trim();
         if (name.length() > "Name :".length()) { lastPatient = mrn; lastVisit = name; return mrn + " / " + name; }
+        return "";
+    }
+
+    /**
+     * Patient picker popup, filtered to a <b>partial MRN</b> (e.g. a 2-digit number) instead of today's "Baby Of"
+     * admissions only — confirmed live: filling the popup's own MRN box ({@code PatientData.MRNo}) before clicking
+     * its Search button (the same {@code SearchPatient(0)} button {@link #selectBabyPatientByIndex(int)} uses)
+     * narrows the results grid to matching MRNs across the whole patient base, not just today's admissions, so
+     * this finds a usable regular IPD admission far more often. Picks the first result row's own "Select" button
+     * ({@code SetSearchPatient}). Returns "MRN / Name" (empty if the digits matched nothing).
+     */
+    public String searchByPartialMrnViaPopup(String digits) {
+        page.evaluate("() => { const b=[...document.querySelectorAll('[ng-click]')].find(x=>/OpenPopupScreen/.test(x.getAttribute('ng-click')||'') && x.offsetParent!==null); if(b) b.click(); }");
+        try { page.waitForFunction("() => [...document.querySelectorAll('.app-modal-window')].length > 0", null, new Page.WaitForFunctionOptions().setTimeout(8000)); } catch (Exception ignore) { }
+        waitForAngular(700);
+        page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
+                + " const dlgs=[...document.querySelectorAll('.app-modal-window')]; const d=dlgs[dlgs.length-1]; if(!d) return;"
+                + " const ipd=[...d.querySelectorAll('input[type=radio]')].find(r=>/^ipd$/i.test(norm((r.closest('label')||{}).textContent||'')));"
+                + " if(ipd) ipd.click(); }");
+        waitForAngular(300);
+        // Filled the same evaluate-based way as the rest of this method, scoped to the LAST modal (dlgs[dlgs.length-1])
+        // rather than Playwright's own .fill() locator — a stale, already-closed modal from a prior retry can still
+        // be in the DOM, and an unscoped locator's .first() may resolve to that one instead of the current one.
+        Object filled = page.evaluate("(v) => { const dlgs=[...document.querySelectorAll('.app-modal-window')]; const d=dlgs[dlgs.length-1]; if(!d) return false;"
+                + " const e=d.querySelector(\"input[ng-model='PatientData.MRNo']\"); if(!e) return false;"
+                + " e.focus(); e.value=v;"
+                + " try{ const c=angular.element(e).controller('ngModel'); if(c){ c.$setViewValue(v); c.$render(); } }catch(err){}"
+                + " e.dispatchEvent(new Event('input',{bubbles:true}));"
+                + " e.dispatchEvent(new Event('change',{bubbles:true}));"
+                + " return true; }", digits);
+        if (!Boolean.TRUE.equals(filled)) { System.out.println("searchByPartialMrnViaPopup: MRN box not found in popup"); return ""; }
+        page.evaluate("() => { const dlgs=[...document.querySelectorAll('.app-modal-window')]; const d=dlgs[dlgs.length-1]; if(!d) return;"
+                + " const b=[...d.querySelectorAll('[ng-click]')].find(x=>/SearchPatient\\(0\\)/.test(x.getAttribute('ng-click')||'')); if(b) b.id='__popSearch3'; }");
+        try { page.locator("#__popSearch3").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(5000)); } catch (Exception ignore) { }
+        page.evaluate("() => { const e=document.getElementById('__popSearch3'); if(e) e.removeAttribute('id'); }");
+        // Scoped to the popup dialog itself, not the whole document — the main page behind it (once a patient is
+        // loaded on a later retry) has its own <table><tr> rows (the charge-lines grid), and an unscoped query can
+        // match one of those by accident instead of a real popup result row.
+        try {
+            page.waitForFunction("() => { const dlgs=[...document.querySelectorAll('.app-modal-window')]; const d=dlgs[dlgs.length-1]; if(!d) return false;"
+                    + " return [...d.querySelectorAll('table tbody tr')].some(r=>r.querySelector('button[ng-click*=\"SetSearchPatient\"]')); }",
+                    null, new Page.WaitForFunctionOptions().setTimeout(10000));
+        } catch (Exception ignore) { System.out.println("searchByPartialMrnViaPopup: no rows matched \"" + digits + "\""); }
+        waitForAngular(600);
+        // "PRN-01-..." MRNs are a distinct patient type that gets stuck on Save (reproduced live: only the first
+        // confirm ever fires, then the save request itself never responds) — prefer a plain numeric MRN row and
+        // only fall back to a "PRN-01-..." one if nothing else matched.
+        Object picked = page.evaluate("() => { const dlgs=[...document.querySelectorAll('.app-modal-window')]; const d=dlgs[dlgs.length-1]; if(!d) return '';"
+                + " const rows=[...d.querySelectorAll('table tbody tr')].filter(r=>r.querySelector('button[ng-click*=\"SetSearchPatient\"]'));"
+                + " const mrnOf=r=>(r.textContent||'').replace(/\\s+/g,' ').trim().match(/^\\S+/)[0];"
+                + " const row=rows.find(r=>!/^PRN-/i.test(mrnOf(r))) || rows[0];"
+                + " if(!row) return ''; const mrn=mrnOf(row);"
+                + " row.querySelector('button[ng-click*=\"SetSearchPatient\"]').click(); return mrn; }");
+        String mrn = picked == null ? "" : picked.toString();
+        if (mrn.isEmpty()) { System.out.println("searchByPartialMrnViaPopup: no row to pick for \"" + digits + "\""); return ""; }
+        try { page.waitForFunction("() => ![...document.querySelectorAll('.app-modal-window')].some(m=>m.getBoundingClientRect().width>0)", null, new Page.WaitForFunctionOptions().setTimeout(8000)); } catch (Exception ignore) { }
+        // Reproduced live: the Name caption can still be empty for a moment right after the popup closes (the
+        // patient details load asynchronously) — a single immediate check can race it, so poll briefly instead.
+        String name = "";
+        for (int i = 0; i < 10 && name.length() <= "Name :".length(); i++) {
+            waitForAngular(500);
+            Object nm2 = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
+                    + " const l=[...document.querySelectorAll('label,b,strong')].find(e=>/^Name\\s*:/.test(norm(e.textContent)));"
+                    + " return l ? norm(l.parentElement.textContent) : ''; }");
+            name = nm2 == null ? "" : nm2.toString().trim();
+        }
+        if (name.length() > "Name :".length()) { lastPatient = mrn; lastVisit = name; return mrn + " / " + name; }
+        System.out.println("searchByPartialMrnViaPopup: picked mrn=\"" + mrn + "\" but Name never appeared (got \"" + name + "\")");
         return "";
     }
 
@@ -215,6 +304,27 @@ public class IpdBill extends BasePage {
         return n;
     }
 
+    /**
+     * Set the required <b>Cash Counter</b> select ({@code PatientDetails.CashCounterId}) if it is still
+     * "-Select-" — confirmed live: it auto-fills from the login counter for some admissions but not others, and
+     * Save can silently do nothing (no network call, no toast) when it is left unset. Picks the first real option.
+     * Returns true if it changed anything (false if already set or the select wasn't found).
+     */
+    public boolean ensureCashCounterSet() {
+        Object needsFix = page.evaluate("() => { const s=document.querySelector(\"select[ng-model='PatientDetails.CashCounterId']\"); if(!s) return false;"
+                + " const cur=(s.selectedOptions[0]&&s.selectedOptions[0].textContent||'').trim();"
+                + " if(!/^-?select-?$/i.test(cur)) return false; s.id='__cashCounterFix'; return true; }");
+        if (!Boolean.TRUE.equals(needsFix)) return false;
+        try {
+            com.microsoft.playwright.Locator sel = page.locator("#__cashCounterFix");
+            int optIdx = (int) sel.evaluate("(e) => [...e.options].findIndex(o=>o.value && !/^-?select-?$/i.test((o.textContent||'').trim()))");
+            if (optIdx >= 0) sel.selectOption(new com.microsoft.playwright.options.SelectOption().setIndex(optIdx));
+        } catch (Exception ignore) { }
+        page.evaluate("() => { const e=document.getElementById('__cashCounterFix'); if(e) e.removeAttribute('id'); }");
+        waitForAngular(400);
+        return true;
+    }
+
     // ---- save --------------------------------------------------------------
 
     /**
@@ -228,6 +338,8 @@ public class IpdBill extends BasePage {
      * a generic "KPJ Portal / Error!" toastr, exactly like {@link OpdBill#saveAndValidate()}.</p>
      */
     public boolean saveAndValidate() {
+        reportTabOpened = false;
+        int pagesBeforeSave = page.context().pages().size();
         page.evaluate("() => { window.__ipbToasts=[]; if(window.__ipbObs) window.__ipbObs.disconnect();"
                 + " const grab=()=>{ [...document.querySelectorAll('[class*=toast]')].forEach(el=>{ const t=(el.textContent||'').replace(/\\s+/g,' ').trim(); if(t && !window.__ipbToasts.includes(t)) window.__ipbToasts.push(t); }); };"
                 + " window.__ipbObs=new MutationObserver(grab); window.__ipbObs.observe(document.body,{childList:true,subtree:true}); }");
@@ -257,6 +369,16 @@ public class IpdBill extends BasePage {
             try { lastScreenshot = page.screenshot(new Page.ScreenshotOptions().setTimeout(5000)); } catch (Exception e) { lastScreenshot = null; }
         }
         page.waitForTimeout(600);
+        // A successful save is reported to open a new tab with a generated report right after the toast — an
+        // independent confirmation on top of the toast text/HTTP status. Close it so it can't interfere with
+        // later steps or a rerun, same convention as DoctorBill#pagesBeforeSave.
+        java.util.List<Page> extraPages = new java.util.ArrayList<>(page.context().pages());
+        if (extraPages.size() > pagesBeforeSave) System.out.println("saveAndValidate: " + (extraPages.size() - pagesBeforeSave) + " new tab(s) opened after Save (report) - closing");
+        for (Page pg : extraPages) {
+            if (pg == page || pg.isClosed()) continue;
+            reportTabOpened = true;
+            try { pg.close(); } catch (Exception ignore) { }
+        }
         Object t = page.evaluate("() => (window.__ipbToasts||[]).join(' | ')");
         lastToast = t == null ? "" : t.toString().trim();
         boolean httpOk = resp[0] != null && resp[0].status() == 200;
@@ -276,21 +398,31 @@ public class IpdBill extends BasePage {
                     + " for (const box of boxes) {"
                     + "   const txt = norm(box.textContent).toLowerCase();"
                     + "   let want = null;"
-                    + "   if (/proceed saving the (interim|final) bill/.test(txt)) want = 'yes';"
+                    + "   if (/proceed saving the (interim |final )?bill/.test(txt)) want = 'yes';"
                     + "   else if (/cost centers are defined/.test(txt)) want = 'validated';"
                     + "   else if (/do you want to close a visit/.test(txt)) want = 'no';"
                     + "   else if (/do you want to close the admission/.test(txt)) want = 'no';"
                     + "   else if (/ic number which is not validated/.test(txt)) want = 'yes';"
                     + "   else if (/admission is closed/.test(txt)) want = 'ok';"
+                    + "   else if (/service tax is not calculated/.test(txt)) want = 'continue';"
                     + "   else continue;"
                     + "   const b=[...box.querySelectorAll('button,a')].find(x=>new RegExp('^'+want+'$','i').test(norm(x.textContent)) && x.getBoundingClientRect().width>0);"
                     + "   if (b) { b.click(); return txt.slice(0,90); }"
+                    + "   return 'MATCHED-BUT-NO-BUTTON[' + want + ']: ' + txt.slice(0,160) + ' || buttons=' + [...box.querySelectorAll('button,a')].map(x=>norm(x.textContent)).join(',');"
                     + " }"
-                    + " return null; }");
-            if (handled != null) { System.out.println("answerSaveConfirms: answered -> " + handled); waitForAngular(500); continue; }
-            page.waitForTimeout(400);
-            Object anyOpen = page.evaluate("() => [...document.querySelectorAll('.ng-confirm-box,.jconfirm,.modal,.sweet-alert,[class*=confirm]')].some(m=>m.getBoundingClientRect().width>0)");
-            if (!Boolean.TRUE.equals(anyOpen)) return;
+                    + " const anyBox = boxes[0];"
+                    + " return anyBox ? ('UNRECOGNIZED: ' + norm(anyBox.textContent).slice(0,160) + ' || buttons=' + [...anyBox.querySelectorAll('button,a')].map(x=>norm(x.textContent)).join(',')) : null; }");
+            if (handled != null) { System.out.println("answerSaveConfirms: answered -> " + handled); waitForAngular(700); continue; }
+            // A later confirm (e.g. "close the admission?") can take a moment to render after the previous one
+            // closes — reproduced live: a single quick "no box open" check here can land in that gap and give up
+            // before it appears. Require the gap to hold across two spaced checks before concluding there is none.
+            page.waitForTimeout(500);
+            Object stillNone = page.evaluate("() => ![...document.querySelectorAll('.ng-confirm-box,.jconfirm,.modal,.sweet-alert,[class*=confirm]')].some(m=>m.getBoundingClientRect().width>0)");
+            if (Boolean.TRUE.equals(stillNone)) {
+                page.waitForTimeout(800);
+                Object stillNone2 = page.evaluate("() => ![...document.querySelectorAll('.ng-confirm-box,.jconfirm,.modal,.sweet-alert,[class*=confirm]')].some(m=>m.getBoundingClientRect().width>0)");
+                if (Boolean.TRUE.equals(stillNone2)) return;
+            }
         }
     }
 
