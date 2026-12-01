@@ -109,9 +109,12 @@ public final class MrnRetry {
     public static List<String> discover(String label, Page page, int max) {
         List<String> found = new ArrayList<>();
         try {
+            // Confirmed live (2026-12-01): Intake Output Chart's own trigger is ng-click="OpenPatientSearchPopupScreen()" —
+            // "PopupScreen" with something else (here "PatientSearch") between "Open" and it, not the literal
+            // "openPopupScreen" this regex originally assumed. Widened to \w* so screens using either naming still match.
             page.evaluate("() => { const vis=e=>!!e && !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);"
                     + " const b=[...document.querySelectorAll('button,a,i,span,img,input[type=button]')].filter(vis)"
-                    + "   .find(x=>/openPopupScreen|OpenPopupScreen/i.test(x.getAttribute('ng-click')||''));"
+                    + "   .find(x=>/open\\w*popupscreen/i.test(x.getAttribute('ng-click')||''));"
                     + " if(b) b.click(); }");
             page.waitForTimeout(2500);
             page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"

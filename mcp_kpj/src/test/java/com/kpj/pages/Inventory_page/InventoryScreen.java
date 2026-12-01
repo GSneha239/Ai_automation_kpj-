@@ -425,11 +425,24 @@ public abstract class InventoryScreen extends BasePage {
             String abs = u.startsWith("http") ? u : base + (u.startsWith("/") ? "" : "/") + u;
             try {
                 APIResponse r = page.request().get(abs);
-                String body = r.text();
-                java.util.regex.Matcher m = Pattern.compile("(?is)<title>(.*?)</title>").matcher(body);
-                String title = m.find() ? m.group(1).replaceAll("\\s+", " ").trim() : "";
-                boolean err = r.status() >= 400 || body.matches("(?is).*(Server Error in|Exception from HRESULT|Stack Trace:).*");
-                p.reports.add("HTTP " + r.status() + (err ? " ERROR" : "") + (title.isEmpty() ? "" : " \"" + title + "\""));
+                // Confirmed live (2026-12-01): a report that genuinely renders can answer with a binary
+                // body (e.g. Content-Type: application/pdf, a real multi-KB PDF) rather than HTML — r.text()
+                // on that throws, which this loop used to report as "request failed", marking a working
+                // report a DEFECT. Judge a binary/non-text content-type on status + a non-empty body
+                // instead of decoding it as text; only HTML-ish responses get the title/error-text scan.
+                String contentType = String.valueOf(r.headers().getOrDefault("content-type", "")).toLowerCase();
+                boolean looksText = contentType.isEmpty() || contentType.contains("text") || contentType.contains("html") || contentType.contains("xml") || contentType.contains("json");
+                if (looksText) {
+                    String body = r.text();
+                    java.util.regex.Matcher m = Pattern.compile("(?is)<title>(.*?)</title>").matcher(body);
+                    String title = m.find() ? m.group(1).replaceAll("\\s+", " ").trim() : "";
+                    boolean err = r.status() >= 400 || body.matches("(?is).*(Server Error in|Exception from HRESULT|Stack Trace:).*");
+                    p.reports.add("HTTP " + r.status() + (err ? " ERROR" : "") + (title.isEmpty() ? "" : " \"" + title + "\""));
+                } else {
+                    byte[] body = r.body();
+                    boolean err = r.status() >= 400 || body == null || body.length == 0;
+                    p.reports.add("HTTP " + r.status() + (err ? " ERROR" : "") + " (" + contentType + ", " + (body == null ? 0 : body.length) + " bytes)");
+                }
             } catch (Exception e) {
                 p.reports.add("request failed: " + firstLine(e));
             }
@@ -463,5 +476,8 @@ public abstract class InventoryScreen extends BasePage {
         try { return Integer.parseInt(String.valueOf(o)); } catch (Exception e) { return -1; }
     }
 
-    public static String firstLine(Throwable e) { return String.valueOf(e.getMessage()).split("\\R")[0]; }
+    // Playwright's own exceptions are multi-line ("Error {\n  message='the real reason'\n  ...\n}") — the
+    // first line alone is always just the literal "Error {" opening brace, which told nothing about why a
+    // request actually failed. Collapse whitespace and keep a useful prefix instead of just line 1.
+    public static String firstLine(Throwable e) { return String.valueOf(e.getMessage()).replaceAll("\\s+", " ").trim().substring(0, Math.min(300, String.valueOf(e.getMessage()).replaceAll("\\s+", " ").trim().length())); }
 }

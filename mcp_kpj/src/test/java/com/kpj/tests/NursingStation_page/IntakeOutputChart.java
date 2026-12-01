@@ -34,8 +34,11 @@ public class IntakeOutputChart extends DevHisBase {
 
     /** The chart rows this flow fills, in the order requested. */
     private static final java.util.List<String> INTAKE_ROWS = java.util.List.of("Oral/NG", "IV/SC");
+    // "Headache" was never a row on this chart — confirmed live via describeChart()'s header dump (Intake side:
+    // Oral/Ng, IV/SC, Intake Others, Total Intake, Oral Fluids, Oral Solids/Diet, ...; Output side: Urine, Vomit,
+    // Tube, Bowel, Total Output, ...) — removed rather than guessed at, since nothing on the chart resembles it.
     private static final java.util.List<String> REMAINING_ROWS = java.util.List.of(
-            "Intake Others", "Headache", "Oral Fluid Intake", "Total Intake",
+            "Intake Others", "Oral Fluid Intake", "Total Intake",
             "Urine", "Vomit", "Bowel", "Tube");
 
     public IntakeOutputChart() { super("NursingStation_IntakeOutputChart"); }

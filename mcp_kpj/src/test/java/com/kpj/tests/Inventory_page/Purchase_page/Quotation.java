@@ -68,6 +68,14 @@ public class Quotation extends DevHisBase {
         String stamp = String.format("%05d", Math.abs(System.nanoTime() % 100000));
         String itemName = System.getProperty("itemName", "");
         String itemCode = System.getProperty("itemCode", "");
+        // Confirmed live (2026-12-01): a manually-typed New Item has no catalog entry to auto-fill its
+        // Item Code/Item Name from, unlike Get Items (which picks an existing catalog item) — so leaving
+        // these blank here (the same default used for Get Items) sent Save a New Item row with no
+        // identifier at all, which then got no response (no toast, no error) within 15s. Stamped so New
+        // Item always carries a real code/name; Get Items keeps the blank defaults above so its own
+        // enterQuotationDetails() call leaves the picker's auto-filled values alone instead of overwriting them.
+        String newItemCode = System.getProperty("itemCode", "QIT" + stamp);
+        String newItemName = System.getProperty("itemName", "Auto quotation item " + stamp);
         String qty = System.getProperty("qty", "10");
         String costPrice = System.getProperty("costPrice", "5.00");
         String excise = System.getProperty("excise", "0");
@@ -159,11 +167,11 @@ public class Quotation extends DevHisBase {
             addSummary("[New Item] Quotation Details controls", qt.describeControls());
 
             // 7) Quotation Details fields
-            String details = qt.enterQuotationDetails(itemCode, itemName, qty, costPrice, excise, taxPercent);
+            String details = qt.enterQuotationDetails(newItemCode, newItemName, qty, costPrice, excise, taxPercent);
             boolean detailsOk = qt.quotationDetailsEntered();
             step(page, "[New Item] Enter Item Code, Item Name, Quantity, Cost Price, Excise and Tax %",
-                    "In Quotation Details, enter the Item Code" + (itemCode.isEmpty() ? " (blank)" : " " + itemCode)
-                            + ", Item Name" + (itemName.isEmpty() ? " (blank)" : " " + itemName)
+                    "In Quotation Details, enter the Item Code " + newItemCode
+                            + ", Item Name " + newItemName
                             + ", Quantity " + qty + ", Cost Price " + costPrice + ", Excise " + excise
                             + " and Tax % " + taxPercent,
                     "All six are entered",

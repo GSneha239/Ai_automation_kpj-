@@ -124,9 +124,42 @@ public class NurseRoster extends DevHisBase {
                 "A roster row is added and visible", added, nr.rowAdded() ? "PASS" : "FAIL");
 
         // 8) Save -> toast
+        //
+        // Confirmed live (2026-12-01): selectDepartment()/selectStationTeamShift() always pick the FIRST
+        // real option — so every run targets the same department + nursing station, and this screen (like
+        // the sibling Doctor Roster screens, see the class Javadoc) refuses "A roster already exists for
+        // this department / station / week!" once that department+station pair has a roster for the
+        // chosen week. The date window already shifts by time-of-day, but only across ~13 distinct weeks
+        // (30-120 days out), which a suite run this many times over exhausts for the one fixed
+        // department+station pair. On that exact conflict, Clear the form and redo it for a week further
+        // out (bounded retries) rather than reporting a false defect for what is really a used-combination
+        // problem, the same fix already applied to Mortuary's patient pool.
         String toast = nr.saveAndGetToast();
         String tl = toast == null ? "" : toast.toLowerCase();
         boolean ok = tl.contains("success") || tl.contains("saved") || tl.contains("added") || tl.contains("updated");
+        int attempt = 1;
+        StringBuilder weeksTried = new StringBuilder(isoFrom + ".." + isoTo);
+        while (!ok && tl.contains("already exists") && attempt < 8) {
+            attempt++;
+            nr.clickClear();
+            dept = nr.selectDepartment();
+            nurse = nr.selectNurse();
+            nr.enterStaffNo(staffNo);
+            java.time.LocalDate nextBase = base.plusWeeks(attempt);
+            java.time.LocalDate nextEnd = nextBase.plusDays(6);
+            isoFrom = nextBase.toString();
+            isoTo = nextEnd.toString();
+            textFrom = nextBase.format(DMY);
+            textTo = nextEnd.format(DMY);
+            weeksTried.append(", ").append(isoFrom).append("..").append(isoTo);
+            nr.enterDates(isoFrom, isoTo, textFrom, textTo);
+            nr.selectStationTeamShift();
+            nr.clickAdd();
+            toast = nr.saveAndGetToast();
+            tl = toast == null ? "" : toast.toLowerCase();
+            ok = tl.contains("success") || tl.contains("saved") || tl.contains("added") || tl.contains("updated");
+        }
+        if (attempt > 1) addSummary("Weeks tried (used-combination retry)", weeksTried.toString());
         String actual = toast == null || toast.isEmpty()
                 ? "No toast appeared — " + nr.lastSaveDiagnostics
                 : (ok ? toast : "Save not confirmed — server returned: \"" + toast + "\"");

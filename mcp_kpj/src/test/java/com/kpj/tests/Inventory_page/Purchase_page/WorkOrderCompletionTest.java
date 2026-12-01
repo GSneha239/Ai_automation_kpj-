@@ -202,6 +202,10 @@ public class WorkOrderCompletionTest extends DevHisBase {
                 "Message 'Please Select Supplier'; no write call",
                 () -> {
                     woc.openNewForm();
+                    // The New form's Store defaults to "-Select-" like every other field (confirmed live,
+                    // 2026-12-01): a real Store must be picked first, or Save's own Store check fires before
+                    // the Supplier check this case is testing, masking it behind "Please Select Store".
+                    woc.pickOptionAt(WorkOrderCompletion.STORE, 1);
                     woc.pickOptionAt(WorkOrderCompletion.SUPPLIER, 0);
                     int before = woc.blockedWrites.size();
                     woc.clickSave();

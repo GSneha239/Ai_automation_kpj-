@@ -617,8 +617,17 @@ public class Quotation extends BasePage {
                 + " const exciseEl=pinnedLast('Itm.Excise') || pick(/excise/i);"
                 + " const taxEl=pinnedLast('Itm.Tax') || pick(/^tax$|tax.?per|tax.?%|taxpercentage/i);"
                 + " const set=(e,v,name)=>e? setEl(e,v)+' ['+(ngOf(e)||'?')+']' : '(no-'+name+'-field)';"
+                // Confirmed live (2026-12-01): itemCode/itemName default to "" when not pinned with
+                // -DitemCode=/-DitemName=, and setEl() writes its argument unconditionally — so this call
+                // was blanking out whatever Item Code/Item Name the Get Items picker (or New Item) had
+                // already filled in, sending Save an item row with no identifier at all, which then got no
+                // response (no toast, no error) within 15s. Only overwrite a value that was actually
+                // supplied; an unsupplied one keeps whatever is already in the field instead of being wiped.
+                + " const setIfGiven=(e,v,name)=>{ if(!e) return '(no-'+name+'-field)';"
+                + "   if(v===undefined||v===null||v==='') return norm(e.value)+' [unchanged, '+(ngOf(e)||'?')+']';"
+                + "   return setEl(e,v)+' ['+(ngOf(e)||'?')+']'; };"
                 + " return JSON.stringify(["
-                + "   set(codeEl,ic,'item-code'), set(nameEl,iname,'item-name'), set(qtyEl,q,'quantity'),"
+                + "   setIfGiven(codeEl,ic,'item-code'), setIfGiven(nameEl,iname,'item-name'), set(qtyEl,q,'quantity'),"
                 + "   set(costEl,cost,'cost-price'), set(exciseEl,exc,'excise'), set(taxEl,tax,'tax-percent') ]); }",
                 java.util.List.of(itemCode, itemName, qty, costPrice, excise, taxPercent));
         String json = r == null ? "[]" : r.toString();

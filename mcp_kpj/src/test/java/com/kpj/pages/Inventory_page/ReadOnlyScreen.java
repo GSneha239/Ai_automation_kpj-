@@ -136,22 +136,27 @@ public abstract class ReadOnlyScreen extends BasePage {
         return alerts();
     }
 
+    /** CSS matching either dialog library the app renders a confirm box with (confirmed live, 2026-12-01: Work
+     * Order Completion's own "Please select WOC" dialog renders as {@code .ng-confirm-box}, not {@code .jconfirm-box} -
+     * the two apparently coexist across screens, so both are matched here). */
+    private static final String CONFIRM_BOX_CSS = ".jconfirm-box, .ng-confirm-box";
+
     /** Text of a visible ngConfirm / jconfirm dialog, or "". */
     public String confirmDialogText() {
         // ngConfirm boxes sit in a position:fixed layer, where offsetParent is always null - use the box size instead.
         try {
-            page.waitForFunction("() => [...document.querySelectorAll('.jconfirm-box')].some(e => e.getBoundingClientRect().height > 0)",
-                    null, new Page.WaitForFunctionOptions().setTimeout(4000));
+            page.waitForFunction("(sel) => [...document.querySelectorAll(sel)].some(e => e.getBoundingClientRect().height > 0)", CONFIRM_BOX_CSS,
+                    new Page.WaitForFunctionOptions().setTimeout(4000));
         } catch (Exception ignore) { }
-        Object r = page.evaluate("() => { const b = [...document.querySelectorAll('.jconfirm-box')].find(e => e.getBoundingClientRect().height > 0);"
-                + " return b ? b.innerText.replace(/\\s+/g, ' ').trim() : ''; }");
+        Object r = page.evaluate("(sel) => { const b = [...document.querySelectorAll(sel)].find(e => e.getBoundingClientRect().height > 0);"
+                + " return b ? b.innerText.replace(/\\s+/g, ' ').trim() : ''; }", CONFIRM_BOX_CSS);
         return r == null ? "" : r.toString();
     }
 
     /** Close a visible ngConfirm dialog with its OK button. */
     public void closeConfirmDialog() {
-        page.evaluate("() => { const b = [...document.querySelectorAll('.jconfirm-box')].find(e => e.getBoundingClientRect().height > 0);"
-                + " if (!b) return; const ok = [...b.querySelectorAll('button')].find(x => /^\\s*ok\\s*$/i.test(x.innerText)); if (ok) ok.click(); }");
+        page.evaluate("(sel) => { const b = [...document.querySelectorAll(sel)].find(e => e.getBoundingClientRect().height > 0);"
+                + " if (!b) return; const ok = [...b.querySelectorAll('button')].find(x => /^\\s*ok\\s*$/i.test(x.innerText)); if (ok) ok.click(); }", CONFIRM_BOX_CSS);
         waitForAngular(500);
     }
 

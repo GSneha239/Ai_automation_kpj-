@@ -144,12 +144,23 @@ public class Mortuary extends DevHisBase {
         // "Mortuary already added for this patient (active record exists).!". So the run must use a
         // patient who has none.
         //
+        // Confirmed live (2026-12-01): the form's own patient-lookup popup (discoverMrns, below) draws
+        // from a generic "recent patients" pool that this test's own prior runs (and others') predictably
+        // exhaust — every candidate it offered, plus the hardcoded DEFAULT_MRN, already had an active
+        // record. Nursing Station > Death Marking/Mortuary already tags each of ITS rows with whether a
+        // mortuary record exists (the `mortuary` flag), so that is asked FIRST — it names actually-free
+        // patients directly instead of guessing from the same pool and discovering they are all used.
+        java.util.List<String> freeFromDeathMarking = mt.discoverFreeMrnsFromDeathMarking(20);
+        mt.navigateViaMenu(BASE);   // Death Marking left the browser on #/DeathMarkingList
+        addSummary("Free patients per Death Marking's own records", freeFromDeathMarking.toString());
+
         // Candidates come from the form's patient lookup, which means opening the form once, collecting
         // them, and returning to the list to MEASURE each. Measuring is the only trustworthy test: reading
         // the list wholesale has proved unreliable on this screen, whereas filtering by a single MRN and
         // counting works every time.
         mt.clickAdd();
-        java.util.List<String> candidates = new java.util.ArrayList<>(mt.discoverMrns(20));
+        java.util.List<String> candidates = new java.util.ArrayList<>(freeFromDeathMarking);
+        for (String c : mt.discoverMrns(20)) if (!candidates.contains(c)) candidates.add(c);
         // A patient pinned with -Dmrn= is tried first. The built-in default is NOT: it is a 9-digit MRN this environment answers
         // with "Patient Not Found!", and a patient that does not exist also has zero mortuary rows — so it would be chosen
         // as "free" every time. Unpinned, the form's own patient lookup supplies real patients and the default goes last.
@@ -203,6 +214,22 @@ public class Mortuary extends DevHisBase {
             searchResult = mt.searchByMrn(mrn);
             attached = mt.patientAttached();
         }
+        // Confirmed live (2026-12-01): a candidate this screen's own list reports as free (0 mortuary rows)
+        // can still answer "Patient Not Found!" from THIS form's own SearchPatientByMRNo — a different,
+        // narrower patient lookup than the list filter or Death Marking use (same kind of per-screen
+        // mismatch MrnRetry's class Javadoc documents elsewhere: a patient MRN that resolves on one screen
+        // is not guaranteed to resolve on another). Rather than failing on that one candidate, try the
+        // remaining ones in order until one actually attaches here.
+        java.util.List<String> triedForSearch = new java.util.ArrayList<>(java.util.List.of(mrn));
+        for (String next : candidates) {
+            if (attached) break;
+            if (triedForSearch.contains(next)) continue;
+            triedForSearch.add(next);
+            searchResult = mt.searchByMrn(next);
+            attached = mt.patientAttached();
+            if (attached) { mrn = next; rowsBefore = 0; }
+        }
+        if (triedForSearch.size() > 1) addSummary("Search candidates tried", triedForSearch.toString());
         step(page, "Enter MRN & click Search",
                 "Enter MRN " + mrn + " and click the search icon (SearchPatientByMRNo)",
                 "The patient is attached to the mortuary record",

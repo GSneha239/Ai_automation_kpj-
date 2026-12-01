@@ -354,6 +354,16 @@ public class NurseRoster extends BasePage {
     /** True when Add actually appended a row. */
     public boolean rowAdded() { return lastRowsAdded > 0; }
 
+    /** Click <b>Clear</b> ({@code fnClear()}) to reset the form before retrying with a different week. */
+    public void clickClear() {
+        page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
+                + " const c=[...document.querySelectorAll('button,a,input[type=button]')].filter(x=>x.offsetParent!==null);"
+                + " const b=c.find(x=>/fnClear/i.test(x.getAttribute('ng-click')||''))"
+                + "   || c.find(x=>/^\\s*clear\\s*$/i.test(norm(x.textContent||x.value)));"
+                + " if(b) b.click(); }");
+        waitForAngular(1200);
+    }
+
     /** Click <b>Save</b> and return the toast ("" if none appeared). */
     public String saveAndGetToast() {
         try {

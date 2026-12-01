@@ -168,27 +168,43 @@ public class IntakeOutputChart extends BasePage {
         // Report the MRN box AND the model behind it, not just that cells rendered. Save answers
         // "Please Enter MRN No.!" when the model is empty, and the chart paints regardless — so a cell
         // count alone says nothing about whether the patient is bound where Save actually looks.
+        //
+        // Confirmed live (2026-12-01): the chart renders value cells for ANY patient, admitted or not —
+        // the cells are just the empty time-slot grid, not evidence the patient attached. Save's own
+        // validation (IUDIntakeoutputDetails(), read directly off the live scope) is
+        // "IntakeOutputChart.MRNo == '' || ... || IntakeOutputChart.visitadmissionid == undefined ||
+        // IntakeOutputChart.visitadmissionid == 0" — an Intake/Output Chart is an INPATIENT concept, so a
+        // patient with no current admission (visitadmissionid absent/0, e.g. an outpatient-only visit)
+        // attaches and paints a chart exactly like an admitted one, then fails Save with the misleading
+        // "Please Enter MRN No!" (the real unmet condition is the missing admission, not the MRN box).
+        // visitadmissionid is therefore read here too, so chartLoaded() can tell the two apart and
+        // MrnRetry moves on to the next candidate instead of wasting a whole run on a doomed Save.
         Object r = page.evaluate("() => {" + JS + TOAST_ELS
                 + " const cells=valueCells().length;"
                 + " const msg=toastEls().map(x=>norm(x.textContent)).join(' | ');"
                 + " const box=[...document.querySelectorAll(\"input[ng-model='IntakeOutputChart.MRNo']\")]"
                 + "   .find(e=>e.offsetWidth||e.offsetHeight||e.getClientRects().length);"
-                + " let model='(unread)';"
+                + " let model='(unread)', visitAdmId='(unread)';"
                 + " try{ if(box){ const s=angular.element(box).scope();"
                 + "        const o=s && s.IntakeOutputChart;"
-                + "        model = o? JSON.stringify(o.MRNo) : '(no model object)'; } }catch(e){}"
+                + "        model = o? JSON.stringify(o.MRNo) : '(no model object)';"
+                + "        visitAdmId = o? JSON.stringify(o.visitadmissionid) : '(no model object)'; } }catch(e){}"
                 + " return 'valueCells='+cells+' | mrnBox=\"'+(box?box.value:'(no box)')+'\"'"
-                + "   +' | model.MRNo='+model+(msg?' | msg='+msg:''); }");
+                + "   +' | model.MRNo='+model+' | model.visitadmissionid='+visitAdmId+(msg?' | msg='+msg:''); }");
         lastSearchResult = r == null ? "" : r.toString();
         System.out.println("IntakeOutputChart: search MRN " + mrn + " -> " + lastSearchResult);
         return lastSearchResult;
     }
 
-    /** True when the chart rendered value cells for the patient. */
+    /** True when the chart rendered value cells AND the patient has a current admission — Save's own
+     *  validation requires {@code visitadmissionid} too (see {@link #searchByMrn}'s note), and the chart
+     *  paints an identical empty grid for a non-admitted patient, so checking cells alone is not enough. */
     public boolean chartLoaded() {
         if (lastSearchResult == null || lastSearchResult.isEmpty()) return false;
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("valueCells=(\\d+)").matcher(lastSearchResult);
-        return m.find() && Integer.parseInt(m.group(1)) > 0;
+        java.util.regex.Matcher cellsM = java.util.regex.Pattern.compile("valueCells=(\\d+)").matcher(lastSearchResult);
+        if (!(cellsM.find() && Integer.parseInt(cellsM.group(1)) > 0)) return false;
+        java.util.regex.Matcher admM = java.util.regex.Pattern.compile("model\\.visitadmissionid=(\\d+)").matcher(lastSearchResult);
+        return admM.find() && Integer.parseInt(admM.group(1)) > 0;
     }
 
     // ---- chart map ---------------------------------------------------------

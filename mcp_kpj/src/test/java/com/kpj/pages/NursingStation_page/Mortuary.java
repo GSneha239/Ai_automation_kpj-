@@ -462,6 +462,66 @@ public class Mortuary extends BasePage {
     }
 
     /**
+     * Ask <b>Nursing Station &gt; Death Marking/Mortuary</b> ({@code #/DeathMarkingList}) for patients that
+     * do NOT yet have a mortuary record — its own grid rows carry a {@code mortuary} boolean the server
+     * computes per patient, read directly off the Angular scope rather than inferred from anything on
+     * screen.
+     *
+     * <p>Confirmed live (2026-12-01): candidates from this screen's own <b>patient-search</b> popup
+     * ({@link #discoverMrns}) and the hardcoded {@link #DEFAULT_MRN} were ALL already "Mortuary already
+     * added for this patient (active record exists)" — that pool is a generic "recent patients" list, not
+     * one scoped to this screen's actual precondition (a death-marked patient with no mortuary record yet),
+     * so every patient in it predictably accumulates a record the first time this test succeeds against
+     * them and is never free again. This screen's own list already tags each row with whether it is free,
+     * so asking it directly — rather than guessing and probing — is the fix: of 53 death-marking records
+     * checked live, 17 had {@code mortuary: false}, and one (1000338238) was verified end-to-end (search →
+     * fill → Save → "Record Saved Successfully." → redirected to the list) to confirm the flag is accurate.</p>
+     *
+     * <p>Leaves the browser on {@code #/DeathMarkingList}; the caller must navigate back to Mortuary
+     * ({@link #navigateViaMenu} or {@link #backToList}) afterward.</p>
+     */
+    public java.util.List<String> discoverFreeMrnsFromDeathMarking(int max) {
+        java.util.List<String> found = new java.util.ArrayList<>();
+        try {
+            // Confirmed live (2026-12-01): a plain window.location.hash assignment does NOT navigate away
+            // from this screen pairing — the hash visibly reverts to #/MortuaryList straight after being
+            // set, with no exception thrown. Angular's own $location service (committed with $apply(), so
+            // the digest actually runs) does navigate reliably; same symptom, different fix from the
+            // "falls back to the direct route" pattern used elsewhere in this codebase.
+            page.evaluate("(h) => { const inj=angular.element(document.body).injector();"
+                    + " const loc=inj.get('$location'), rs=inj.get('$rootScope');"
+                    + " loc.path(h); rs.$apply(); }", "/DeathMarkingList");
+            waitForAngular(2500);
+            try {
+                page.waitForFunction("() => !!document.querySelector('.ui-grid')", null,
+                        new Page.WaitForFunctionOptions().setTimeout(15000));
+            } catch (Exception ignore) { }
+
+            // Widen From Date so the search is not limited to today's deaths — the field the screen
+            // defaults to when the route is entered fresh.
+            page.evaluate("() => { const box=document.querySelector(\"input[ng-model='deathmarking.FromDate']\");"
+                    + " if(!box) return; const s=angular.element(box).scope();"
+                    + " s.deathmarking.FromDate='01/01/2020'; s.$apply(); }");
+            page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
+                    + " const vis=e=>!!e && !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);"
+                    + " const b=[...document.querySelectorAll('button')].filter(vis)"
+                    + "   .find(x=>/^\\s*search\\s*$/i.test(norm(x.textContent)));"
+                    + " if(b) b.click(); }");
+            waitForAngular(2500);
+
+            Object r = page.evaluate("(max) => { const g=document.querySelector('.ui-grid'); if(!g) return [];"
+                    + " const s=angular.element(g).scope(); const data=s.gridOptions && s.gridOptions.data;"
+                    + " if(!data) return [];"
+                    + " return data.filter(row => row.mortuary === false && row.MRNo).map(row => row.MRNo).slice(0, max); }", max);
+            if (r instanceof java.util.List) for (Object o : (java.util.List<?>) r) found.add(o.toString());
+        } catch (Exception e) {
+            System.out.println("Mortuary.discoverFreeMrnsFromDeathMarking: " + e.getMessage().split("\n")[0]);
+        }
+        System.out.println("Mortuary.discoverFreeMrnsFromDeathMarking -> " + found);
+        return found;
+    }
+
+    /**
      * Ask the screen's own patient lookup for MRNs ({@code openPopupScreen()} &rarr; {@code SearchPatient(0)}).
      *
      * <p>Same mechanism as the Birth Certificate screen: rather than guessing numbers, take patients this
