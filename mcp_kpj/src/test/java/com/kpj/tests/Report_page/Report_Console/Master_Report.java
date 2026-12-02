@@ -85,12 +85,43 @@ import java.util.regex.Pattern;
  *   <li><b>Item Master-Item (All)</b> (Master Report &gt; "Item Master-Item (All)"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
  *   <li><b>Location - Bank</b> (Master Report &gt; "Location - Bank"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
  *   <li><b>Location - Cash Counter</b> (Master Report &gt; "Location - Cash Counter"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Location - Department</b> (Master Report &gt; "Location - Department"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Location - Hospital Location</b> (Master Report &gt; "Location - Hospital Location"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records (its address, postal code, contact no., e-mail and tax-number columns are hidden in everything saved).</li>
+ *   <li><b>Location - Modality Master</b> (Master Report &gt; "Location - Modality Master"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Location - Modality Schedule</b> (Master Report &gt; "Location - Modality Schedule"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Master Data Audit Trail</b> (Master Report &gt; "Master Data Audit Trail"; RECORDED from the user's own steps): filter From Date_To Date (Add, Add Value, From Date back 6 months and day 7, To Date as it shows - today, OK); filter Location (one); Show Report; a CSV ("Master_Data_Audit_Trail.csv") must be downloaded and list records. It starts with a title line and an info line, its column header is the 4th line, and it holds patient data and staff names: they are hidden in everything saved.</li>
+ *   <li><b>Patient Master-Cabin (Consultation Room)</b> (Master Report &gt; "Patient Master-Cabin (Consultation Room)"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Patient Master-Case Category</b> (Master Report &gt; "Patient Master-Case Category"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Patient Master-Cluster</b> (Master Report &gt; "Patient Master-Cluster"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Patient Master-Contact Type</b> (Master Report &gt; "Patient Master-Contact Type"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Patient Master-Encounter Type</b> (Master Report &gt; "Patient Master-Encounter Type"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Patient Master-ID Type</b> (Master Report &gt; "Patient Master-ID Type"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Patient Master-Language</b> (Master Report &gt; "Patient Master-Language"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Patient Master-Marital Status</b> (Master Report &gt; "Patient Master-Marital Status"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Patient Master-Monthly Household Income</b> (Master Report &gt; "Patient Master-Monthly Household Income"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Patient Master-Nationality</b> (Master Report &gt; "Patient Master-Nationality"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Patient Master-Occupation</b> (Master Report &gt; "Patient Master-Occupation"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Patient Master-Patient NOK Relationship</b> (Master Report &gt; "Patient Master-Patient NOK Relationship"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Patient Master-Patient Source</b> (Master Report &gt; "Patient Master-Patient Source"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Patient Master-Qualification</b> (Master Report &gt; "Patient Master-Qualification"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Patient Master-Race</b> (Master Report &gt; "Patient Master-Race"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Patient Master-Religion</b> (Master Report &gt; "Patient Master-Religion"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Patient Master-Title</b> (Master Report &gt; "Patient Master-Title"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Patient Master-Visit Type - Doctor</b> (Master Report &gt; "Patient Master-Visit Type - Doctor"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Patient Master-Visit Type-SMRP</b> (Master Report &gt; "Patient Master-Visit Type-SMRP"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Patient Registration - Patient Demographics</b> (Master Report &gt; "Patient Registration - Patient Demographics"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.
+ *       <b>This report lists real patients</b>: it runs in patient-data mode - the raw download is never saved, and every column except Location and STATUS is hidden in the saved copy, the report and the picture.</li>
+ *   <li><b>Payable Master - Payable Classification</b> (Master Report &gt; "Payable Master - Payable Classification"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Payable Master - Payable Classification Mapping</b> (Master Report &gt; "Payable Master - Payable Classification Mapping"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Payable Master - Payable Type</b> (Master Report &gt; "Payable Master - Payable Type"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
+ *   <li><b>Payable Master - Referral Entity Name</b> (Master Report &gt; "Payable Master - Referral Entity Name"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.
+ *       Its Entity Address, PostCode, Tel Number 1 and Email columns are hidden in the saved copy, the report and the picture.</li>
  * </ol>
  *
  * <p>Each filter: choose it in the Filter dropdown, <b>Add</b>, verify it appears in the Filter Name | Filter Value table, <b>Add Value</b> (its popup), tick, OK, verify the Filter Value. Nothing is saved in the application.</p>
  *
- * <p>Options: {@code -Dmst.only=admissiontype|bedamenities|bedclass|beddetails|bedrelease|dischargedestination|dischargechecklist|dischargetype|floor|room|roomamenities|ward|billcancel|codetype|concession|costcenter|creditnote|customertype|depositagainst|discountpolicy|doctorfee|doctorshare|group|proceduremaster|proceduretype|service|servicecodetype|statustag|store|subservice|subgroup|labprofile|labsample|diagnosismaster|nursingallergy|triage|vitalsign|allergyseverity|dosagemaster|dosefrequency|druginstruction|prescriptiontype|routeofadmin|doctormaster|employeemaster|packagemaster|payermaster|servicemaster|suppliermaster|tariffdiscount|unitmaster|drugclass|drugitemcategory|genericmaster|itemclass|rack|shelf|bloodgroup|city|country|designation|gender|postcode|state|itemmarkup|itemall|bank|cashcounter} (run one section; its own report {@code ReportConsole_MasterReport_<Section>.html}, no option = every section = {@code ReportConsole_MasterReport.html}),
- * {@code -Dmst.at.report=} / {@code -Dmst.at.header=}, {@code -Dmst.ba.*}, {@code -Dmst.bc.*}, {@code -Dmst.bd.*}, {@code -Dmst.br.*}, {@code -Dmst.dd.*}, {@code -Dmst.dc.*}, {@code -Dmst.dt.*}, {@code -Dmst.fl.*}, {@code -Dmst.rm.*}, {@code -Dmst.ra.*}, {@code -Dmst.wd.*}, {@code -Dmst.bcr.*}, {@code -Dmst.bct.*}, {@code -Dmst.bcd.*}, {@code -Dmst.bcc.*}, {@code -Dmst.bcn.*}, {@code -Dmst.bcu.*}, {@code -Dmst.bda.*}, {@code -Dmst.bdp.*}, {@code -Dmst.bdf.*}, {@code -Dmst.bds.*}, {@code -Dmst.bg.*}, {@code -Dmst.bpm.*}, {@code -Dmst.bpt.*}, {@code -Dmst.bsv.*}, {@code -Dmst.bsc.*}, {@code -Dmst.bst.*}, {@code -Dmst.bsto.*}, {@code -Dmst.bssm.*}, {@code -Dmst.bsg.*}, {@code -Dmst.clp.*}, {@code -Dmst.cls.*}, {@code -Dmst.cdm.*}, {@code -Dmst.cna.*}, {@code -Dmst.cnt.*}, {@code -Dmst.cnv.*}, {@code -Dmst.cpas.*}, {@code -Dmst.cpdm.*}, {@code -Dmst.cpdf.*}, {@code -Dmst.cpdi.*}, {@code -Dmst.cppt.*}, {@code -Dmst.cpra.*}, {@code -Dmst.fdm.*}, {@code -Dmst.fem.*}, {@code -Dmst.fpm.*}, {@code -Dmst.fpy.*}, {@code -Dmst.fsm.*}, {@code -Dmst.fsp.*}, {@code -Dmst.ftd.*}, {@code -Dmst.gum.*}, {@code -Dmst.gdc.*}, {@code -Dmst.gdic.*}, {@code -Dmst.ggm.*}, {@code -Dmst.gic.*}, {@code -Dmst.grk.*}, {@code -Dmst.gsh.*}, {@code -Dmst.gbg.*}, {@code -Dmst.gct.*}, {@code -Dmst.gcn.*}, {@code -Dmst.gdg.*}, {@code -Dmst.ggn.*}, {@code -Dmst.gpc.*}, {@code -Dmst.gst.*}, {@code -Dmst.imp.*}, {@code -Dmst.ima.*}, {@code -Dmst.lbk.*} and {@code -Dmst.lcc.*} (the same two options for the other sections; regexes: the file name / first line must match the report, the first line must match the header; defaults in the section).</p>
+ * <p>Options: {@code -Dmst.only=admissiontype|bedamenities|bedclass|beddetails|bedrelease|dischargedestination|dischargechecklist|dischargetype|floor|room|roomamenities|ward|billcancel|codetype|concession|costcenter|creditnote|customertype|depositagainst|discountpolicy|doctorfee|doctorshare|group|proceduremaster|proceduretype|service|servicecodetype|statustag|store|subservice|subgroup|labprofile|labsample|diagnosismaster|nursingallergy|triage|vitalsign|allergyseverity|dosagemaster|dosefrequency|druginstruction|prescriptiontype|routeofadmin|doctormaster|employeemaster|packagemaster|payermaster|servicemaster|suppliermaster|tariffdiscount|unitmaster|drugclass|drugitemcategory|genericmaster|itemclass|rack|shelf|bloodgroup|city|country|designation|gender|postcode|state|itemmarkup|itemall|bank|cashcounter|department|hospitallocation|modality|modalityschedule|audittrail|cabin|casecategory|cluster|contacttype|encountertype|idtype|language|maritalstatus|householdincome|nationality|occupation|nokrelationship|patientsource|qualification|race|religion|title|visittypedoctor|visittypesmrp|patientdemographics|payableclassification|payableclassificationmapping|payabletype|referralentityname} (run one section; its own report {@code ReportConsole_MasterReport_<Section>.html}, no option = every section = {@code ReportConsole_MasterReport.html}),
+ * {@code -Dmst.at.report=} / {@code -Dmst.at.header=}, {@code -Dmst.ba.*}, {@code -Dmst.bc.*}, {@code -Dmst.bd.*}, {@code -Dmst.br.*}, {@code -Dmst.dd.*}, {@code -Dmst.dc.*}, {@code -Dmst.dt.*}, {@code -Dmst.fl.*}, {@code -Dmst.rm.*}, {@code -Dmst.ra.*}, {@code -Dmst.wd.*}, {@code -Dmst.bcr.*}, {@code -Dmst.bct.*}, {@code -Dmst.bcd.*}, {@code -Dmst.bcc.*}, {@code -Dmst.bcn.*}, {@code -Dmst.bcu.*}, {@code -Dmst.bda.*}, {@code -Dmst.bdp.*}, {@code -Dmst.bdf.*}, {@code -Dmst.bds.*}, {@code -Dmst.bg.*}, {@code -Dmst.bpm.*}, {@code -Dmst.bpt.*}, {@code -Dmst.bsv.*}, {@code -Dmst.bsc.*}, {@code -Dmst.bst.*}, {@code -Dmst.bsto.*}, {@code -Dmst.bssm.*}, {@code -Dmst.bsg.*}, {@code -Dmst.clp.*}, {@code -Dmst.cls.*}, {@code -Dmst.cdm.*}, {@code -Dmst.cna.*}, {@code -Dmst.cnt.*}, {@code -Dmst.cnv.*}, {@code -Dmst.cpas.*}, {@code -Dmst.cpdm.*}, {@code -Dmst.cpdf.*}, {@code -Dmst.cpdi.*}, {@code -Dmst.cppt.*}, {@code -Dmst.cpra.*}, {@code -Dmst.fdm.*}, {@code -Dmst.fem.*}, {@code -Dmst.fpm.*}, {@code -Dmst.fpy.*}, {@code -Dmst.fsm.*}, {@code -Dmst.fsp.*}, {@code -Dmst.ftd.*}, {@code -Dmst.gum.*}, {@code -Dmst.gdc.*}, {@code -Dmst.gdic.*}, {@code -Dmst.ggm.*}, {@code -Dmst.gic.*}, {@code -Dmst.grk.*}, {@code -Dmst.gsh.*}, {@code -Dmst.gbg.*}, {@code -Dmst.gct.*}, {@code -Dmst.gcn.*}, {@code -Dmst.gdg.*}, {@code -Dmst.ggn.*}, {@code -Dmst.gpc.*}, {@code -Dmst.gst.*}, {@code -Dmst.imp.*}, {@code -Dmst.ima.*}, {@code -Dmst.lbk.*}, {@code -Dmst.lcc.*}, {@code -Dmst.ldp.*}, {@code -Dmst.lhl.*}, {@code -Dmst.lmm.*}, {@code -Dmst.lms.*}, {@code -Dmst.mat.*}, {@code -Dmst.pcb.*}, {@code -Dmst.pcc.*}, {@code -Dmst.pcl.*}, {@code -Dmst.pct.*}, {@code -Dmst.pet.*}, {@code -Dmst.pid.*}, {@code -Dmst.plg.*}, {@code -Dmst.pms.*}, {@code -Dmst.phi.*}, {@code -Dmst.pnt.*}, {@code -Dmst.poc.*}, {@code -Dmst.pnr.*}, {@code -Dmst.pps.*}, {@code -Dmst.pql.*}, {@code -Dmst.prc.*}, {@code -Dmst.prl.*}, {@code -Dmst.ptl.*}, {@code -Dmst.pvd.*}, {@code -Dmst.pvs.*}, {@code -Dmst.prd.*}, {@code -Dmst.pcl.*}, {@code -Dmst.pcm.*}, {@code -Dmst.ptp.*} and {@code -Dmst.pre.*} (the same two options for the other sections; regexes: the file name / first line must match the report, the first line must match the header; defaults in the section).</p>
  */
 public class Master_Report extends DevHisBase {
 
@@ -164,6 +195,35 @@ public class Master_Report extends DevHisBase {
             {"itemall", "ItemMasterItemAll", "Item Master-Item (All)"},
             {"bank", "LocationBank", "Location - Bank"},
             {"cashcounter", "LocationCashCounter", "Location - Cash Counter"},
+            {"department", "LocationDepartment", "Location - Department"},
+            {"hospitallocation", "LocationHospitalLocation", "Location - Hospital Location"},
+            {"modality", "LocationModalityMaster", "Location - Modality Master"},
+            {"modalityschedule", "LocationModalitySchedule", "Location - Modality Schedule"},
+            {"audittrail", "MasterDataAuditTrail", "Master Data Audit Trail"},
+            {"cabin", "PatientMasterCabin", "Patient Master-Cabin (Consultation Room)"},
+            {"casecategory", "PatientMasterCaseCategory", "Patient Master-Case Category"},
+            {"cluster", "PatientMasterCluster", "Patient Master-Cluster"},
+            {"contacttype", "PatientMasterContactType", "Patient Master-Contact Type"},
+            {"encountertype", "PatientMasterEncounterType", "Patient Master-Encounter Type"},
+            {"idtype", "PatientMasterIdType", "Patient Master-ID Type"},
+            {"language", "PatientMasterLanguage", "Patient Master-Language"},
+            {"maritalstatus", "PatientMasterMaritalStatus", "Patient Master-Marital Status"},
+            {"householdincome", "PatientMasterMonthlyHouseholdIncome", "Patient Master-Monthly Household Income"},
+            {"nationality", "PatientMasterNationality", "Patient Master-Nationality"},
+            {"occupation", "PatientMasterOccupation", "Patient Master-Occupation"},
+            {"nokrelationship", "PatientMasterPatientNOKRelationship", "Patient Master-Patient NOK Relationship"},
+            {"patientsource", "PatientMasterPatientSource", "Patient Master-Patient Source"},
+            {"qualification", "PatientMasterQualification", "Patient Master-Qualification"},
+            {"race", "PatientMasterRace", "Patient Master-Race"},
+            {"religion", "PatientMasterReligion", "Patient Master-Religion"},
+            {"title", "PatientMasterTitle", "Patient Master-Title"},
+            {"visittypedoctor", "PatientMasterVisitTypeDoctor", "Patient Master-Visit Type - Doctor"},
+            {"visittypesmrp", "PatientMasterVisitTypeSMRP", "Patient Master-Visit Type-SMRP"},
+            {"patientdemographics", "PatientRegistrationPatientDemographics", "Patient Registration - Patient Demographics"},
+            {"payableclassification", "PayableMasterPayableClassification", "Payable Master - Payable Classification"},
+            {"payableclassificationmapping", "PayableMasterPayableClassificationMapping", "Payable Master - Payable Classification Mapping"},
+            {"payabletype", "PayableMasterPayableType", "Payable Master - Payable Type"},
+            {"referralentityname", "PayableMasterReferralEntityName", "Payable Master - Referral Entity Name"},
     };
 
     private static String[] sectionOf(String only) {
@@ -289,6 +349,35 @@ public class Master_Report extends DevHisBase {
         if (only.isEmpty() || only.equals("itemall")) itemMasterItemAll(rc);
         if (only.isEmpty() || only.equals("bank")) locationBank(rc);
         if (only.isEmpty() || only.equals("cashcounter")) locationCashCounter(rc);
+        if (only.isEmpty() || only.equals("department")) locationDepartment(rc);
+        if (only.isEmpty() || only.equals("hospitallocation")) locationHospitalLocation(rc);
+        if (only.isEmpty() || only.equals("modality")) locationModalityMaster(rc);
+        if (only.isEmpty() || only.equals("modalityschedule")) locationModalitySchedule(rc);
+        if (only.isEmpty() || only.equals("audittrail")) masterDataAuditTrail(rc);
+        if (only.isEmpty() || only.equals("cabin")) patientMasterCabin(rc);
+        if (only.isEmpty() || only.equals("casecategory")) patientMasterCaseCategory(rc);
+        if (only.isEmpty() || only.equals("cluster")) patientMasterCluster(rc);
+        if (only.isEmpty() || only.equals("contacttype")) patientMasterContactType(rc);
+        if (only.isEmpty() || only.equals("encountertype")) patientMasterEncounterType(rc);
+        if (only.isEmpty() || only.equals("idtype")) patientMasterIdType(rc);
+        if (only.isEmpty() || only.equals("language")) patientMasterLanguage(rc);
+        if (only.isEmpty() || only.equals("maritalstatus")) patientMasterMaritalStatus(rc);
+        if (only.isEmpty() || only.equals("householdincome")) patientMasterMonthlyHouseholdIncome(rc);
+        if (only.isEmpty() || only.equals("nationality")) patientMasterNationality(rc);
+        if (only.isEmpty() || only.equals("occupation")) patientMasterOccupation(rc);
+        if (only.isEmpty() || only.equals("nokrelationship")) patientMasterPatientNokRelationship(rc);
+        if (only.isEmpty() || only.equals("patientsource")) patientMasterPatientSource(rc);
+        if (only.isEmpty() || only.equals("qualification")) patientMasterQualification(rc);
+        if (only.isEmpty() || only.equals("race")) patientMasterRace(rc);
+        if (only.isEmpty() || only.equals("religion")) patientMasterReligion(rc);
+        if (only.isEmpty() || only.equals("title")) patientMasterTitle(rc);
+        if (only.isEmpty() || only.equals("visittypedoctor")) patientMasterVisitTypeDoctor(rc);
+        if (only.isEmpty() || only.equals("visittypesmrp")) patientMasterVisitTypeSmrp(rc);
+        if (only.isEmpty() || only.equals("patientdemographics")) patientRegistrationPatientDemographics(rc);
+        if (only.isEmpty() || only.equals("payableclassification")) payableMasterPayableClassification(rc);
+        if (only.isEmpty() || only.equals("payableclassificationmapping")) payableMasterPayableClassificationMapping(rc);
+        if (only.isEmpty() || only.equals("payabletype")) payableMasterPayableType(rc);
+        if (only.isEmpty() || only.equals("referralentityname")) payableMasterReferralEntityName(rc);
     }
 
     // =====================================================================================================================================================
@@ -933,6 +1022,328 @@ public class Master_Report extends DevHisBase {
                 System.getProperty("mst.lcc.report", "LOCATION\\W*CASH\\W*COUNTER"), System.getProperty("mst.lcc.header", "^\\W*cashcounterid\\s*,\\s*Location\\s*,\\s*TCARE\\s*Code\\s*,\\s*Cash\\s*Counter\\s*,\\s*Cost\\s*Center"));
     }
 
+    // =====================================================================================================================================================
+    //  Location - Department (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void locationDepartment(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Location - Department", "LOCATION DEPARTMENT",
+                System.getProperty("mst.ldp.report", "LOCATION\\W*DEPARTMENT"), System.getProperty("mst.ldp.header", "^\\W*departmentid\\s*,\\s*Code\\s*,\\s*Description\\s*,\\s*isclinical\\s*,\\s*numberofpatient\\s*,\\s*No\\s*Of\\s*Time\\s*Slot\\s*,\\s*costcentercode"));
+    }
+
+    // =====================================================================================================================================================
+    //  Location - Hospital Location (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs;
+    //  its address, postal code, contact no., e-mail and tax-number columns are hidden in everything saved, by the private-column rule)
+    // =====================================================================================================================================================
+
+    private void locationHospitalLocation(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Location - Hospital Location", "LOCATION HOSPITAL LOCATION",
+                System.getProperty("mst.lhl.report", "LOCATION\\W*HOSPITAL\\W*LOCATION"), System.getProperty("mst.lhl.header", "^\\W*locationid\\s*,\\s*code\\s*,\\s*description\\s*,\\s*address1\\s*,\\s*address2\\s*,\\s*country\\s*,\\s*state\\s*,\\s*district\\s*,\\s*city"));
+    }
+
+    // =====================================================================================================================================================
+    //  Location - Modality Master (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void locationModalityMaster(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Location - Modality Master", "LOCATION MODALITY MASTER",
+                System.getProperty("mst.lmm.report", "LOCATION\\W*MODALITY\\W*MASTER"), System.getProperty("mst.lmm.header", "^\\W*modalityid\\s*,\\s*Code\\s*,\\s*Description\\s*,\\s*Department\\s*,\\s*Time\\s*Slot\\s*Min\\s*,\\s*No\\s*Of\\s*Patients\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Location - Modality Schedule (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void locationModalitySchedule(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Location - Modality Schedule", "LOCATION MODALITY SCHEDULE",
+                System.getProperty("mst.lms.report", "LOCATION\\W*MODALITY\\W*SCHEDULE"), System.getProperty("mst.lms.header", "^\\W*modschedulemodid\\s*,\\s*modscheduleid\\s*,\\s*Modality\\s*,\\s*Department\\s*,\\s*Start\\s*Time\\s*,\\s*End\\s*Time\\s*,\\s*Days\\s*,\\s*No\\s*Of\\s*Patients\\s*,\\s*Time\\s*Slot\\s*Min\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Master Data Audit Trail (RECORDED from the user's own steps: Report Console > Master Report > the report; filter "From Date_To Date": Add, Add Value, From Date = back 6 months and day 7 (To Date left as it
+    //  shows: today), OK; filter "Location": Add, Add Value, tick the first location, OK; Show Report -> Master_Data_Audit_Trail.csv. The file starts with a title line and an info line, the column header is the
+    //  4th line, and it holds PATIENT data and staff names: they are hidden in everything this section saves - see Master_Report.hideAuditTrailPrivate)
+    // =====================================================================================================================================================
+
+    private void masterDataAuditTrail(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        final String sec = "Master Data Audit Trail";
+        rc.clickClear();   // the previous report's filters must not be sent along
+        if (!openReport(rc, sec, sec)) return;
+
+        // 1) From Date_To Date (recorded first): Add, Add Value -> the popup's From Date picker: back N months with the previous-month arrow, then the day; the To Date stays as the popup shows it; OK
+        final String fDate = "From Date_To Date";
+        if (!addFilter(rc, sec, fDate)) return;
+        if (!openValue(rc, sec, fDate, "The popup opens with the From Date and To Date boxes (To Date shows today)")) return;
+        final int monthsBack = Integer.getInteger("mst.mat.monthsBack", 6), day = Integer.getInteger("mst.mat.day", 7);
+        final java.time.LocalDate target = java.time.LocalDate.now().minusMonths(monthsBack).withDayOfMonth(day);
+        final java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+        final String from = rc.pickFromDate(target);
+        final boolean fromOk = from.equals(target.format(fmt));
+        stepL(sec + " - Pick the From Date", "Click the From Date box, go back " + monthsBack + " month(s) with the previous-month arrow (as recorded) and click day " + day, "The From Date box shows " + target.format(fmt),
+                "From Date = \"" + from + "\"" + (rc.problems.isEmpty() ? "" : " - Problem: " + rc.problems), fromOk ? "PASS" : "FAIL");
+        if (!fromOk) { addSummary(sec + " - Result", "FAILED - From Date: \"" + from + "\" " + rc.problems); return; }
+        final String to = rc.toDate();
+        stepL(sec + " - Check the To Date", "Leave the To Date as the popup shows it", "The To Date box shows a date (today)", "To Date = \"" + to + "\"", !to.isEmpty() ? "PASS" : "FAIL");
+        if (to.isEmpty()) { addSummary(sec + " - Result", "FAILED - the To Date box is empty"); return; }
+        if (!okStep(rc, sec, fDate, "FromToDate", v -> v.contains(from) && v.contains(to), "the chosen dates")) return;
+
+        // 2) Location (recorded second): the Select Location popup (checkbox loc.IsSelected, record id 1)
+        final String fLoc = "Location";
+        if (!addFilter(rc, sec, fLoc)) return;
+        if (!openValue(rc, sec, fLoc, "The Select Location popup opens (a checkbox per location)")) return;
+        List<String> locs = rc.rowsOf("loc.IsSelected");
+        stepL(sec + " - List the locations", "Look at the locations the popup offers", "The popup lists the locations",
+                !locs.isEmpty() ? locs.size() + " location(s) listed, first: " + locs.get(0) : "No location is listed " + rc.problems, !locs.isEmpty() ? "PASS" : "FAIL");
+        if (locs.isEmpty()) { addSummary(sec + " - Result", "FAILED - no location listed"); return; }
+        List<String> locTicked = tickIds(rc, sec, "loc.IsSelected", "a location", "1");
+        if (locTicked == null) return;
+        if (!okStep(rc, sec, fLoc, "Location", v -> locTicked.stream().allMatch(d -> v.contains(d) || d.contains(v)), "the chosen location")) return;
+
+        // 3) Show Report -> a CSV is downloaded: generated, no error, this report (title line + column header) and records under the header; private data hidden
+        auditLayout = true;
+        auditHeaderRegex = System.getProperty("mst.mat.header", "^\\W*Sr\\s*No\\s*,\\s*Location\\s*,\\s*Master\\s*Type\\s*,\\s*Code\\s*,\\s*Update/Add\\s*,\\s*Field\\s*Name\\s*,\\s*Old\\s*Value\\s*,\\s*New\\s*Value\\s*,\\s*Updated\\s*Date\\s*&\\s*Time\\s*,\\s*User\\s*Name");
+        boolean related;
+        try {
+            related = showAndVerifyDownload(rc, sec, System.getProperty("mst.mat.report", "MASTER\\W*DATA\\W*AUDIT\\W*TRAIL"), "MASTER DATA AUDIT TRAIL", System.getProperty("mst.mat.title", "^\\W*Master\\s*Data\\s*Audit\\s*Trail"));
+        } finally {
+            auditLayout = false;
+            auditHeaderRegex = "";
+        }
+
+        addSummary(sec + " - Report", sec + " (Master Report)");
+        addSummary(sec + " - Date range", from + " - " + to);
+        addSummary(sec + " - Location", String.valueOf(locTicked));
+        addSummary(sec + " - Result", related ? sec + " CSV generated with records" : "See the failed step(s)");
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Master-Cabin (Consultation Room) (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void patientMasterCabin(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Patient Master-Cabin (Consultation Room)", "PATIENT MASTER CABIN",
+                System.getProperty("mst.pcb.report", "PATIENT\\W*MASTER\\W*CABIN"), System.getProperty("mst.pcb.header", "^\\W*cabinid\\s*,\\s*Code\\s*,\\s*Description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Master-Case Category (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void patientMasterCaseCategory(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Patient Master-Case Category", "PATIENT MASTER CASE CATEGORY",
+                System.getProperty("mst.pcc.report", "PATIENT\\W*MASTER\\W*CASE\\W*CATEGORY"), System.getProperty("mst.pcc.header", "^\\W*id\\s*,\\s*TCARE\\s*Code\\s*,\\s*TCARE\\s*Description\\s*,\\s*SMRP\\s*Code\\s*,\\s*SMRP\\s*Description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Master-Cluster (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void patientMasterCluster(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Patient Master-Cluster", "PATIENT MASTER CLUSTER",
+                System.getProperty("mst.pcl.report", "PATIENT\\W*MASTER\\W*CLUSTER"), System.getProperty("mst.pcl.header", "^\\W*id\\s*,\\s*Code\\s*,\\s*Description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Master-Contact Type (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void patientMasterContactType(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Patient Master-Contact Type", "PATIENT MASTER CONTACT TYPE",
+                System.getProperty("mst.pct.report", "PATIENT\\W*MASTER\\W*CONTACT\\W*TYPE"), System.getProperty("mst.pct.header", "^\\W*contactid\\s*,\\s*TCARE\\s*Code\\s*,\\s*TCARE\\s*Description\\s*,\\s*SMRP\\s*Code\\s*,\\s*SMRP\\s*Description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Master-Encounter Type (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void patientMasterEncounterType(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Patient Master-Encounter Type", "PATIENT MASTER ENCOUNTER TYPE",
+                System.getProperty("mst.pet.report", "PATIENT\\W*MASTER\\W*ENCOUNTER\\W*TYPE"), System.getProperty("mst.pet.header", "^\\W*encounterid\\s*,\\s*TCARE\\s*Code\\s*,\\s*TCARE\\s*Description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Master-ID Type (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void patientMasterIdType(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Patient Master-ID Type", "PATIENT MASTER ID TYPE",
+                System.getProperty("mst.pid.report", "PATIENT\\W*MASTER\\W*ID\\W*TYPE"), System.getProperty("mst.pid.header", "^\\W*iccardtypeid\\s*,\\s*TCARE\\s*Code\\s*,\\s*TCARE\\s*Description\\s*,\\s*SMRP\\s*Code\\s*,\\s*SMRP\\s*Description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Master-Language (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void patientMasterLanguage(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Patient Master-Language", "PATIENT MASTER LANGUAGE",
+                System.getProperty("mst.plg.report", "PATIENT\\W*MASTER\\W*LANGUAGE"), System.getProperty("mst.plg.header", "^\\W*languageid\\s*,\\s*TCARE\\s*Code\\s*,\\s*Description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Master-Marital Status (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void patientMasterMaritalStatus(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Patient Master-Marital Status", "PATIENT MASTER MARITAL STATUS",
+                System.getProperty("mst.pms.report", "PATIENT\\W*MASTER\\W*MARITAL\\W*STATUS"), System.getProperty("mst.pms.header", "^\\W*maritalstatusid\\s*,\\s*TCARE\\s*Code\\s*,\\s*TCARE\\s*Description\\s*,\\s*SMRP\\s*Code\\s*,\\s*SMRP\\s*Description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Master-Monthly Household Income (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void patientMasterMonthlyHouseholdIncome(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Patient Master-Monthly Household Income", "PATIENT MASTER MONTHLY HOUSEHOLD INCOME",
+                System.getProperty("mst.phi.report", "PATIENT\\W*MASTER\\W*MONTHLY\\W*HOUSEHOLD\\W*INCOME"), System.getProperty("mst.phi.header", "^\\W*code\\s*,\\s*description\\s*,\\s*SMRP\\s*Code\\s*,\\s*SMRP\\s*Description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Master-Nationality (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void patientMasterNationality(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Patient Master-Nationality", "PATIENT MASTER NATIONALITY",
+                System.getProperty("mst.pnt.report", "PATIENT\\W*MASTER\\W*NATIONALITY"), System.getProperty("mst.pnt.header", "^\\W*nationalityid\\s*,\\s*TCARE\\s*Code\\s*,\\s*TCARE\\s*Description\\s*,\\s*SMRP\\s*Code\\s*,\\s*SMRP\\s*Description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Master-Occupation (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void patientMasterOccupation(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Patient Master-Occupation", "PATIENT MASTER OCCUPATION",
+                System.getProperty("mst.poc.report", "PATIENT\\W*MASTER\\W*OCCUPATION"), System.getProperty("mst.poc.header", "^\\W*occupationid\\s*,\\s*TCARE\\s*Code\\s*,\\s*TCARE\\s*Description\\s*,\\s*SMRP\\s*Code\\s*,\\s*SMRP\\s*Description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Master-Patient NOK Relationship (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void patientMasterPatientNokRelationship(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Patient Master-Patient NOK Relationship", "PATIENT MASTER PATIENT NOK RELATIONSHIP",
+                System.getProperty("mst.pnr.report", "PATIENT\\W*MASTER\\W*PATIENT\\W*NOK\\W*RELATIONSHIP"), System.getProperty("mst.pnr.header", "^\\W*code\\s*,\\s*description\\s*,\\s*Status\\s*,\\s*SMRP\\s*Code\\s*,\\s*SMRP\\s*Description"));
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Master-Patient Source (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void patientMasterPatientSource(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Patient Master-Patient Source", "PATIENT MASTER PATIENT SOURCE",
+                System.getProperty("mst.pps.report", "PATIENT\\W*MASTER\\W*PATIENT\\W*SOURCE"), System.getProperty("mst.pps.header", "^\\W*patientsourceid\\s*,\\s*Code\\s*,\\s*Description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Master-Qualification (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void patientMasterQualification(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Patient Master-Qualification", "PATIENT MASTER QUALIFICATION",
+                System.getProperty("mst.pql.report", "PATIENT\\W*MASTER\\W*QUALIFICATION"), System.getProperty("mst.pql.header", "^\\W*qualificationid\\s*,\\s*TCARE\\s*Code\\s*,\\s*TCARE\\s*Description\\s*,\\s*SMRP\\s*Code\\s*,\\s*SMRP\\s*Description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Master-Race (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void patientMasterRace(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Patient Master-Race", "PATIENT MASTER RACE",
+                System.getProperty("mst.prc.report", "PATIENT\\W*MASTER\\W*RACE"), System.getProperty("mst.prc.header", "^\\W*raceid\\s*,\\s*TCARE\\s*Code\\s*,\\s*TCARE\\s*Description\\s*,\\s*SMRP\\s*Code\\s*,\\s*SMRP\\s*Description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Master-Religion (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void patientMasterReligion(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Patient Master-Religion", "PATIENT MASTER RELIGION",
+                System.getProperty("mst.prl.report", "PATIENT\\W*MASTER\\W*RELIGION"), System.getProperty("mst.prl.header", "^\\W*religionid\\s*,\\s*TCARE\\s*Code\\s*,\\s*TCARE\\s*Description\\s*,\\s*SMRP\\s*Code\\s*,\\s*SMRP\\s*Description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Master-Title (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void patientMasterTitle(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Patient Master-Title", "PATIENT MASTER TITLE",
+                System.getProperty("mst.ptl.report", "PATIENT\\W*MASTER\\W*TITLE"), System.getProperty("mst.ptl.header", "^\\W*id\\s*,\\s*TCARE\\s*Code\\s*,\\s*TCARE\\s*Description\\s*,\\s*Gender\\s*,\\s*SMRP\\s*Code\\s*,\\s*SMRP\\s*Description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Master-Visit Type - Doctor (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void patientMasterVisitTypeDoctor(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Patient Master-Visit Type - Doctor", "PATIENT MASTER VISIT TYPE DOCTOR",
+                System.getProperty("mst.pvd.report", "PATIENT\\W*MASTER\\W*VISIT\\W*TYPE\\W*DOCTOR"), System.getProperty("mst.pvd.header", "^\\W*visittypeid\\s*,\\s*TCARE\\s*Code\\s*,\\s*TCARE\\s*Description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Master-Visit Type-SMRP (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void patientMasterVisitTypeSmrp(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Patient Master-Visit Type-SMRP", "PATIENT MASTER VISIT TYPE SMRP",
+                System.getProperty("mst.pvs.report", "PATIENT\\W*MASTER\\W*VISIT\\W*TYPE\\W*SMRP"), System.getProperty("mst.pvs.header", "^\\W*id\\s*,\\s*code\\s*,\\s*description\\s*,\\s*smrp_code\\s*,\\s*smrp_description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Patient Registration - Patient Demographics (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs).
+    //  IT LISTS REAL PATIENTS (names, identity and record numbers, birth dates, addresses, telephone numbers, e-mail addresses, next of kin): patient-data mode - see Master_Report.patientDataMode.
+    // =====================================================================================================================================================
+
+    private void patientRegistrationPatientDemographics(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        patientData = true;
+        rc.patientDataMode(true);
+        try {
+            locationCsvReport(rc, "Patient Registration - Patient Demographics", "PATIENT REGISTRATION PATIENT DEMOGRAPHICS",
+                    System.getProperty("mst.prd.report", "PATIENT\\W*REGISTRATION\\W*PATIENT\\W*DEMOGRAPHICS"),
+                    System.getProperty("mst.prd.header", "^\\W*id\\s*,\\s*SAPMRNNo\\s*,\\s*PMOMRNNo\\s*,\\s*Title\\s*,\\s*Patient\\s*Name\\s*,.*\\bIDNo\\b.*\\bDateofBirth\\b"));
+        } finally {
+            patientData = false;
+            rc.patientDataMode(false);
+        }
+    }
+
+    // =====================================================================================================================================================
+    //  Payable Master - Payable Classification (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void payableMasterPayableClassification(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        // (?!...MAPPING): the next Payable Master report, "Payable Classification Mapping", must not be taken for this one
+        locationCsvReport(rc, "Payable Master - Payable Classification", "PAYABLE MASTER PAYABLE CLASSIFICATION",
+                System.getProperty("mst.pcl.report", "PAYABLE\\W*MASTER\\W*PAYABLE\\W*CLASSIFICATION(?!\\W*MAPPING)"), System.getProperty("mst.pcl.header", "^\\W*providerclassificationid\\s*,\\s*code\\s*,\\s*description\\s*,\\s*SMRP\\s*Code\\s*,\\s*SMRP\\s*Description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Payable Master - Payable Classification Mapping (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void payableMasterPayableClassificationMapping(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Payable Master - Payable Classification Mapping", "PAYABLE MASTER PAYABLE CLASSIFICATION MAPPING",
+                System.getProperty("mst.pcm.report", "PAYABLE\\W*MASTER\\W*PAYABLE\\W*CLASSIFICATION\\W*MAPPING"), System.getProperty("mst.pcm.header", "^\\W*Doctor\\s*Code\\s*,\\s*Classification\\s*Code"));
+    }
+
+    // =====================================================================================================================================================
+    //  Payable Master - Payable Type (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
+    // =====================================================================================================================================================
+
+    private void payableMasterPayableType(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Payable Master - Payable Type", "PAYABLE MASTER PAYABLE TYPE",
+                System.getProperty("mst.ptp.report", "PAYABLE\\W*MASTER\\W*PAYABLE\\W*TYPE"), System.getProperty("mst.ptp.header", "^\\W*code\\s*,\\s*description\\s*,\\s*Status"));
+    }
+
+    // =====================================================================================================================================================
+    //  Payable Master - Referral Entity Name (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs).
+    //  It has Entity Address / PostCode / Tel Number 1 / Email columns: the generic private-column hiding applies (a ShapeProbe showed the Entity Names are placeholder-like, not people).
+    // =====================================================================================================================================================
+
+    private void payableMasterReferralEntityName(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
+        locationCsvReport(rc, "Payable Master - Referral Entity Name", "PAYABLE MASTER REFERRAL ENTITY NAME",
+                System.getProperty("mst.pre.report", "PAYABLE\\W*MASTER\\W*REFERRAL\\W*ENTITY\\W*NAME"),
+                System.getProperty("mst.pre.header", "^\\W*payableid\\s*,\\s*Code\\s*,\\s*Entity\\s*Name\\s*,\\s*Entity\\s*Address\\s*,\\s*Payable\\s*Type\\s*,\\s*Country\\s*,\\s*State\\s*,\\s*City\\s*,\\s*PostCode\\s*,\\s*Tel\\s*Number\\s*1\\s*,\\s*Email\\s*,\\s*GLCode"));
+    }
+
     /**
      * A Master report whose only filter is Location (as recorded for Admission - Admission Type and Admission - Bed Amenities): Master Report tab, the report, filter Location (the popup's first record, id 1),
      * Show Report -> the CSV is verified ({@link #showAndVerifyDownload}).
@@ -1029,6 +1440,15 @@ public class Master_Report extends DevHisBase {
     private static final Pattern ERROR_MESSAGE = Pattern.compile("server error|failed to retrieve|error in file|exception|database vendor code", Pattern.CASE_INSENSITIVE);
 
     /**
+     * Master Data Audit Trail only (set around its showAndVerifyDownload call): its file starts with a TITLE line and an INFO line, the column header is the 4th line, and it holds patient data and staff names, which are
+     * hidden before anything is written ({@code Master_Report.hideAuditTrailPrivate}); the checks then look for the header, the records and an error from that header on.
+     */
+    private boolean auditLayout = false;
+    private String auditHeaderRegex = "";
+    /** A report of real patients (Patient Registration - Patient Demographics): see {@code Master_Report.patientDataMode}. */
+    private boolean patientData = false;
+
+    /**
      * The first line of a downloaded report that carries an error message, or "" when none does. The records of a table are data whatever words they hold (Diagnosis Master lists "Exceptionally large
      * newborn baby", which is not an exception), so for a file whose header has two or more columns only the header and the lines that do NOT have that many columns are searched (an error text or a
      * stack trace added to the data). A file that is not such a table - an error message instead of a CSV - is searched whole.
@@ -1058,8 +1478,12 @@ public class Master_Report extends DevHisBase {
         if (!clicked) { addSummary(sec + " - Result", "FAILED - Show Report: " + rc.problems); return false; }
 
         // PRIVATE DATA is hidden before anything else is written from the file (Finance - Doctor Master exports login names, passwords, identity and bank account numbers): the saved copy, the report text and the picture
-        final java.util.List<String> hiddenColumns = rc.hidePrivateColumns(dr);
-        final String hiddenNote = hiddenColumns.isEmpty() ? "" : ". PRIVATE DATA is hidden in the saved copy and in this report, column(s): " + String.join(", ", hiddenColumns);
+        // Patient Demographics: patient data was already masked while the download was read (every column except Location and STATUS) - the raw download is never saved
+        final java.util.List<String> hiddenColumns = new java.util.ArrayList<>(patientData ? dr.hidden : rc.hidePrivateColumns(dr));
+        if (auditLayout) hiddenColumns.addAll(rc.hideAuditTrailPrivate(dr));   // the audit trail: patient data and staff names
+        final String hiddenNote = hiddenColumns.isEmpty() ? ""
+                : patientData ? ". PATIENT DATA: every column except Location and STATUS (" + hiddenColumns.size() + " columns) is hidden in the saved copy and in this report; the raw download was never saved"
+                : ". PRIVATE DATA is hidden in the saved copy and in this report, column(s): " + String.join(", ", hiddenColumns);
         if (!hiddenColumns.isEmpty()) {
             addSummary(sec + " - Private columns hidden", String.join(", ", hiddenColumns));
             if (hiddenColumns.stream().anyMatch(c -> c.toLowerCase().contains("password"))) addSummary(sec + " - SECURITY WARNING", "The downloaded report contains a Password column (its values are hidden here)");
@@ -1072,7 +1496,7 @@ public class Master_Report extends DevHisBase {
                 dr.diagnostics + (dr.downloaded ? (isCsv ? "" : " - FAILS: the file is not a .csv") : " - FAILS: nothing was downloaded") + (dr.savedTo.isEmpty() ? "" : ". Saved to " + dr.savedTo) + hiddenNote, generated ? "PASS" : "FAIL");
 
         // 2) no error: a download happened, it is data and not an error page / the console's refusal
-        final String errorFound = errorMessageIn(dr.text);
+        final String errorFound = errorMessageIn(auditLayout ? rc.auditTableView(dr).text : dr.text);
         boolean errored = !dr.downloaded || !dr.failure.isEmpty() || dr.looksLikeHtml || !errorFound.isEmpty();
         final String errAct = !dr.downloaded ? "FAILS: the report was NOT downloaded - " + dr.diagnostics
                 : errored ? "FAILS: the downloaded file is an ERROR, not data - " + (!dr.failure.isEmpty() ? dr.failure
@@ -1085,21 +1509,40 @@ public class Master_Report extends DevHisBase {
         String first = dr.lines.isEmpty() ? "" : dr.lines.get(0);
         // the browser reports the file name with underscores for spaces ("Admission_-_Bed_Details.csv"): they count as separators here
         boolean named = Pattern.compile(reportRegex, Pattern.CASE_INSENSITIVE).matcher(dr.filename.replace('_', ' ') + " " + first).find();
-        boolean headed = Pattern.compile(headerRegex, Pattern.CASE_INSENSITIVE).matcher(first).find();
+        String realHeaderLine = "";
+        java.util.List<java.util.List<String>> auditRows = new java.util.ArrayList<>();
+        int auditHeader = -1;
+        if (auditLayout) {
+            auditRows = com.kpj.pages.Report_page.Report_Console.Master_Report.parseCsv(dr.text);
+            auditHeader = com.kpj.pages.Report_page.Report_Console.Master_Report.auditHeaderRow(auditRows);
+            if (auditHeader >= 0) realHeaderLine = String.join(",", auditRows.get(auditHeader));
+        }
+        boolean headed = Pattern.compile(headerRegex, Pattern.CASE_INSENSITIVE).matcher(first).find()
+                && (!auditLayout || Pattern.compile(auditHeaderRegex, Pattern.CASE_INSENSITIVE).matcher(realHeaderLine).find());
         boolean related = generated && named && headed;
         String head = first.length() > 300 ? first.substring(0, 300) + " ..." : first;
+        final String headNote = auditLayout
+                ? (headed ? "the first line is the report's title and its column header follows: \"" + realHeaderLine + "\""
+                        : "FAILS: the title line does not match \"" + headerRegex + "\" or the column-header line (\"" + realHeaderLine + "\") does not match \"" + auditHeaderRegex + "\"")
+                : (headed ? "the first line is the report's header" : "FAILS: the first line does not match the header pattern \"" + headerRegex + "\"");
         stepL(sec + " - Verify the report is the " + reportLabel + " report", "Read the file's name and first line", "The file is the " + reportLabel + " report",
                 !dr.downloaded ? "No readable file to judge (" + dr.diagnostics + ")"
                         : (named ? "The file name / first line mention \"" + reportRegex + "\"" : "FAILS: neither the file name \"" + dr.filename + "\" nor the first line matches \"" + reportRegex + "\"")
                           + "; " + (dr.lines.isEmpty() ? "FAILS: the file is EMPTY - it has no header line, so its content cannot confirm the report (only its file name does)"
-                                  : (headed ? "the first line is the report's header" : "FAILS: the first line does not match the header pattern \"" + headerRegex + "\"") + ". First line: \"" + head + "\""),
+                                  : headNote + ". First line: \"" + head + "\""),
                 related ? "PASS" : "FAIL");
 
         // 4) it lists records: at least one data row (not only commas / blanks) under the header
         int dataLines = Math.max(0, com.kpj.pages.Report_page.Report_Console.Master_Report.parseCsv(dr.text).size() - 1);
+        String firstData = dr.lines.size() > 1 ? dr.lines.get(1) : "";
+        if (auditLayout) {   // the records are the rows under the column-header line (the title line, the info line and the header are not records)
+            dataLines = 0;
+            if (auditHeader >= 0) for (int i = auditHeader + 1; i < auditRows.size(); i++) if (auditRows.get(i).size() == auditRows.get(auditHeader).size()) dataLines++;
+            firstData = auditHeader >= 0 && auditHeader + 1 < auditRows.size() ? String.join(",", auditRows.get(auditHeader + 1)) : "";
+        }
         boolean records = generated && dataLines >= 1;
         final String recAct = !dr.downloaded ? "No readable file to judge (" + dr.diagnostics + ")"
-                : records ? dataLines + " data row(s) under the header; the first: \"" + (dr.lines.size() > 1 ? (dr.lines.get(1).length() > 200 ? dr.lines.get(1).substring(0, 200) + " ..." : dr.lines.get(1)) : "") + "\""
+                : records ? dataLines + " data row(s) under the header; the first: \"" + (firstData.length() > 200 ? firstData.substring(0, 200) + " ..." : firstData) + "\""
                 : "FAILS: the file is generated but lists NO RECORD - " + (dr.lines.isEmpty() ? "the file is EMPTY (" + dr.bytes + " bytes: not even a header line)" : dr.lines.size() == 1 ? "only its header line" : "only empty lines under its header") + ". No record matches the chosen filters (or the report returns none).";
 
         // EVIDENCE: the downloaded CSV shown as a table (the application has no screen for it), photographed and saved next to the file; it is this step's screenshot
@@ -1107,7 +1550,7 @@ public class Master_Report extends DevHisBase {
         String pngSaved = "";
         if (dr.downloaded && !dr.looksLikeZip && !dr.savedTo.isEmpty()) {   // an empty file is pictured too ("THE DOWNLOADED FILE IS EMPTY")
             Path pngFile = Paths.get(dr.savedTo.replaceAll("(?i)\\.csv$", "") + ".png");
-            csvPng = rc.screenshotCsv(dr, sec, pngFile);
+            csvPng = auditLayout ? rc.screenshotCsv(rc.auditTableView(dr), sec + " (the table starts at the column-header line)", pngFile) : rc.screenshotCsv(dr, sec, pngFile);
             if (csvPng != null) pngSaved = pngFile.toString();
         }
         final String recName = sec + " - Verify the report shows records", recDesc = "Look for data rows under the CSV's header", recExpected = "The CSV lists the records matching the filters";
