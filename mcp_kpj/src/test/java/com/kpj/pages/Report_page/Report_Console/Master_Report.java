@@ -53,7 +53,21 @@ public class Master_Report extends Investigation_Reports {
         public String diagnostics = "";
         /** When nothing was downloaded: what the screen said instead (e.g. the "No Data Available!" toast). */
         public String errorText = "";
+        /** Patient-data mode only: the names of the columns whose values were hidden ({@link #maskPatientData}). */
+        public List<String> hidden = new ArrayList<>();
     }
+
+    /**
+     * Patient-data mode (Patient Registration - Patient Demographics lists real patients: names, identity and record numbers, birth dates, addresses, telephone numbers, e-mail addresses, next of kin).
+     * While it is on, {@link #showReportAndCaptureDownload} NEVER writes the raw download to disk: it reads it from Playwright's temporary copy (deleted at once), hides every column except {@link #PATIENT_DATA_VISIBLE}
+     * in memory and saves only that masked text; if masking or saving fails, nothing is kept.
+     */
+    private boolean patientDataMode = false;
+
+    public void patientDataMode(boolean on) { patientDataMode = on; }
+
+    /** The only columns of a patient-data report whose values stay readable (the hospital the report was run for, and the record status). */
+    private static final Pattern PATIENT_DATA_VISIBLE = Pattern.compile("^(location|status)$");
 
     /** The data rows shown at the top / bottom of the CSV evidence picture; a longer file says how many rows are left out in between. */
     private static final int EVIDENCE_FIRST_ROWS = 40, EVIDENCE_LAST_ROWS = 5;
@@ -187,12 +201,21 @@ public class Master_Report extends Investigation_Reports {
         try {
             Files.createDirectories(dir);
             Path target = dir.resolve(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) + "_" + (r.filename.isEmpty() ? "report" : r.filename).replaceAll("[^A-Za-z0-9._-]", "_"));
-            d.saveAs(target);
-            String failure = d.failure();
+            byte[] data;
+            String failure;
+            if (patientDataMode) {
+                // PATIENT DATA: the raw download is never written to disk - it is read from Playwright's temporary copy, which is deleted at once; only the masked text is saved (below)
+                try (java.io.InputStream in = d.createReadStream()) { data = in == null ? new byte[0] : in.readAllBytes(); }
+                failure = d.failure();
+                try { d.delete(); } catch (Exception ignore) { }
+            } else {
+                d.saveAs(target);
+                failure = d.failure();
+                data = Files.readAllBytes(target);
+                r.savedTo = target.toAbsolutePath().toString();
+            }
             r.failure = failure == null ? "" : failure;
-            r.savedTo = target.toAbsolutePath().toString();
-            r.bytes = Files.size(target);
-            byte[] data = Files.readAllBytes(target);
+            r.bytes = data.length;
             r.looksLikeZip = data.length > 3 && data[0] == 'P' && data[1] == 'K';
             if (!r.looksLikeZip) {
                 String t = new String(data, StandardCharsets.UTF_8);
@@ -202,9 +225,24 @@ public class Master_Report extends Investigation_Reports {
                 String head = t.trim().toLowerCase();
                 r.looksLikeHtml = head.startsWith("<!doctype") || head.startsWith("<html") || head.contains("server error in");
             }
+            if (patientDataMode) {
+                final String trimmed = r.text.trim().toLowerCase();
+                if (r.looksLikeZip) {
+                    r.failure = r.failure.isEmpty() ? "a zip container cannot be masked, so nothing was saved" : r.failure;
+                } else if (trimmed.startsWith("<!doctype") || trimmed.startsWith("<html")) {
+                    Files.write(target, data);   // a web page (an error), not patient data
+                    r.savedTo = target.toAbsolutePath().toString();
+                } else {
+                    r.hidden = maskPatientData(r);   // r.text / r.lines are masked from here on
+                    r.looksLikeHtml = false;
+                    Files.write(target, ("﻿" + r.text).getBytes(StandardCharsets.UTF_8));
+                    r.savedTo = target.toAbsolutePath().toString();
+                }
+            }
             r.diagnostics = "downloaded \"" + r.filename + "\" (" + r.bytes + " bytes, " + (r.looksLikeZip ? "a zip container, not a CSV" : r.lines.size() + " non-blank line(s)") + ") about " + secondsToDownload + " s after Show Report, from " + r.url
                     + (r.failure.isEmpty() ? "" : " - the download FAILED: " + r.failure);
         } catch (Exception e) {
+            if (patientDataMode) { r.text = ""; r.lines = new ArrayList<>(); r.savedTo = ""; r.hidden = new ArrayList<>(); }   // fail closed: no patient data is kept
             r.diagnostics = "a file \"" + r.filename + "\" was downloaded but could not be saved / read: " + String.valueOf(e.getMessage()).split("\n")[0];
             r.failure = r.failure.isEmpty() ? "could not be saved" : r.failure;
         }
@@ -268,6 +306,152 @@ public class Master_Report extends Investigation_Reports {
             }
         }
         return hidden;
+    }
+
+    /**
+     * Patient-data masking, done on {@code r.text} / {@code r.lines} in memory (nothing is written here). The header line stays as downloaded; in every record EVERY filled cell becomes {@value #HIDDEN} except in the
+     * {@link #PATIENT_DATA_VISIBLE} columns. A record whose field count differs from the header's (a stray line break or quote could have split a value) is replaced by one {@value #HIDDEN} cell. The number of records and
+     * which cells are blank stay as downloaded, so counts and "how many have an e-mail" style checks still work. The rule needs no knowledge of the layout, so a new column is hidden too.
+     *
+     * @return the names of the hidden columns
+     */
+    public static List<String> maskPatientData(DownloadResult r) {
+        List<String> hidden = new ArrayList<>();
+        List<List<String>> rows = parseCsv(r.text);
+        if (rows.isEmpty()) return hidden;
+        final List<String> header = rows.get(0);
+        final boolean[] keep = new boolean[header.size()];
+        for (int c = 0; c < header.size(); c++) {
+            keep[c] = PATIENT_DATA_VISIBLE.matcher(columnKey(header.get(c))).find();
+            if (!keep[c]) hidden.add(header.get(c).trim());
+        }
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < rows.size(); i++) {
+            List<String> row = new ArrayList<>(rows.get(i));
+            if (i > 0) {
+                if (row.size() != header.size()) {
+                    row = new ArrayList<>();
+                    row.add(HIDDEN);
+                } else {
+                    for (int c = 0; c < row.size(); c++) if (!keep[c] && !row.get(c).trim().isEmpty()) row.set(c, HIDDEN);
+                }
+            }
+            csvLine(out, row);
+        }
+        r.text = out.toString();
+        r.lines = new ArrayList<>();
+        for (String line : r.text.split("\\r?\\n")) if (!line.trim().isEmpty()) r.lines.add(line);
+        return hidden;
+    }
+
+    // ---- Master Data Audit Trail: a title line and an info line above the column header, and patient data inside the rows ------------------------------------------------------------------------------
+
+    /**
+     * Field names whose old / new values are personal data: patient identity and contact details, addresses, bank and tax numbers, names of people, passwords, the person who created or approved a record.
+     * Their values are hidden wherever they occur in the audit trail.
+     */
+    private static final Pattern AUDIT_SENSITIVE_FIELD = Pattern.compile(
+            "pass(word|wd)?\\b|pwd|secret|token|bank|account\\s*n|acct|iban|nric|\\bic\\s*(no|number|card)|national\\s*id|passport|mobile|phone|\\btel\\b|telephone|e-?mail|address|postcode|postal|birth|\\bdob\\b|\\btin\\b|tax\\s*id|identification|salary"
+                    + "|(credit|debit|ic|id)\\s*card|card\\s*(no|number)|(first|last|middle|full|patient|sur|given)\\s*name|(approved|created|updated|modified|changed|added)\\s*by", Pattern.CASE_INSENSITIVE);
+
+    /** The index of the column-header row of an audit-trail file (first cell "Sr No", at least 8 cells) among its first rows, or -1. The file starts with a title line and an info line (date range, location). */
+    public static int auditHeaderRow(List<List<String>> rows) {
+        for (int i = 0; i < Math.min(rows.size(), 12); i++) {
+            List<String> r = rows.get(i);
+            if (r.size() >= 8 && r.get(0).replace("﻿", "").trim().equalsIgnoreCase("Sr No")) return i;
+        }
+        return -1;
+    }
+
+    private static int auditColumn(List<String> header, String name) {
+        for (int i = 0; i < header.size(); i++) if (columnKey(header.get(i)).equals(columnKey(name))) return i;
+        return -1;
+    }
+
+    private static void csvLine(StringBuilder out, List<String> row) {
+        for (int c = 0; c < row.size(); c++) {
+            String v = row.get(c);
+            if (c > 0) out.append(',');
+            out.append(v.contains(",") || v.contains("\"") || v.contains("\n") || v.contains("\r") ? "\"" + v.replace("\"", "\"\"") + "\"" : v);
+        }
+        out.append("\r\n");
+    }
+
+    /**
+     * Hides the private data of a downloaded <b>Master Data Audit Trail</b> BEFORE anything else is written from it. The audit trail lists who changed which master record and the old and new values, and it includes the
+     * <b>Patient Demographic</b> master: names, identity numbers, birth dates, phone numbers, e-mail addresses and addresses of patients, and the staff names of the users who made the changes. So, in {@code r.text} /
+     * {@code r.lines} and in the saved copy: every filled <b>User Name</b> becomes {@value #HIDDEN}; on a row of a Patient master the <b>Code</b> (the patient's number), <b>Old Value</b> and <b>New Value</b> do too; on any other row
+     * the old / new values are hidden when the <b>Field Name</b> is personal ({@code AUDIT_SENSITIVE_FIELD}). The title and info lines, the header and every other cell stay as downloaded, and so do the number of rows and which cells
+     * are blank. When the layout is not the expected one, every cell after the first of each row below the title is hidden; when anything goes wrong the saved copy is removed and the text emptied (nothing unhidden stays behind).
+     *
+     * @return what was hidden, in words; empty = nothing to hide
+     */
+    public List<String> hideAuditTrailPrivate(DownloadResult r) {
+        List<String> hidden = new ArrayList<>();
+        if (r == null || !r.downloaded || r.looksLikeZip) return hidden;
+        try {
+            List<List<String>> rows = parseCsv(r.text);
+            if (rows.isEmpty()) return hidden;
+            final int h = auditHeaderRow(rows);
+            final List<String> head = h >= 0 ? rows.get(h) : new ArrayList<>();
+            final int cType = auditColumn(head, "Master Type"), cCode = auditColumn(head, "Code"), cField = auditColumn(head, "Field Name"), cOld = auditColumn(head, "Old Value"), cNew = auditColumn(head, "New Value"), cUser = auditColumn(head, "User Name");
+            final boolean known = h >= 0 && cType >= 0 && cCode >= 0 && cField >= 0 && cOld >= 0 && cNew >= 0 && cUser >= 0;
+            int users = 0, patient = 0, fields = 0, other = 0;
+            StringBuilder out = new StringBuilder();
+            for (int i = 0; i < rows.size(); i++) {
+                List<String> row = new ArrayList<>(rows.get(i));
+                if (!known) {
+                    if (i > 0) for (int c = 1; c < row.size(); c++) { if (!row.get(c).trim().isEmpty()) { row.set(c, HIDDEN); other++; } }
+                } else if (i > h) {
+                    if (row.size() != head.size()) {
+                        for (int c = 1; c < row.size(); c++) { if (!row.get(c).trim().isEmpty()) { row.set(c, HIDDEN); other++; } }
+                    } else {
+                        if (!row.get(cUser).trim().isEmpty()) { row.set(cUser, HIDDEN); users++; }
+                        if (row.get(cType).toLowerCase().contains("patient")) {
+                            for (int c : new int[]{cCode, cOld, cNew}) { if (!row.get(c).trim().isEmpty()) row.set(c, HIDDEN); }
+                            patient++;
+                        } else if (AUDIT_SENSITIVE_FIELD.matcher(row.get(cField)).find()) {
+                            for (int c : new int[]{cOld, cNew}) { if (!row.get(c).trim().isEmpty()) row.set(c, HIDDEN); }
+                            fields++;
+                        }
+                    }
+                }
+                csvLine(out, row);
+            }
+            if (!known) hidden.add("LAYOUT NOT RECOGNISED - every cell after the first of each row below the title (" + other + " cell(s))");
+            else {
+                if (users > 0) hidden.add("User Name (" + users + " row(s))");
+                if (patient > 0) hidden.add("Code, Old Value and New Value of " + patient + " Patient Demographic row(s)");
+                if (fields > 0) hidden.add("Old Value and New Value of " + fields + " other row(s) whose Field Name is personal (contact, identity, name, address, ...)");
+                if (other > 0) hidden.add(other + " cell(s) of rows with an unexpected column count");
+            }
+            r.text = out.toString();
+            r.lines = new ArrayList<>();
+            for (String line : r.text.split("\\r?\\n")) if (!line.trim().isEmpty()) r.lines.add(line);
+            if (!r.savedTo.isEmpty()) Files.write(Paths.get(r.savedTo), ("﻿" + r.text).getBytes(StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            r.text = "";
+            r.lines = new ArrayList<>();
+            if (!r.savedTo.isEmpty()) { try { Files.deleteIfExists(Paths.get(r.savedTo)); } catch (Exception ignore) { } r.savedTo = ""; }
+            problems.add("the audit trail's private data could not be hidden, so the file was not kept: " + String.valueOf(e.getMessage()).split("\n")[0]);
+            hidden.add("NOT HIDDEN - THE FILE WAS DROPPED");
+        }
+        return hidden;
+    }
+
+    /** A copy of an audit-trail result whose text starts at the column-header line (the title and info lines left out), so the evidence picture is a table with the real column names. */
+    public DownloadResult auditTableView(DownloadResult r) {
+        DownloadResult v = new DownloadResult();
+        v.downloaded = r.downloaded; v.filename = r.filename; v.url = r.url; v.savedTo = r.savedTo; v.bytes = r.bytes; v.failure = r.failure;
+        v.looksLikeHtml = r.looksLikeHtml; v.looksLikeZip = r.looksLikeZip; v.diagnostics = r.diagnostics; v.errorText = r.errorText;
+        List<List<String>> rows = parseCsv(r.text);
+        int h = auditHeaderRow(rows);
+        if (h <= 0) { v.text = r.text; v.lines = new ArrayList<>(r.lines); return v; }
+        StringBuilder out = new StringBuilder();
+        for (int i = h; i < rows.size(); i++) csvLine(out, rows.get(i));
+        v.text = out.toString();
+        for (String line : v.text.split("\\r?\\n")) if (!line.trim().isEmpty()) v.lines.add(line);
+        return v;
     }
 
     private static String columnKey(String header) {
