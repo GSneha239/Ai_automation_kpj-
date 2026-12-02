@@ -81,9 +81,12 @@ public class LocationWaiver extends DevHisBase {
         boolean ok = false;
         StringBuilder tries = new StringBuilder();
         int ppIndex = 0, svcIndex = 0;
-        // A waiver is unique per Location + Pricing Policy + Service, and every earlier run has used up the first
-        // combinations in the list — so keep walking on: up to 40 combinations by default (-DwaiverTries= to change).
-        int maxTries = Integer.getInteger("waiverTries", 40);
+        // A waiver is unique per Location + Pricing Policy + Service. ppIndex always starts at 0, so every run
+        // walks the SAME deterministic sequence from the top of the Pricing Policy list - with only 2 real
+        // Services, the old default of 40 tries covered just the first ~20 Pricing Policies out of 200+ real
+        // options, which many repeated runs had already saturated. Raised well past that so the walk actually
+        // reaches Pricing Policies no run has used yet (-DwaiverTries= to change).
+        int maxTries = Integer.getInteger("waiverTries", 250);
         for (int attempt = 0; attempt < maxTries && !ok; attempt++) {
             toast = lw.submitAndGetToast();
             tl = toast == null ? "" : toast.toLowerCase();

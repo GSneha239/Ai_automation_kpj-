@@ -110,20 +110,39 @@ public class SmsEmailConfiguration extends DevHisBase {
                     : "FAILS because no recipient could be selected: " + to),
                 toOk ? "PASS" : "FAIL");
 
-        // 6) Save -> toast. "Record already exist!" is the screen refusing a duplicate, not a defect: this
-        // environment already carries configurations, so the run steps to the next unconfigured event and
-        // saves again rather than reporting a working screen as broken.
+        // 6) Save -> toast. "Record already exist!" is the screen refusing a duplicate (one configuration per
+        // Event + SMS + E-mail + To, not per Event alone), not a defect: this environment already carries
+        // configurations, so the run steps to the next unconfigured event and saves again. Every past run always
+        // picked the FIRST SMS/E-mail/To option (index 0), so once every one of the 34 events has been saved with
+        // that exact triple, the whole triple is exhausted and no event will ever free up again for it; the run
+        // then rotates to the next SMS/E-mail/To triple and starts the Event search over, since a fresh triple
+        // makes every event available again.
         String toast = se.saveAndGetToast();
         StringBuilder retries = new StringBuilder();
         String lastRefused = event;
-        for (int attempt = 1; attempt <= 40
-                && toast != null && toast.toLowerCase().contains("already exist"); attempt++) {
+        int combo = 0;
+        outer:
+        for (int comboAttempt = 0; comboAttempt <= 3; comboAttempt++) {
+            for (int attempt = 1; attempt <= 40
+                    && toast != null && toast.toLowerCase().contains("already exist"); attempt++) {
+                retries.append(retries.length() == 0 ? "" : "; ")
+                       .append("\"").append(toast).append("\" for ").append(event);
+                lastRefused = event;
+                String next = se.selectEvent(attempt);
+                if (next.startsWith("(all events tried)")) { event = lastRefused; break; }
+                event = next;
+                toast = se.saveAndGetToast();
+            }
+            if (toast == null || !toast.toLowerCase().contains("already exist")) break outer;
+            if (comboAttempt == 3) break;
+            combo++;
+            flags = se.setSmsAndEmail(combo);
+            to = se.selectSendTo(combo);
             retries.append(retries.length() == 0 ? "" : "; ")
-                   .append("\"").append(toast).append("\" for ").append(event);
+                   .append("every event refused for that SMS/E-mail/To triple -> rotating to combo ")
+                   .append(combo).append(" (").append(flags).append(" | To=").append(to).append(")");
+            event = se.selectEvent(0);
             lastRefused = event;
-            String next = se.selectEvent(attempt);
-            if (next.startsWith("(all events tried)")) { event = lastRefused; break; }
-            event = next;
             toast = se.saveAndGetToast();
         }
         boolean allDuplicates = toast != null && toast.toLowerCase().contains("already exist");

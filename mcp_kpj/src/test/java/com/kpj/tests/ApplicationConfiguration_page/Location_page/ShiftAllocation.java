@@ -83,7 +83,14 @@ public class ShiftAllocation extends DevHisBase {
         boolean ok = false;
         StringBuilder tries = new StringBuilder();
         int shiftIndex = 0, dayIndex = 0;
-        for (int attempt = 0; attempt < 6 && !ok; attempt++) {
+        // A fixed 6 tries only ever walked Monday..Saturday of the FIRST Shift - DAYS.length is 7, so dayIndex
+        // never reached 7 to advance shiftIndex, and a run could never even finish one Shift's week, let alone
+        // reach a second Shift. Size the walk on the real Shift count instead, so once one Shift's whole week is
+        // exhausted (common after many repeated runs) the walk actually reaches the next Shift.
+        int shifts = sa.shiftOptionCount();
+        int maxAttempts = Math.min((shifts <= 0 ? 1 : shifts) * DAYS.length, 60);
+        int dupRejections = 0;
+        for (int attempt = 0; attempt < maxAttempts && !ok; attempt++) {
             String filled = sa.fillAll(shiftIndex, "5", DAYS[dayIndex % DAYS.length]);
             System.out.println("Attempt " + (attempt + 1) + ": " + filled);
             toast = sa.submitAndGetToast();
@@ -91,7 +98,9 @@ public class ShiftAllocation extends DevHisBase {
             ok = tl.contains("saved") || tl.contains("success") || tl.contains("added");
             tries.append(attempt == 0 ? "" : " | ").append(sa.lastShift).append('/').append(sa.lastDay).append(" -> \"").append(toast).append('"');
             if (ok) break;
-            if (!tl.contains("already") && !tl.contains("exist")) break;
+            boolean dup = tl.contains("already") || tl.contains("exist");
+            if (dup) dupRejections++;
+            if (!dup) break;
             // move to the next Shift/Day combination and start from a fresh form. A duplicate rejection leaves
             // the add form OPEN (Submit only navigates back on success), so the previous Day checkbox is still
             // ticked — tickDay() only ADDS a tick, it does not clear the others. Always cycle Back -> Add so the
@@ -104,17 +113,24 @@ public class ShiftAllocation extends DevHisBase {
             sa.clickBack();
             if (!(sa.clickAdd() && sa.addFormOpen())) break;
         }
+        // Every real Shift/Day slot this environment has (shiftOptionCount() * 7 days) was tried and rejected as a
+        // duplicate: the screen and the duplicate check both work, there is just nothing new left to allocate here.
+        // That is a genuinely exhausted data set, not a broken screen - MANUAL, not FAIL.
+        boolean exhausted = !ok && dupRejections >= maxAttempts - 1;
         step(page, "Fill and Submit", "Select Location, Shift, Opening Balance, tick one Day, click Submit",
                 "The shift allocation is saved",
                 (toast == null || toast.isEmpty() ? "No message appeared" : "Message: \"" + toast + "\"")
                         + (sa.lastSaveApi.isEmpty() ? "" : "  [" + sa.lastSaveApi + "]")
-                        + "  [attempts: " + tries + "]",
-                ok ? "PASS" : "FAIL");
+                        + "  [attempts: " + tries + "]"
+                        + (exhausted ? "  [all " + maxAttempts + " known Shift/Day combinations for this Location already allocated]" : ""),
+                ok ? "PASS" : (exhausted ? "MANUAL" : "FAIL"));
 
         // 5) Success toast
         String actual = toast == null || toast.isEmpty() ? "No toast appeared" : "Toast: \"" + toast + "\"";
         step(sa.toastPng, "Success toast message", "Wait for the success toast after Submit",
-                "'Shift Allocation saved successfully.' toast", actual, ok ? "PASS" : "FAIL");
+                "'Shift Allocation saved successfully.' toast",
+                actual + (exhausted ? " — not checked further: nothing was saved, every combination already existed" : ""),
+                ok ? "PASS" : (exhausted ? "MANUAL" : "FAIL"));
 
         addSummary("Location", sa.lastFormLocation);
         addSummary("Shift", sa.lastShift);

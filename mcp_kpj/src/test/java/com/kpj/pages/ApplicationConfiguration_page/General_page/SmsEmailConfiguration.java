@@ -244,8 +244,9 @@ public class SmsEmailConfiguration extends BasePage {
      *
      * @param panelRx  regex identifying the panel heading
      * @param fieldRx  regex matched against the ng-model's LAST segment, then its label
+     * @param nth      which real option to pick, wrapping with modulo so any value is valid
      */
-    private String pickInPanel(String panelRx, String fieldRx, String id) {
+    private String pickInPanel(String panelRx, String fieldRx, String id, int nth) {
         try {
             page.waitForFunction("(a) => {"
                     + " const vis=e=>e.offsetWidth||e.offsetHeight||e.getClientRects().length;"
@@ -271,9 +272,10 @@ public class SmsEmailConfiguration extends BasePage {
                 + " if(!e) return null; e.id=a.id;"
                 + " const reals=[...e.options].map((o,i)=>({o,i}))"
                 + "   .filter(x=>x.o.value && !/^-*\\s*select/i.test(norm(x.o.text)));"
-                + " return {index: reals.length? reals[0].i : -1, ng:(ngOf(e)||'?'), count:reals.length,"
+                + " return {index: reals.length? reals[((a.n%reals.length)+reals.length)%reals.length].i : -1,"
+                + "         ng:(ngOf(e)||'?'), count:reals.length,"
                 + "         scoped: !!(p && ctrlsIn(p,'select').includes(e))}; }",
-                java.util.Map.of("p", panelRx, "f", fieldRx, "id", id));
+                java.util.Map.of("p", panelRx, "f", fieldRx, "id", id, "n", nth));
         if (info == null) return "(no dropdown matching /" + fieldRx + "/ in the " + panelRx + " panel)";
         @SuppressWarnings("unchecked")
         java.util.Map<String, Object> m = (java.util.Map<String, Object>) info;
@@ -293,7 +295,7 @@ public class SmsEmailConfiguration extends BasePage {
 
     /** Search panel: select the <b>Location</b> ({@code SmsEmailConfig.locationid}). */
     public String selectLocation() {
-        lastLocation = pickInPanel("sms\\s*e-?mail\\s*configuration\\s*search", "^locationid$", "__seLoc");
+        lastLocation = pickInPanel("sms\\s*e-?mail\\s*configuration\\s*search", "^locationid$", "__seLoc", 0);
         System.out.println("SmsEmailConfiguration: Location = " + lastLocation);
         waitForAngular(1500);
         return lastLocation;
@@ -363,16 +365,27 @@ public class SmsEmailConfiguration extends BasePage {
      * its exact model tail: a bare "mail" matches both of them, and picking "the first match" would set
      * the SMS template twice and leave the e-mail one empty while reporting the step as passed.</p>
      */
-    public String setSmsAndEmail() {
-        lastSms = pickInPanel(ADD_PANEL, "^smstemplateid$", "__seSms");
-        lastEmail = pickInPanel(ADD_PANEL, "^emailtemplateid$", "__seEmail");
+    public String setSmsAndEmail() { return setSmsAndEmail(0); }
+
+    /**
+     * Same as {@link #setSmsAndEmail()}, but picks the {@code nth} SMS/E-mail template instead of always the
+     * first. Used to rotate onto a fresh combination once every Event has been tried against the current
+     * SMS/E-mail/To triple and all come back "Record already exist!" (one configuration per Event+SMS+E-mail+To,
+     * not per Event alone — so once that triple is exhausted across all events, a different triple is needed).
+     */
+    public String setSmsAndEmail(int nth) {
+        lastSms = pickInPanel(ADD_PANEL, "^smstemplateid$", "__seSms", nth);
+        lastEmail = pickInPanel(ADD_PANEL, "^emailtemplateid$", "__seEmail", nth);
         System.out.println("SmsEmailConfiguration: SMS = " + lastSms + " | E-mail = " + lastEmail);
         return "SMS=" + lastSms + " | E-mail=" + lastEmail;
     }
 
     /** Add panel: select <b>SMS E-mail To</b> ({@code SmsEmailConfig.toid}). */
-    public String selectSendTo() {
-        lastSendTo = pickInPanel(ADD_PANEL, "^toid$", "__seTo");
+    public String selectSendTo() { return selectSendTo(0); }
+
+    /** Same as {@link #selectSendTo()}, but picks the {@code nth} recipient instead of always the first. */
+    public String selectSendTo(int nth) {
+        lastSendTo = pickInPanel(ADD_PANEL, "^toid$", "__seTo", nth);
         System.out.println("SmsEmailConfiguration: SMS E-mail To = " + lastSendTo);
         return lastSendTo;
     }

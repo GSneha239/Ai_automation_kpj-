@@ -62,8 +62,13 @@ public class NetworkMaster extends DevHisBase {
         boolean ok = false, exists = false;
         // Location/Policy/Payor/Network combinations pile up on the shared environment: every Pricing Policy of the first
         // Payor + Network may already exist. So walk Pricing Policy (inner), then Payor, then Network, up to MAX_COMBOS tries.
+        // Payor and Network are both small (confirmed live: only 6 real options each, quickly exhausted across runs),
+        // while Pricing Policy is the one real large axis (200+ options) - capping polAttempts far below tariffCount
+        // meant the loop gave up on a Payor/Network pair and moved on long before trying most Pricing Policies, so it
+        // kept hammering the same handful of already-used (Payor, Network, early-Policy) combinations. polAttempts now
+        // uses as much of the real tariffCount as MAX_COMBOS allows, so Pricing Policy actually gets explored.
         final int MAX_COMBOS = 40;
-        int polAttempts = Math.min(tariffCount, 8), used = 0, tries = 0;
+        int polAttempts = Math.min(tariffCount, MAX_COMBOS), used = 0, tries = 0;
         int payorOrd = 1, networkOrd = 1, policyOrd = 1;
         while (tries < MAX_COMBOS) {
             tries++;
@@ -102,7 +107,9 @@ public class NetworkMaster extends DevHisBase {
                 : (ok ? toast : (exists ? "PARTIALLY PASSED - the form and the duplicate check work, but every combination tried (" + used
                                         + " Location/Pricing Policy/Payor/Network tries) already exists, so no new Network Master could be saved: \"" + toast + "\""
                                         : "Save not confirmed — server returned: \"" + toast + "\""));
-        step(page, "Click Submit & success toast (retry Pricing Policy on 'exists')",
+        // The screenshot taken while the toast was on screen - one taken now (after Submit already moved on and
+        // the toast faded) would show the list instead, as the user spotted.
+        step(nw.toastPng != null ? nw.toastPng : page.screenshot(), "Click Submit & success toast (retry Pricing Policy on 'exists')",
                 "Click Submit; if it says the combination already exists, try a different Pricing Policy / Payor / Network and Submit again",
                 "'... saved successfully.' toast",
                 (used > 1 && ok ? "(after " + used + " attempts) " : "") + actual, ok ? "PASS" : (allExist ? "MANUAL" : "FAIL"));

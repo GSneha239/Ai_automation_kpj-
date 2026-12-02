@@ -226,17 +226,25 @@ public class ShiftAllocation extends BasePage {
      * ng-change, so its options are polled rather than read immediately.
      */
     public String selectShift(int index) {
+        int shifts = pollShiftCount();
+        if (shifts <= 0) { System.out.println("selectShift: Shift list never populated (Location not committed?)"); return ""; }
+        lastShift = selectNth("addShiftAllocation.ShiftId", index);
+        if (!lastShift.isEmpty()) lastShiftIndex = index;
+        return lastShift;
+    }
+
+    private int pollShiftCount() {
         int shifts = -1;
         for (int w = 0; w < 12; w++) {
             shifts = optionCount("addShiftAllocation.ShiftId");
             if (shifts > 0) break;
             page.waitForTimeout(500);
         }
-        if (shifts <= 0) { System.out.println("selectShift: Shift list never populated (Location not committed?)"); return ""; }
-        lastShift = selectNth("addShiftAllocation.ShiftId", index);
-        if (!lastShift.isEmpty()) lastShiftIndex = index;
-        return lastShift;
+        return shifts;
     }
+
+    /** How many real Shift options exist once Location is committed — used to size the Shift/Day retry walk. */
+    public int shiftOptionCount() { selectLocation(); return Math.max(0, pollShiftCount()); }
 
     /**
      * Enter <b>Opening Balance</b>. The sticky header overlays this field (same class of trap as the buttons), so

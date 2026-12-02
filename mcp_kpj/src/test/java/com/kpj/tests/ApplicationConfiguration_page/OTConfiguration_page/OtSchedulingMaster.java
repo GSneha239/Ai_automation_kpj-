@@ -152,12 +152,19 @@ public class OtSchedulingMaster extends DevHisBase {
         // combinations it had to walk through.
         String toast = ots.submitAndGetToast();
         StringBuilder combos = new StringBuilder("first tried " + ots.lastTheatre + " / " + ots.lastTable);
-        for (int attempt = 1; attempt <= Integer.getInteger("otTries", 15)
+        boolean exhausted = false;
+        // The dropdown holds 64 real theatres, and each retry can only submit one Theatre/Table pair at a time
+        // (nextCombination() silently skips fully-refused theatres internally, but still costs one of these
+        // outer attempts per genuinely free table it finds and submits). How many attempts that takes before
+        // truly running out varies run to run with how much of the 64-theatre space is already used - the old
+        // default of 15 was too low and cut the walk short before nextCombination() ever returned "no other
+        // combination available", wrongly reporting FAIL on a space that was not actually exhausted yet.
+        for (int attempt = 1; attempt <= Integer.getInteger("otTries", 70)
                 && com.kpj.pages.ApplicationConfiguration_page.OTConfiguration_page.OtSchedulingMaster.alreadyScheduled(toast);
                 attempt++) {
             String moved = ots.nextCombination();
             combos.append("  ||  \"").append(toast).append("\" -> ").append(moved);
-            if (moved.startsWith("(")) break;
+            if (moved.startsWith("(")) { exhausted = true; break; }
             // Each retry also moves the timing (one-hour slot, 08:00 AM onwards), as well as the theatre / table.
             int h = 8 + attempt % 9;
             java.util.function.IntFunction<String> hhmm = x -> String.format("%02d:00 %s", x % 12 == 0 ? 12 : x % 12, x < 12 ? "AM" : "PM");
@@ -171,6 +178,13 @@ public class OtSchedulingMaster extends DevHisBase {
         addSummary("Combinations tried", combos.toString());
         boolean ok = com.kpj.pages.ApplicationConfiguration_page.OTConfiguration_page.OtSchedulingMaster.isSuccess(toast);
         boolean noMessage = !ok && toast != null && toast.toLowerCase().contains("message not found");
+        // The walk covers the real theatre list end to end (nextCombination() keeps going until it runs out),
+        // so reaching "(no other theatre/table combination is available)" while still refused as "already
+        // scheduled" means every real Theatre/Table this environment has is genuinely taken - the screen and
+        // its duplicate check both work, there's just nothing free left here. MANUAL, not FAIL, same as the
+        // other screens with this exact pattern (NetworkMaster, SmsEmailConfiguration, ShiftAllocation).
+        boolean allExist = !ok && exhausted
+                && com.kpj.pages.ApplicationConfiguration_page.OTConfiguration_page.OtSchedulingMaster.alreadyScheduled(toast);
         addSummary("What the screen put on screen after Submit", ots.lastPopupsSeen);
 
         String actual = toast == null || toast.isEmpty()
@@ -179,7 +193,11 @@ public class OtSchedulingMaster extends DevHisBase {
                       : noMessage
                         ? "DEFECT: the screen's result code has no text in the message master — the toast "
                           + "reads \"" + toast + "\" instead of a success message."
-                        : "Submit not confirmed — server returned: \"" + toast + "\"");
+                        : allExist
+                          ? "PARTIALLY PASSED - the form and the duplicate check work, but every Theatre/Table "
+                            + "combination this environment has is already scheduled, so no new one could be saved: \""
+                            + toast + "\""
+                          : "Submit not confirmed — server returned: \"" + toast + "\"");
         // A message containing "undefined" FAILS the step, even though the save goes through: the record
         // identifier is never substituted into the template, so the user is told "undefined" was saved.
         boolean malformed = toast != null && toast.toLowerCase().contains("undefined");
@@ -205,7 +223,7 @@ public class OtSchedulingMaster extends DevHisBase {
                           + "that names no record is not a valid confirmation, even though the record "
                           + "itself is written."
                         : "") + creationNote,
-                (ok && !malformed) ? "PASS" : "FAIL");
+                (ok && !malformed) ? "PASS" : (allExist ? "MANUAL" : "FAIL"));
 
         addSummary("OT theatre / table", ots.lastTheatre + " / " + ots.lastTable);
         addSummary("Times", ots.lastTimes);

@@ -361,8 +361,17 @@ public class ItemFactorizationCompounding extends BasePage {
         lastBatch = boxValue(BATCH_BOX);
         lastExpiry = boxValueModel("ItemFactorizationCompounding.expirydate");
         lastAvailable = boxValueModel("ItemFactorizationCompoundingDetails.availablestock");
+        // The "New Batch" row is a placeholder for creating a brand-new batch, not a real batch code - its own
+        // "Batch Code" column literally reads "New Batch", but the Batch box fills with a real (likely "0")
+        // placeholder value instead, since there is no actual code to show yet. Asserting the box equals that
+        // label is only valid for a REAL batch row; falling back to this one (no batch had stock) is itself
+        // worth recording, but comparing the box text against "New Batch" is the wrong check for it.
+        boolean isNewBatchPlaceholder = "new batch".equalsIgnoreCase(expect.trim());
         if (batchDialogOpen()) problems.add("the Batch List stayed open after the click");
         else if (lastBatch.isEmpty()) problems.add("clicking the batch row did not fill the Batch box" + noticeSuffix());
+        else if (isNewBatchPlaceholder) problems.add("no real batch for this item has Available Quantity > 0 (likely drained by this "
+                + "same test's own prior runs, which always deduct from it), so the dialog fell back to its own \"New Batch\" "
+                + "placeholder row - there is no real stock to click a batch from");
         else if (!expect.isEmpty() && !lastBatch.equals(expect)) problems.add("the Batch box shows \"" + lastBatch + "\" instead of \"" + expect + "\"");
         return ok() ? lastBatchRow : "";
     }

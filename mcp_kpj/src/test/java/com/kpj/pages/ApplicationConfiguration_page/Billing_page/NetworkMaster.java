@@ -136,6 +136,9 @@ public class NetworkMaster extends BasePage {
         return m.find() ? m.group(1).trim() : "";
     }
 
+    /** Screenshot taken the instant the toast was detected (before Submit navigates to the list and the toast fades). */
+    public byte[] toastPng;
+
     /** Click <b>Submit</b> ({@code fnIUDNetworkMaster}) and return the toast (toastr cleared first). */
     public String submitAndGetToast() {
         Object tagged = page.evaluate("() => { window.__nwToasts=[]; if(window.__nwObs) window.__nwObs.disconnect();"
@@ -151,9 +154,14 @@ public class NetworkMaster extends BasePage {
         page.onDialog(dlg);
         try { page.locator("#__nwSubmit").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(5000)); }
         catch (Exception e) { System.out.println("submitAndGetToast: Submit click failed - " + e.getMessage()); }
+        toastPng = null;
         try {
             page.waitForFunction("() => (window.__nwToasts||[]).some(a=>/network|receivable|saved|success|added|updated|please|select|exist|already|error/i.test(a))",
                     null, new Page.WaitForFunctionOptions().setTimeout(20000));
+            // Submit navigates straight to the list once the toast fires, and the toast itself fades in ~1s - a
+            // screenshot taken later (at step-recording time) shows the list, not the toast. Capture it now, the
+            // instant the toast text is actually seen in the DOM.
+            try { toastPng = page.screenshot(); } catch (Exception ignore) { }
         } catch (Exception ignore) {
             page.waitForTimeout(2500);
             page.evaluate("() => { document.querySelectorAll('.toast-message,.toast,[id^=toast]').forEach(el=>{ const t=(el.textContent||'').replace(/\\s+/g,' ').trim(); if(t && !(window.__nwToasts||[]).includes(t)) (window.__nwToasts=window.__nwToasts||[]).push(t); }); }");
