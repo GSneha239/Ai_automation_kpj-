@@ -1,6 +1,6 @@
 package com.kpj.pages.Op_page;
 
-import com.kpj.pages.BasePage;
+import com.kpj.pages.Inventory_page.ReadOnlyScreen;
 import com.microsoft.playwright.Page;
 
 /**
@@ -24,8 +24,11 @@ import com.microsoft.playwright.Page;
  * Triage, Change Doctor, <b>Consent/Forms</b> <code>fnOnConsentClick</code>, View Consent
  * <code>fnViewConsents</code>, Generate Queue, Call Patient, CancelVisit, Request/Return MRD File, Fall
  * Risk Assessment, … (Close Visit modal selectors are best-effort until healed live).</p>
+ *
+ * <p>Also the Page Object of the read-only MRD suite (OutPatientQueueManagementTest): the <code>ro*</code> methods at the end of the class only
+ * inspect the screen and never click an action button; the older write helpers above stay for the flows that already use them.</p>
  */
-public class OutPatientQueueManagementPage extends BasePage {
+public class OutPatientQueueManagementPage extends ReadOnlyScreen {
 
     public OutPatientQueueManagementPage(Page page) {
         super(page);
@@ -2824,5 +2827,401 @@ public class OutPatientQueueManagementPage extends BasePage {
     @Override
     public void screenshot(String path) {
         super.screenshot(path);
+    }
+
+    // =====================================================================================================================
+    // READ-ONLY support for the MRD Outpatient Queue Management functional checks (Ancillary Services > Outpatient Queue Management,
+    // #/QueueManagements). Every method below is prefixed "ro" so none of them can collide with the existing helpers above, which other
+    // flows (BillingOP, TokenDisplayTest, DoctorQueuePage, NewPatientRegistration) keep using unchanged.
+    //
+    // Locators were read from the screen's own template (OPD/Load/QueueManagement) and controller on devhis, build v2026.12.03.592:
+    //   Search = <button onclick="fnQueueGrid(2)">, Clear = <button onclick="fnClearQueue()">; filters queue.fromdate / todate / locationid* /
+    //   departmentid / clusterid / doctorid / cabinid / patienttypeid / MRNo / genderid / triageid, Registration.NationalId (NRIC),
+    //   Registration.FamilyName (label "Passport No."), queue.patientregtypeid; options queue.IsEmergencyVisit / ActivePatient and ClosedVisit radios
+    //   / billpending / GLStatus (Pending Payor Status) / Registrationpending / IsVIP / Cancelled; exports opExport('copy'|'csv'|'excel'|'pdf'|'print')
+    //   (client-side ui-grid exporter); action buttons are <button>s with ng-disabled; the legend entries are <label>s.
+    // Validation seen in fnQueueGrid: invalid dates, a missing Location and From Date after To Date each raise JAlert (a dialog, not a toast).
+    // =====================================================================================================================
+
+    public static final String RO_Q_MENU_HREF = "#/QueueManagements";
+    public static final String RO_Q_ROOT = "[ng-controller='queueManagementController']";
+    public static final String RO_Q_FROM = "queue.fromdate", RO_Q_TO = "queue.todate", RO_Q_LOCATION = "queue.locationid",
+            RO_Q_DEPARTMENT = "queue.departmentid", RO_Q_CLUSTER = "queue.clusterid", RO_Q_DOCTOR = "queue.doctorid",
+            RO_Q_ROOM = "queue.cabinid", RO_Q_SOURCE = "queue.patienttypeid", RO_Q_MRN = "queue.MRNo", RO_Q_GENDER = "queue.genderid",
+            RO_Q_TRIAGE = "queue.triageid", RO_Q_NRIC = "Registration.NationalId", RO_Q_PASSPORT = "Registration.FamilyName",
+            RO_Q_EMERGENCY = "queue.IsEmergencyVisit", RO_Q_BILL_PENDING = "queue.billpending", RO_Q_PAYOR_PENDING = "queue.GLStatus",
+            RO_Q_REG_TYPE = "queue.patientregtypeid", RO_Q_REG_PENDING = "queue.Registrationpending", RO_Q_VIP = "queue.IsVIP",
+            RO_Q_CANCELLED = "queue.Cancelled";
+
+    /** Button names that change data (or create tokens / open external portals): inspected, never clicked. */
+    public static final java.util.regex.Pattern RO_WRITE_ACTIONS = java.util.regex.Pattern.compile(
+            "(?i)save|submit|add|edit|delete|update|approve|cancel|close|revoke|discharge|request mrd|return mrd|call patient|call for triage"
+                    + "|convert|generate|assign|consent|medico|new case|change|plan|ward acceptance|referred|company approved|fall risk|patient task"
+                    + "|record history|archive");
+
+    // ---- extra write guard (on top of ReadOnlyScreen's) ---------------------------------------------------------------
+    // ReadOnlyScreen aborts a call only when the URL's last segment contains Save/Insert/Update/Delete/Approve/Finalize/Complete/IUD or the JSON
+    // body's ExecFlag starts with one of those. This app answers reads with POST, so the HTTP method cannot be blocked as a whole, and endpoints
+    // named for an action (GeneratePatientArchiveToken, Request/Return/Call/Close/Revoke/Discharge ...) slip past that list. This second layer
+    // aborts, for ANY method, an /api/ call whose last URL segment BEGINS with an action verb or whose ExecFlag IS an action verb, and every
+    // PUT / PATCH / DELETE. It runs before the base guard and hands everything else on.
+    private boolean roExtraGuardInstalled = false;
+    private static final java.util.regex.Pattern RO_EXTRA_SEGMENT = java.util.regex.Pattern.compile(
+            "(?i)^(IUD|Insert|Update|Save|Delete|Remove|Add|Create|Submit|Post|Approve|Reject|Accept|Cancel|Close|Revoke|Discharge|Request|Return|Call"
+                    + "|Convert|Generate|Assign|Transfer|Change|Release|Refund|Finali[sz]e|Complete|Archive)\\w*$");
+    private static final java.util.regex.Pattern RO_EXTRA_FLAG = java.util.regex.Pattern.compile(
+            "(?i)\"ExecFlag\"\\s*:\\s*\"(IUD|Insert|Update|Save|Delete|Remove|Add|Create|Submit|Approve|Reject|Accept|Cancel|Close|Revoke|Discharge"
+                    + "|Request|Return|Call|Convert|Generate|Assign|Transfer|Change|Release|Refund|Finali[sz]e|Complete|Archive)(_\\w*)?\"");
+
+    @Override
+    public void installGuards() {
+        super.installGuards();                                   // the framework guard + API / console monitors (idempotent)
+        if (roExtraGuardInstalled) return;
+        roExtraGuardInstalled = true;
+        page.route("**/*", route -> {
+            com.microsoft.playwright.Request req = route.request();
+            String url = req.url(), low = url.toLowerCase();
+            if (!low.contains("/api/") || low.contains("/api/auth/") || low.contains("/api/menumaster/") || low.contains("/api/commondropdown/")) {
+                route.fallback();
+                return;
+            }
+            String method = req.method().toUpperCase();
+            String path = url.split("\\?")[0];
+            String segment = path.substring(path.lastIndexOf('/') + 1);
+            String body = "";
+            try { String pd = req.postData(); body = pd == null ? "" : pd; } catch (Exception ignore) { }
+            boolean write = method.equals("PUT") || method.equals("PATCH") || method.equals("DELETE")
+                    || RO_EXTRA_SEGMENT.matcher(segment).matches() || RO_EXTRA_FLAG.matcher(body).find();
+            if (write) {
+                String rec = method + " " + shortUrl(url) + " " + (body.length() > 160 ? body.substring(0, 160) + "..." : body);
+                blockedWrites.add(rec);
+                System.out.println("READ-ONLY GUARD (extra): blocked " + rec);
+                route.abort();
+            } else {
+                route.fallback();
+            }
+        });
+    }
+
+    // ---- navigation & the known load failure (clarification C-01) -----------------------------------------------------
+
+    /** Angular route error captured by {@link #roNavigateToMrdQueueManagement()} ("" when the screen opened). */
+    public String roQueueRouteError = "";
+    /** Route, module registration, console errors and failed API calls captured when the screen did not open. */
+    public String roQueueLoadDetail = "";
+    /** Console / API entries raised by the load failure (reported by the open-check scenario, not as a second defect). */
+    public final java.util.List<String> roQueueKnownErrors = new java.util.ArrayList<>();
+
+    public String roRouteHash() { return String.valueOf(page.evaluate("() => location.hash")); }
+
+    /** Route-error listener and a toast recorder (toastr messages fade within seconds). Idempotent. */
+    public void roInstallHooks() {
+        page.evaluate("() => { try { window.__roqToasts = window.__roqToasts || [];"
+                + " if (!window.__roqToastObs && document.body) { window.__roqToastObs = new MutationObserver(() => {"
+                + "   document.querySelectorAll('.toast-message').forEach(e => { const t=(e.textContent||'').replace(/\\s+/g,' ').trim();"
+                + "     if (t && !e.__roqSeen) { e.__roqSeen = true; window.__roqToasts.push(t); } }); });"
+                + "   window.__roqToastObs.observe(document.body, {childList:true, subtree:true}); }"
+                + " if (!window.__roqRouteHook && window.angular) { const el=document.querySelector('[ng-app]');"
+                + "   const inj=el && angular.element(el).injector(); if (inj) { window.__roqRouteHook = true;"
+                + "   inj.get('$rootScope').$on('$stateChangeError', (e,to,tp,from,fp,err) => {"
+                + "     window.__roqStateErr = (to && to.name || '?') + ' - ' + String((err && err.message) || err).split('\\n')[0].slice(0,200); }); } }"
+                + " } catch (e) { } }");
+    }
+
+    public void roClearToasts() { page.evaluate("() => { window.__roqToasts = []; }"); }
+
+    @SuppressWarnings("unchecked")
+    public java.util.List<String> roToasts() {
+        Object r = page.evaluate("() => (window.__roqToasts || []).slice()");
+        return r instanceof java.util.List ? new java.util.ArrayList<>((java.util.List<String>) r) : new java.util.ArrayList<>();
+    }
+
+    /**
+     * Ancillary Services &gt; (MRD &gt;) Outpatient Queue Management through the sidebar. Returns "" when the real screen is on, otherwise why it is
+     * not, and fills {@link #roQueueRouteError} / {@link #roQueueLoadDetail} with the actual error, module registration, console and API details.
+     */
+    public String roNavigateToMrdQueueManagement() {
+        roInstallHooks();
+        int consoleBefore = consoleErrors.size(), apiBefore = apiFailures.size();
+        page.evaluate("() => { window.__roqStateErr = ''; }");
+        expandMenuEntry(null, "^Ancillary Services$");
+        try { expandMenuEntry("^Ancillary Services$", "^MRD$"); } catch (Exception ignore) { }
+        com.microsoft.playwright.Locator link = page.locator("a[href='" + RO_Q_MENU_HREF + "']").first();
+        try {
+            if (link.isVisible()) link.click();
+            else page.evaluate("h => { const a=[...document.querySelectorAll('a')].find(x=>x.getAttribute('href')===h); if(a) a.click(); }", RO_Q_MENU_HREF);
+        } catch (Exception e) {
+            page.evaluate("h => { const a=[...document.querySelectorAll('a')].find(x=>x.getAttribute('href')===h); if(a) a.click(); }", RO_Q_MENU_HREF);
+        }
+        long end = System.currentTimeMillis() + 60_000;
+        roQueueRouteError = "";
+        while (System.currentTimeMillis() < end) {
+            Object r = page.evaluate("() => { const f=document.querySelector(\"input[ng-model='" + RO_Q_FROM + "']\");"
+                    + " const loc=document.querySelector(\"select[ng-model='" + RO_Q_LOCATION + "']\");"
+                    + " if (f && f.offsetParent!==null && loc && loc.options.length>1) return 'ok';"
+                    + " if (window.__roqStateErr) return 'route error: '+window.__roqStateErr; return ''; }");
+            String s = String.valueOf(r);
+            if ("ok".equals(s)) { roInstallHooks(); waitForAngular(1500); roQueueLoadDetail = ""; return ""; }
+            if (s.startsWith("route error")) { roQueueRouteError = s.substring("route error: ".length()); break; }
+            page.waitForTimeout(500);
+        }
+        Object mods = page.evaluate("() => { const has=n=>{ try { angular.module(n); return 'registered'; } catch(e){ return 'NOT registered'; } };"
+                + " return 'assignTriageModule ' + has('assignTriageModule') + ', companyApprovedAmountModule ' + has('companyApprovedAmountModule')"
+                + " + ', queue From Date box ' + (document.querySelector(\"input[ng-model='" + RO_Q_FROM + "']\") ? 'present' : 'absent'); }");
+        java.util.List<String> newConsole = new java.util.ArrayList<>(), newApi = new java.util.ArrayList<>();
+        synchronized (consoleErrors) { for (int i = consoleBefore; i < consoleErrors.size(); i++) newConsole.add(consoleErrors.get(i)); }
+        synchronized (apiFailures) { for (int i = apiBefore; i < apiFailures.size(); i++) newApi.add(apiFailures.get(i)); }
+        roQueueLoadDetail = "route " + roRouteHash() + "; " + mods
+                + (roQueueRouteError.isEmpty() ? "" : "; Angular route error: " + roQueueRouteError)
+                + (newConsole.isEmpty() ? "; console: no new errors" : "; console: " + String.join(" | ", newConsole))
+                + (newApi.isEmpty() ? "; API: no failed responses" : "; API failures: " + String.join(" | ", newApi));
+        roQueueKnownErrors.addAll(newConsole);
+        roQueueKnownErrors.addAll(newApi);
+        return roQueueRouteError.isEmpty()
+                ? "the Outpatient Queue Management screen did not finish loading within 60 s (" + roQueueLoadDetail + ")"
+                : "the app refused to open the screen (" + roQueueLoadDetail + ")";
+    }
+
+    /**
+     * The app guards a typed route with a "Reload page - you will be logged out of nHIS" confirm. Answers it with <b>No</b> (never Yes - that logs the
+     * session out) so it cannot cover the screen and time out every later click. Returns true when a prompt was dismissed.
+     */
+    public boolean dismissReloadPrompt() {
+        try {
+            Object r = page.evaluate("() => { const d=[...document.querySelectorAll('.swal2-popup,.swal2-container,.modal,.sweet-alert,[role=dialog]')]"
+                    + ".find(x=>x.getClientRects().length>0 && /reload page|logged out of nhis/i.test(x.textContent||'')); if(!d) return false;"
+                    + " const no=[...d.querySelectorAll('button')].find(b=>/^\\s*no\\s*$/i.test(b.textContent||'')); if(!no) return false; no.click(); return true; }");
+            if (Boolean.TRUE.equals(r)) { waitForAngular(600); return true; }
+        } catch (Exception ignore) { }
+        return false;
+    }
+
+    /** How the screen was reached for the functional checks: "" (not opened), "OP menu" or "MRD menu". */
+    public String roOpenedVia = "";
+
+    /**
+     * Opens the Queue Management screen for the functional checks. On devhis the MRD route (#/QueueManagements) fails with the missing
+     * assignTriageModule (C-01), while the same screen opens through OP &gt; Outpatient Queue Management (#/queueManagement). So the
+     * OP route is tried first and the MRD route is only verified by {@link #roNavigateToMrdQueueManagement()}. Returns "" when the screen is open,
+     * otherwise why it is not.
+     */
+    public String roOpenQueueForChecks() {
+        if (roQueueScreenOpen()) return "";
+        roInstallHooks();
+        if (openViaMenu()) {
+            roOpenedVia = "OP menu";
+            waitForAngular(1500);
+            roInstallHooks();
+            return "";
+        }
+        String mrd = roNavigateToMrdQueueManagement();
+        if (mrd.isEmpty()) { roOpenedVia = "MRD menu"; return ""; }
+        return "the screen did not open through OP > Outpatient Queue Management or Ancillary Services > MRD (" + mrd + ")";
+    }
+
+    public boolean roQueueScreenOpen() {
+        return Boolean.TRUE.equals(page.evaluate("() => !!document.querySelector(\"input[ng-model='" + RO_Q_FROM + "']\")"));
+    }
+
+    // ---- reading the screen -------------------------------------------------------------------------------------------
+
+    /** Visible labels under the screen root. */
+    @SuppressWarnings("unchecked")
+    public java.util.List<String> roLabels() {
+        Object r = page.evaluate("rc => { const root=document.querySelector(rc)||document;"
+                + " return [...root.querySelectorAll('label')].filter(l=>l.offsetParent!==null)"
+                + "  .map(l=>(l.textContent||'').replace(/\\s+/g,' ').trim()).filter(t=>t); }", RO_Q_ROOT);
+        return r instanceof java.util.List ? (java.util.List<String>) r : java.util.List.of();
+    }
+
+    /** Text of every label under the screen root, visible or not (legend entries). */
+    @SuppressWarnings("unchecked")
+    public java.util.List<String> roAllLabels() {
+        Object r = page.evaluate("rc => { const root=document.querySelector(rc)||document;"
+                + " return [...root.querySelectorAll('label')].map(l=>(l.textContent||'').replace(/\\s+/g,' ').trim()).filter(t=>t); }", RO_Q_ROOT);
+        return r instanceof java.util.List ? (java.util.List<String>) r : java.util.List.of();
+    }
+
+    /** Visible button texts. */
+    @SuppressWarnings("unchecked")
+    public java.util.List<String> roButtons() {
+        Object r = page.evaluate("rc => { const root=document.querySelector(rc)||document;"
+                + " return [...root.querySelectorAll('button,a.btn,input[type=button],input[type=submit]')].filter(b=>b.offsetParent!==null)"
+                + "  .map(b=>((b.textContent||b.value||'').replace(/\\s+/g,' ').trim())||b.title||'').filter(t=>t); }", RO_Q_ROOT);
+        return r instanceof java.util.List ? (java.util.List<String>) r : java.util.List.of();
+    }
+
+    /** Every button text present in the DOM, visible or not (the row action buttons sit in the page before a row is chosen). */
+    @SuppressWarnings("unchecked")
+    public java.util.List<String> roAllButtons() {
+        Object r = page.evaluate("rc => { const root=document.querySelector(rc)||document;"
+                + " return [...new Set([...root.querySelectorAll('button,a.btn,input[type=button]')]"
+                + "  .map(b=>((b.textContent||b.value||'').replace(/\\s+/g,' ').trim())||b.title||'').filter(t=>t))]; }", RO_Q_ROOT);
+        return r instanceof java.util.List ? (java.util.List<String>) r : java.util.List.of();
+    }
+
+    /** Facts about one control by ng-model: found, visible, tag, type, maxlength, required, disabled, option count, selected text, value, label. */
+    @SuppressWarnings("unchecked")
+    public java.util.Map<String, Object> roControlInfo(String ngModel) {
+        Object r = page.evaluate("m => { const e=document.querySelector(\"[ng-model='\"+m+\"']\"); if(!e) return {found:false};"
+                + " const lab=(e.closest('.form-group')||document).querySelector('label');"
+                + " return { found:true, visible:e.offsetParent!==null || !!(e.closest('.select2-container')),"
+                + "  tag:e.tagName.toLowerCase(), type:(e.getAttribute('type')||'').toLowerCase(), maxlength:e.getAttribute('maxlength')||'',"
+                + "  required:e.hasAttribute('required')||e.hasAttribute('ng-required')||e.classList.contains('ng-invalid-required'),"
+                + "  disabled:!!e.disabled, options:e.tagName==='SELECT'?e.options.length:-1,"
+                + "  selected:(e.tagName==='SELECT'&&e.selectedIndex>=0)?(e.options[e.selectedIndex].text||'').trim():'',"
+                + "  value:(e.value||''), label:lab?(lab.textContent||'').replace(/\\s+/g,' ').trim():'' }; }", ngModel);
+        return r instanceof java.util.Map ? (java.util.Map<String, Object>) r : java.util.Map.of("found", false);
+    }
+
+    /** {found, visible, disabled} of a button by its exact text (the screen's own buttons only; headings and labels are not matched). */
+    @SuppressWarnings("unchecked")
+    public java.util.Map<String, Object> roButtonState(String text) {
+        Object r = page.evaluate("t => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
+                + " const b=[...document.querySelectorAll('button,a.btn,input[type=button]')].filter(x=>norm(x.textContent||x.value||x.title)===norm(t));"
+                + " if(!b.length) return {found:false};"
+                + " const v=b.find(x=>x.offsetParent!==null)||b[0];"
+                + " return {found:true, visible:v.offsetParent!==null, disabled:!!v.disabled||v.classList.contains('disabled')||v.hasAttribute('disabled')}; }", text);
+        return r instanceof java.util.Map ? (java.util.Map<String, Object>) r : java.util.Map.of("found", false);
+    }
+
+    /** Count of data rows currently drawn in the queue grid. */
+    public int roVisibleRows() {
+        Object r = page.evaluate("() => { const root=document.querySelector(\"" + RO_Q_ROOT + "\")||document;"
+                + " return root.querySelectorAll('.ui-grid-render-container-body .ui-grid-row').length; }");
+        return r instanceof Number ? ((Number) r).intValue() : -1;
+    }
+
+    // ---- acting without writing ---------------------------------------------------------------------------------------
+
+    /** Clicks a visible, enabled, non-transaction button by exact text. Refuses (returns false) any name in {@link #RO_WRITE_ACTIONS}. */
+    public boolean roClickSafe(String text) {
+        if (RO_WRITE_ACTIONS.matcher(text).find()) return false;
+        Object r = page.evaluate("t => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
+                + " const b=[...document.querySelectorAll('button,a.btn,input[type=button]')].find(x=>x.offsetParent!==null && !x.disabled && norm(x.textContent||x.value||x.title)===norm(t));"
+                + " if(!b) return false; b.click(); return true; }", text);
+        waitForAngular(1200);
+        return Boolean.TRUE.equals(r);
+    }
+
+    /**
+     * Selects the first queue row through the grid's own selection API ($scope.gridApi.selection.selectRow), so no cell, link or in-row control is
+     * clicked. Returns false when there is no row.
+     */
+    public boolean roSelectFirstRow() {
+        Object r = page.evaluate("() => { const el=document.querySelector(\"" + RO_Q_ROOT + "\"); if(!el) return false;"
+                + " const sc=angular.element(el).scope(); const api=sc && sc.gridApi; if(!api || !api.selection) return false;"
+                + " const rows=api.grid.renderContainers.body.visibleRowCache; if(!rows || !rows.length) return false;"
+                + " sc.$evalAsync(() => api.selection.selectRow(rows[0].entity)); return true; }");
+        waitForAngular(900);
+        if (!Boolean.TRUE.equals(r)) return false;
+        Object n = page.evaluate("() => { const el=document.querySelector(\"" + RO_Q_ROOT + "\");"
+                + " return angular.element(el).scope().gridApi.selection.getSelectedRows().length; }");
+        return n instanceof Number && ((Number) n).intValue() == 1;
+    }
+
+    /** Click the visible button with this text and wait for the next application POST (any /api/ call except menu / internal messages). 0 = none. */
+    public int roClickAndWaitForApi(String text, int timeoutMs) {
+        java.util.function.Predicate<com.microsoft.playwright.Response> match = r -> r.url().toLowerCase().contains("/api/")
+                && !r.url().toLowerCase().contains("getinternal") && !r.url().toLowerCase().contains("/menumaster/")
+                && "POST".equalsIgnoreCase(r.request().method());
+        try {
+            com.microsoft.playwright.Response r = page.waitForResponse(match, new Page.WaitForResponseOptions().setTimeout(timeoutMs), () -> {
+                if (!roClickSafe(text)) throw new IllegalStateException("button '" + text + "' not clickable");
+            });
+            waitForAngular(1500);
+            return r.status();
+        } catch (com.microsoft.playwright.TimeoutError e) {
+            return 0;
+        }
+    }
+
+    /** Download triggered by a client-side export control (ng-click fragment). Returns "file name, size" or "" when no file arrived. */
+    public String roClickExport(String ngClickFragment, int timeoutMs) {
+        try {
+            com.microsoft.playwright.Download d = page.waitForDownload(new Page.WaitForDownloadOptions().setTimeout(timeoutMs), () ->
+                    page.evaluate("f => { const b=[...document.querySelectorAll('[ng-click]')].find(x=>(x.getAttribute('ng-click')||'').replace(/\\s/g,'').includes(f) && x.offsetParent!==null);"
+                            + " if(b) b.click(); }", ngClickFragment.replace(" ", "")));
+            java.nio.file.Path p = d.path();
+            long size = p == null ? -1 : java.nio.file.Files.size(p);
+            return d.suggestedFilename() + ", " + size + " bytes";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** True when an export control with this ng-click fragment is visible. */
+    public boolean roExportVisible(String ngClickFragment) {
+        return Boolean.TRUE.equals(page.evaluate("f => [...document.querySelectorAll('[ng-click]')].some(x=>(x.getAttribute('ng-click')||'').replace(/\\s/g,'').includes(f) && x.offsetParent!==null)",
+                ngClickFragment.replace(" ", "")));
+    }
+
+    /** Type into a text filter and report what the box kept (does not search). Leaves the box empty. */
+    public String roTypeAndReadBack(String ngModel, String text) {
+        com.microsoft.playwright.Locator box = page.locator("input[ng-model='" + ngModel + "']").first();
+        box.fill(text);
+        String kept = String.valueOf(page.evaluate("m => { const e=document.querySelector(\"input[ng-model='\"+m+\"']\"); return e?e.value:''; }", ngModel));
+        box.fill("");
+        return kept;
+    }
+
+    /** Fill a text filter (no search). */
+    public void roFill(String ngModel, String text) {
+        page.locator("input[ng-model='" + ngModel + "']").first().fill(text);
+    }
+
+    /** Choose an option (visible text) in a select (value + change event, like select2). False when absent. */
+    public boolean roPick(String ngModel, String optionText) {
+        Object r = page.evaluate("a => { const s=document.querySelector(\"select[ng-model='\"+a[0]+\"']\"); if(!s) return false;"
+                + " const o=[...s.options].find(x=>(x.text||'').trim()===a[1]); if(!o) return false;"
+                + " if (window.jQuery) jQuery(s).val(o.value).trigger('change'); else { s.value=o.value; s.dispatchEvent(new Event('change')); }"
+                + " return true; }", java.util.List.of(ngModel, optionText));
+        waitForAngular(800);
+        return Boolean.TRUE.equals(r);
+    }
+
+    /** Back to the first option ("--Select--") of a select. */
+    public void roReset(String ngModel) {
+        page.evaluate("m => { const s=document.querySelector(\"select[ng-model='\"+m+\"']\"); if(!s||!s.options.length) return;"
+                + " if (window.jQuery) jQuery(s).val(s.options[0].value).trigger('change'); else { s.selectedIndex=0; s.dispatchEvent(new Event('change')); } }", ngModel);
+        waitForAngular(500);
+    }
+
+    /** Type a dd/MM/yyyy date into a date box and make sure its model took it. */
+    public void roTypeDate(String ngModel, String value) {
+        page.locator("input[ng-model='" + ngModel + "']").first().fill(value);
+        Object model = page.evaluate("m => { const e=document.querySelector(\"input[ng-model='\"+m+\"']\"); const s=angular.element(e).scope(); return String(s.$eval(m)||''); }", ngModel);
+        if (!value.equals(String.valueOf(model))) {
+            page.evaluate("a => { const e=document.querySelector(\"input[ng-model='\"+a[0]+\"']\"); const s=angular.element(e).scope();"
+                    + " s.$apply(() => s.$eval(a[0]+'=v', {v:a[1]})); }", java.util.List.of(ngModel, value));
+        }
+        dismissDatePicker();
+    }
+
+    /** Value of an expression on the Queue Management controller scope (e.g. "queue.ActivePatient"); "" when unavailable. */
+    public String roScopeValue(String expr) {
+        Object r = page.evaluate("x => { const e=document.querySelector(\"input[ng-model='" + RO_Q_FROM + "']\"); if(!e) return '';"
+                + " try { const v=angular.element(e).scope().$eval(x); return v===undefined||v===null?'':String(v); } catch(err){ return ''; } }", expr);
+        return String.valueOf(r);
+    }
+
+    /** Click a visit-status radio by a fragment of its ng-click (e.g. "queue.ClosedVisit = true"). */
+    public boolean roClickRadio(String ngClickFragment) {
+        Object r = page.evaluate("f => { const e=[...document.querySelectorAll('input[type=radio][ng-click]')].find(x=>(x.getAttribute('ng-click')||'').includes(f) && x.offsetParent!==null);"
+                + " if(!e) return false; e.click(); return true; }", ngClickFragment);
+        waitForAngular(600);
+        return Boolean.TRUE.equals(r);
+    }
+
+    public boolean roIsTicked(String ngModel) {
+        return Boolean.TRUE.equals(page.evaluate("m => { const e=document.querySelector(\"[ng-model='\"+m+\"']\"); return !!e && !!e.checked; }", ngModel));
+    }
+
+    /** Tick / untick a check box by ng-model through a real click. */
+    public void roSetTicked(String ngModel, boolean on) {
+        if (roIsTicked(ngModel) == on) return;
+        try { page.locator("[ng-model='" + ngModel + "']").first().click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(5000)); }
+        catch (Exception e) { page.evaluate("m => { const e=document.querySelector(\"[ng-model='\"+m+\"']\"); if(e) e.click(); }", ngModel); }
+        waitForAngular(400);
     }
 }
