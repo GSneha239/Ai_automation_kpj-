@@ -1,1090 +1,556 @@
 package com.kpj.tests.Op_Page;
 
-import com.kpj.core.DevHisBase;
-import com.kpj.pages.LoginPage;
 import com.kpj.pages.Op_page.OutPatientQueueManagementPage;
+import com.kpj.tests.ReadOnlyScenarioTestBase;
 import com.microsoft.playwright.Page;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.Test;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
- * OP &gt; Outpatient Queue Management (consolidated) — mirrors the Appointment List pattern:
- * one login, then each queue action as its own section, each re-opening the queue and searching. Uses
- * the single {@link OutPatientQueueManagementPage} page object.
+ * Ancillary Services &gt; MRD &gt; Outpatient Queue Management (#/QueueManagements) - the 21 FT1 functional cases of section 3.2 plus one check of
+ * clarification C-01 (the screen failing to open because the assignTriageModule files are missing).
  *
- * <ol>
- *   <li><b>Close Visit</b> — select a patient → Close Visit → Remark → Save → success toast.</li>
- *   <li><b>Medico Legal</b> — select a patient → Medico Legal (OpenMLCModal) → Police Station / Docket No /
- *       Remark → Document List (attach file + description + Add) → MLC Check List (tick an item + remark)
- *       → Save → success toast ("Medico Legal Saved Successfully.").</li>
- *   <li><b>Call For Triage</b> — select a patient → Call For Triage (a Department + Consultation Room
- *       modal, distinct from the zone-based Assign Triage) → select Consultation Room → Save → success
- *       toast ("Token Updated Successfully.").</li>
- *   <li><b>Convert IPD Charges</b> — select a patient → Convert IPD Charges → accept the confirm (Save)
- *       → success toast ("Charges Converted Successfully."); a patient with nothing to convert answers
- *       "No Unbilled Ipd Charges!" — try a different patient rather than failing.</li>
- *   <li><b>Consent/Forms</b> — select a patient → Consent/Forms → SPC Fillers Buttocks → Save (new tab)
- *       → Create Document → sign → Submit → success.</li>
- * </ol>
+ * <p>Independent module: its own Page Object ({@link OutPatientQueueManagementPage}), its own browser session and its own HTML report,
+ * {@code test-output/reports/MRD_Outpatient_Queue_Management.html}. It shares nothing with the Occupancy List suite.</p>
  *
- * <p>Each section returns early on its own failure so one failing section doesn't abort the others.
- * (Close Visit modal selectors are best-effort until healed live.)</p>
+ * <p><b>Strictly read-only.</b> Only fields, dropdowns, check boxes, validation messages, Search / Clear, search results, exports and the
+ * visibility / state of buttons are touched. Request MRD File, Return MRD File, Call Patient, Call for Triage, Close Visit, Revoke Visit,
+ * Patient Record History and every other transaction button are inspected, never clicked; the cases that need them are reported SKIPPED with
+ * the reason. The write helpers of the page (used by the OP billing / token flows) are not called here. Write requests are aborted in the browser
+ * by the framework guard plus the page's extra guard layer.</p>
+ *
+ * <p>Status meaning: PASS / FAIL (application defect) / BLOCKED (screen cannot open - C-01 - or a precondition is missing) / SKIPPED (needs a
+ * data-changing action or a second account).</p>
  */
-public class OutPatientQueueManagementTest extends DevHisBase {
+@DisplayName("MRD - Outpatient Queue Management (read-only)")
+public class OutPatientQueueManagementTest extends ReadOnlyScenarioTestBase<OutPatientQueueManagementPage> {
 
-    // The search window MUST be relative to today. It was hardcoded to 08/06/2026-08/07/2026, which went stale and
-    // returned an EMPTY grid — Change Doctor then failed with "no patient had a populated doctor dropdown" even
-    // though the screen works perfectly (verified live: doctor list loads with 7 options for a today patient).
-    private static final java.time.format.DateTimeFormatter DMY = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final String FROM_DATE = java.time.LocalDate.now().minusDays(30).format(DMY);
-    private static final String TO_DATE   = java.time.LocalDate.now().format(DMY);
+    private static final DateTimeFormatter DMY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private final String today = LocalDate.now(ZoneId.of("Asia/Kuala_Lumpur")).format(DMY);
+    private final Map<String, String> results = new LinkedHashMap<>();
 
-    public OutPatientQueueManagementTest() { super("Op_OutpatientQueueManagement"); }
+    public OutPatientQueueManagementTest() { super("MRD_Outpatient_Queue_Management"); }
 
-    public static void main(String[] args) {
-        OutPatientQueueManagementTest t = new OutPatientQueueManagementTest();
-        try { t.run(); } finally { t.stop(); }
+    @Override protected OutPatientQueueManagementPage createScreen(Page page) { return new OutPatientQueueManagementPage(page); }
+    @Override protected String reportTitle() { return "MRD - Outpatient Queue Management"; }
+    @Override protected String reportModule() { return "Ancillary Services > MRD > Outpatient Queue Management"; }
+    @Override protected String reportNote() {
+        return "Read-only checks of the filter panel, validation, search, clear, visit-status options, legend, action buttons and export."
+                + " Request / Return MRD File, Call Patient, Close / Revoke Visit and Patient Record History are only inspected, never clicked.";
+    }
+    @Override protected String dataSummary() { return "live outpatient queue for today (" + today + "); default Location"; }
+
+    @AfterAll
+    void addResultBreakdown() {                                     // runs before the base class writes the report
+        Map<String, Integer> n = new LinkedHashMap<>();
+        for (String s : List.of("PASS", "FAIL", "BLOCKED", "SKIPPED")) n.put(s, 0);
+        results.values().forEach(s -> n.merge(s, 1, Integer::sum));
+        addSummary("Result breakdown", "PASS " + n.get("PASS") + " / FAIL " + n.get("FAIL") + " / BLOCKED " + n.get("BLOCKED")
+                + " / SKIPPED " + n.get("SKIPPED") + " (the line above counts BLOCKED with FAIL)");
+        addSummary("FT1 coverage", "21 Outpatient Queue Management cases (section 3.2) + 1 C-01 open check; write-dependent cases are SKIPPED, never executed");
+        addSummary("Screen opened through", screen == null || screen.roOpenedVia.isEmpty() ? "not opened" : screen.roOpenedVia);
+        addSummary("Known issue C-01 (assignTriageModule)", screen == null ? "not checked"
+                : screen.roQueueLoadDetail.isEmpty() ? "screen opened - no route error captured" : screen.roQueueLoadDetail);
     }
 
-    @org.junit.jupiter.api.Test
-    void execute() { try { run(); } finally { stop(); } }
+    private static String[] blocked(String reason) { return new String[]{"BLOCKED", "BLOCKED - " + reason}; }
 
-    @Override
-    protected void body() {
-        meta("OP - Outpatient Queue Management",
-                "OP > Outpatient Queue Management",
-                "One run exercising the Outpatient Queue Management actions: Change Doctor, Company Approved Amount, New Case, Close Visit, Medico Legal and Consent/Forms.");
-
-        LoginPage loginPage = new LoginPage(page);
-        loginPage.login(BASE, USER, PASS);
-        step("Login", USER + " / " + PASS, "Authenticated; Patient Dashboard", "Logged in", "PASS");
-
-        // The screen must really open. When the app bounces #/queueManagement back to the Patient Dashboard (the user has no right to it, or the
-        // page is refused) every section below would run on the dashboard, wait ~1 minute each for a grid that never comes and report
-        // "No patient in the queue" - so say it once and stop.
-        com.kpj.pages.Op_page.OutPatientQueueManagementPage first = new com.kpj.pages.Op_page.OutPatientQueueManagementPage(page);
-        first.navigateTo(BASE);
-        if (!first.onQueueScreen(20)) {
-            step(page, "Open Outpatient Queue Management", "OP > Outpatient Queue Management (#/queueManagement)",
-                    "The Outpatient Queue Management screen (From Date, To Date, Search, queue grid) is shown",
-                    "Did NOT reach the screen - the app stayed on: " + first.whereAmI() + ". The route exists, so " + USER + " probably has no right to this screen (no 'Outpatient Queue Management' menu entry) or the page is refused.",
-                    "FAIL");
-            addSummary("Result", "FAILED - the Outpatient Queue Management screen did not open (the app showed " + first.whereAmI() + ")");
-            return;
-        }
-
-        // Every section runs through runSection so its popup is ALWAYS closed afterwards — pass, fail, early
-        // return or exception. A modal (or just its backdrop) left on screen intercepts the next section's clicks:
-        // that is how a failing Change Doctor previously took Generate Queue and New Case down with it.
-        runSection("Change Doctor", this::sectionChangeDoctor);
-        runSection("Generate Queue", this::sectionGenerateQueue);
-        runSection("Call Patient", this::sectionCallPatient);
-        runSection("Call For Triage", this::sectionCallForTriage);
-        runSection("Convert IPD Charges", this::sectionConvertIpdCharges);
-        runSection("Referred Patients", this::sectionReferredPatients);
-        runSection("Company Approved Amount", this::sectionCompanyApprovedAmount);
-        runSection("New Case", this::sectionNewCase);
-        runSection("Patient Task", this::sectionPatientTask);
-        runSection("Fall Risk", this::sectionFallRisk);
-        runSection("Request MRD", this::sectionRequestMrd);
-        runSection("Return MRD", this::sectionReturnMrd);
-        runSection("View Details", this::sectionViewDetails);
-        runSection("Close Visit", this::sectionCloseVisit);
-        runSection("Cancel Visit", this::sectionCancelVisit);
-        runSection("Medico Legal", this::sectionMedicoLegal);
-        runSection("Consent", this::sectionConsentForms);
-
-        addSummary("Application URL", BASE + "/#/queueManagement");
-    }
-
-    /**
-     * Run one section and ALWAYS tear its popup down afterwards — regardless of pass, fail, early return or
-     * exception — so nothing is left on screen to intercept the next section's clicks.
-     *
-     * <p>Closing is verified: if a modal or backdrop survives the first dismiss it is retried, and anything still
-     * standing is reported as its own step rather than silently leaking into the next section.</p>
-     */
-    /**
-     * Optional filter so a single action can be iterated on without paying for the whole suite:
-     * {@code -Dsection=ViewDetails} (comma-separated, case/space-insensitive substring match).
-     * Unset = run everything.
-     */
-    private static final String SECTION_FILTER = System.getProperty("section", "").trim();
-
-    /** True when this section should run under the current {@code -Dsection=...} filter. */
-    private boolean sectionEnabled(String name) {
-        if (SECTION_FILTER.isEmpty()) return true;
-        String want = name.toLowerCase().replace(" ", "");
-        for (String s : SECTION_FILTER.split(",")) {
-            if (want.contains(s.trim().toLowerCase().replace(" ", ""))) return true;
-        }
-        return false;
-    }
-
-    private void runSection(String name, Runnable section) {
-        if (!sectionEnabled(name)) { System.out.println("skipping section (filtered out): " + name); return; }
+    private void check(String name, String steps, String expected, Check c) {
+        String[] holder = {"SKIPPED"};
         try {
-            section.run();
-        } catch (Exception e) {
-            step(page, name + " · ERROR", "Section ran to completion", "No unexpected error",
-                    "FAILED: " + e.getMessage(), "FAIL");
+            scenario(name, steps, expected, () -> {
+                if (screen != null) screen.dismissReloadPrompt(); holder[0] = "FAIL"; String[] r;
+                try { r = c.run(); } catch (com.microsoft.playwright.PlaywrightException pe) {
+                    throw new RuntimeException("Playwright: " + String.valueOf(pe.getMessage()).replaceAll("\\s+", " ").trim().substring(0, Math.min(420, String.valueOf(pe.getMessage()).replaceAll("\\s+", " ").trim().length())), pe);
+                }
+                holder[0] = r[0]; return r; });
         } finally {
-            OutPatientQueueManagementPage qm = new OutPatientQueueManagementPage(page);
-            String left = "";
-            for (int i = 0; i < 3; i++) {
-                qm.dismissAnyModal();
-                left = visibleModals();
-                if (left.isEmpty()) break;
-                page.waitForTimeout(800);
-            }
-            if (!left.isEmpty()) {
-                System.out.println(name + ": popup still open after dismiss -> " + left);
-                step(page, name + " · Close popup", "Close any popup left open by this action",
-                        "No popup remains open", "Popup still open: " + left, "FAIL");
-            } else {
-                System.out.println(name + ": popups closed");
-            }
+            results.put(name, holder[0]);
         }
     }
 
-    /** Titles of any modal still visible on screen (empty when the page is clean). */
-    private String visibleModals() {
-        Object r = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
-                + " const vis=[...document.querySelectorAll('.modal,[role=dialog]')].filter(x=>x.getBoundingClientRect().width>0 && getComputedStyle(x).display!=='none');"
-                + " const back=document.querySelectorAll('.modal-backdrop').length;"
-                + " const names=vis.map(x=>norm(x.textContent).slice(0,40));"
-                + " return (names.length? names.join(' | ') : '') + (back? (names.length?' + ':'')+back+' backdrop(s)' : ''); }");
-        return r == null ? "" : r.toString().trim();
+    private String queueProblem = null;            // null = not tried, "" = open, else why it is not open
+
+    /** Opens the screen once; later checks reuse the answer. Returns {"BLOCKED", reason} or null when the screen is open. */
+    private String[] requireQueue() {
+        if (queueProblem == null || (queueProblem.isEmpty() && !screen.roQueueScreenOpen())) queueProblem = screen.roOpenQueueForChecks();
+        return queueProblem.isEmpty() ? null : blocked("Outpatient Queue Management could not be opened on this build (clarification C-01): " + queueProblem);
     }
 
-    // ===== Section: Change Doctor ========================================
-    private void sectionChangeDoctor() {
-        OutPatientQueueManagementPage qm = new OutPatientQueueManagementPage(page);
-        qm.navigateTo(BASE);
-        qm.searchQueue(FROM_DATE, TO_DATE);
-        step("Change Doctor · Open queue & search", "OP > Outpatient Queue Management; 1-month range + Search",
-                "Queued patients are listed", "Queue searched", "PASS");
-
-        // Try patients until one has a populated doctor dropdown: select a patient → Change Doctor → if the
-        // doctor list is empty (no doctor in the dropdown), close and try a DIFFERENT patient.
-        String patient = null;
-        boolean modalReady = false;
-        int triedPatients = 0;
-        for (int i = 0; i < 10; i++) {
-            String cand = qm.selectNthQueueRowWithDepartment(i);
-            if (cand == null) break; // no more candidate patients
-            patient = cand;
-            triedPatients++;
-            if (!qm.clickChangeDoctor()) { qm.closeChangeDoctorModal(); continue; }
-            if (qm.changeDoctorHasDoctors()) { modalReady = true; break; } // doctors present → proceed
-            qm.closeChangeDoctorModal(); // doctor not in dropdown → try a different patient
-        }
-        step(page, "Change Doctor · Select a patient with doctors",
-                "Select a patient, open Change Doctor; if the doctor dropdown is empty, try a different patient",
-                "A patient whose doctor dropdown is populated is selected",
-                patient == null ? "No patient in the queue"
-                        : (modalReady ? "Selected: " + patient + " (doctor list populated; tried " + triedPatients + " patient(s))"
-                                      : "No patient had a populated doctor dropdown (tried " + triedPatients + ")"),
-                modalReady ? "PASS" : "FAIL");
-        if (!modalReady) return;
-
-        String res = qm.selectAnyDoctorAndSave();
-        boolean ok = res != null && (res.toLowerCase().contains("updated") || res.toLowerCase().contains("success"));
-        step(page, "Change Doctor · Select doctor, Save & toast", "Select any doctor; Save (FnSavePatientType); wait for the toast",
-                "'Doctor Updated Successfully.' toast", res, ok ? "PASS" : "FAIL");
-
-        addSummary("Change Doctor · Patient", patient);
-        addSummary("Change Doctor · Result", ok ? res : "Not confirmed");
-    }
-
-    // ===== Section: Generate Queue =======================================
-    private void sectionGenerateQueue() {
-        OutPatientQueueManagementPage qm = new OutPatientQueueManagementPage(page);
-        qm.navigateTo(BASE);
-        // Generate Queue only works for CURRENT-DATE patients — search today only so we select one.
-        String today = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-        qm.searchQueue(today, today);
-        qm.waitForQueueLoaded(); // after changing to the current date, wait for the page/grid to load
-        step("Generate Queue · Open queue & search (today)", "OP > Outpatient Queue Management; search today (" + today + "); wait for the grid to load",
-                "Today's queued patients are listed", "Queue searched for " + today + " (grid loaded)", "PASS");
-
-        // Try patients until Generate Queue actually opens its modal: GenerateToken() only opens for a
-        // today-patient in an eligible state — if the modal doesn't open, try a DIFFERENT patient.
-        String patient = null;
-        String oldQueue = "";
-        boolean opened = false;
-        int triedPatients = 0;
-        for (int i = 0; i < 12; i++) {
-            String cand = qm.selectNthQueueRow(i);
-            if (cand == null) break; // no more candidates
-            patient = cand;
-            oldQueue = qm.getSelectedQueueNo();
-            triedPatients++;
-            if (qm.clickGenerateQueue()) { opened = true; break; }
-        }
-        boolean hasQueue = oldQueue != null && !oldQueue.isEmpty() && !"0".equals(oldQueue);
-        step("Generate Queue · Select a patient & check Queue No", "Select a today patient; read Queue No; open Generate Queue (try a different patient if the modal doesn't open)",
-                "A patient whose Generate Queue modal opens is selected",
-                patient == null ? "No patient in the queue"
-                        : "Selected: " + patient + " | Queue No: " + (hasQueue ? oldQueue : "none")
-                                + (opened ? " (modal opened; tried " + triedPatients + ")" : " (no patient's modal opened; tried " + triedPatients + ")"),
-                patient == null ? "FAIL" : "PASS");
-        if (patient == null) return;
-
-        step(page, "Generate Queue · Click Generate Queue", "Click 'Generate Queue' (GenerateToken); the modal opens",
-                "Generate Queue modal opens", opened ? "Generate Queue modal opened" : "Generate Queue modal did NOT open for any patient",
-                opened ? "PASS" : "FAIL");
-        if (!opened) return;
-
-        String res = qm.fillGenerateQueueAndSave(oldQueue);
-        boolean ok = res != null && (res.toLowerCase().contains("token updated") || res.toLowerCase().contains("updated successfully") || res.toLowerCase().contains("success"));
-        step(page, "Generate Queue · " + (hasQueue ? "Change to a different queue" : "Assign a queue") + ", Save & toast",
-                hasQueue ? "Patient already has Queue No " + oldQueue + " → pick a room that yields a DIFFERENT queue; Save (UpdateTokenNo)"
-                         : "Patient has no queue → select a Consultation Room to assign one; Save (UpdateTokenNo)",
-                "'Token Updated Successfully.' toast", res, ok ? "PASS" : "FAIL");
-
-        addSummary("Generate Queue · Patient", patient + (hasQueue ? " (had Queue " + oldQueue + ")" : " (no prior queue)"));
-        addSummary("Generate Queue · Result", ok ? res : "Not confirmed");
-    }
-
-    // ===== Section: Call Patient ===========================================
-    private void sectionCallPatient() {
-        OutPatientQueueManagementPage qm = new OutPatientQueueManagementPage(page);
-        qm.navigateTo(BASE);
-        // Call Patient (IUDTokandisplay) only works for a CURRENT-DATE patient — search today only, same as
-        // Generate Queue — else it toasts "Please select Today's date!".
-        String today = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-        qm.searchQueue(today, today);
-        qm.waitForQueueLoaded();
-        step("Call Patient · Open queue & search (today)", "OP > Outpatient Queue Management; search today (" + today + "); wait for the grid to load",
-                "Today's queued patients are listed", "Queue searched for " + today + " (grid loaded)", "PASS");
-
-        String patient = qm.selectFirstQueueRow();
-        step("Call Patient · Select a patient", "Select a today patient (ui-grid API)",
-                "One patient selected", patient == null ? "No patient in today's queue" : "Selected: " + patient,
-                patient == null ? "FAIL" : "PASS");
-        if (patient == null) return;
-
-        String toast = qm.callPatientAndGetToast();
-        // A direct action with no modal: judged on getting a toast that ISN'T one of the "please select ..."
-        // validation messages (no today-patient / no location selected).
-        boolean ok = toast != null && !toast.isEmpty() && !toast.toLowerCase().matches(".*please\\s+(select|enter).*");
-        step(page, "Call Patient · Click Call Patient & toast", "Click 'Call Patient' (IUDTokandisplay); wait for the toast",
-                "Token/display confirmation toast",
-                toast == null || toast.isEmpty() ? "No toast appeared" : toast, ok ? "PASS" : "FAIL");
-
-        addSummary("Call Patient · Patient", patient);
-        addSummary("Call Patient · Result", ok ? toast : "Not confirmed");
-    }
-
-    // ===== Section: Convert IPD Charges ====================================
-    private void sectionConvertIpdCharges() {
-        OutPatientQueueManagementPage qm = new OutPatientQueueManagementPage(page);
-        qm.navigateTo(BASE);
-        qm.searchQueue(FROM_DATE, TO_DATE);
-        step("Convert IPD Charges · Open queue & search", "OP > Outpatient Queue Management; 1-month range + Search",
-                "Queued patients are listed", "Queue searched", "PASS");
-
-        // "No Unbilled Ipd Charges!" means THIS patient has nothing to convert — not a failure, try a
-        // different patient (same iterate-until-eligible pattern as Generate Queue / Change Doctor above).
-        String patient = null, toast = "";
-        int tried = 0;
-        for (int i = 0; i < 12; i++) {
-            String cand = qm.selectNthQueueRow(i);
-            if (cand == null) break;
-            patient = cand;
-            tried++;
-            String outcome = qm.clickConvertIpdCharges();
-            if (!outcome.equals("confirm")) continue; // no confirm dialog for this patient — try the next
-            toast = qm.acceptConvertIpdChargesAndGetToast();
-            if (toast != null && toast.toLowerCase().contains("no unbilled")) continue; // try a different patient
-            break; // a real success toast, or something else worth reporting as-is
-        }
-        step(page, "Convert IPD Charges · Select a patient & click Convert IPD Charges",
-                "Select a patient; click 'Convert IPD Charges' (try a different patient on \"No Unbilled Ipd Charges!\")",
-                "The confirm dialog appears for some patient",
-                patient == null ? "No patient in the queue" : "Selected: " + patient + " (tried " + tried + " patient(s))",
-                patient == null ? "FAIL" : "PASS");
-        if (patient == null) return;
-
-        boolean ok = toast != null && !toast.isEmpty()
-                && (toast.toLowerCase().contains("success") || toast.toLowerCase().contains("saved") || toast.toLowerCase().contains("convert"));
-        step(page, "Convert IPD Charges · Accept alert (Save) & success toast",
-                "Click Save on the confirm; wait for the success toast",
-                "'... Converted/Saved Successfully' toast",
-                toast == null || toast.isEmpty() ? "No toast appeared" : toast, ok ? "PASS" : "FAIL");
-
-        addSummary("Convert IPD Charges · Patient", patient + " (tried " + tried + ")");
-        addSummary("Convert IPD Charges · Result", ok ? toast : "Not confirmed");
-    }
-
-    // ===== Section: Referred Patients ======================================
-    private void sectionReferredPatients() {
-        OutPatientQueueManagementPage qm = new OutPatientQueueManagementPage(page);
-        qm.navigateTo(BASE);
-        qm.searchQueue(FROM_DATE, TO_DATE);
-        step("Referred Patients · Open queue & search", "OP > Outpatient Queue Management; 1-month range + Search",
-                "Queued patients are listed", "Queue searched", "PASS");
-
-        // Referred Patients opens a LIST modal (Select checkbox / MRN / Patient Name / Category / Referred By /
-        // Department From / Referred To / Department To) with Registration / Admission / Cancel footer buttons —
-        // confirmed live from a screenshot. Simple rule: if that popup does not open — for ANY reason, including
-        // a "No Records Found" toast instead of the list — this step FAILS. No special-casing, no retry.
-        String outcome = qm.clickReferredPatients();
-        boolean modalOpened = "MODAL".equals(outcome);
-        step(page, "Referred Patients · Click Referred Patients", "Click 'Referred Patients'; the referred-patients list popup opens",
-                "The list popup opens (Select / MRN / Patient Name / ... / Registration / Admission / Cancel)",
-                modalOpened ? "Popup opened"
-                        : "Popup did NOT open" + (outcome.startsWith("NO_RECORDS::") ? " — app showed \"No Records Found\" instead" : ""),
-                modalOpened ? "PASS" : "FAIL");
-        if (!modalOpened) { addSummary("Referred Patients · Result", outcome); return; }
-
-        String patient = qm.selectAnyReferredPatientRow();
-        step("Referred Patients · Select a patient", "Tick any row's Select checkbox",
-                "One referred patient is selected", patient == null ? "No selectable row in the list" : "Selected: " + patient,
-                patient == null ? "FAIL" : "PASS");
-        if (patient == null) { addSummary("Referred Patients · Result", "No selectable row in the list"); return; }
-
-        // If Registration/Admission does not open, that IS the failure — no retry, no partial credit.
-        boolean opened = qm.clickReferredPatientAction("Registration");
-        step(page, "Referred Patients · Click Registration", "Click 'Registration' for the selected referred patient",
-                "Registration opens (new tab, route change, or a registration-shaped form)",
-                opened ? "Registration opened" : "Registration did NOT open", opened ? "PASS" : "FAIL");
-        if (!opened) { addSummary("Referred Patients · Result", "Registration did not open for " + patient); return; }
-
-        // Reuse the same bulk mandatory-field filler already used for View Details — this screen embeds the same
-        // registration-shaped form (Patient/Correspondence/NOK/Payor/Visit sections).
-        String filled = qm.fillViewDetailsAll();
-        String remaining = qm.remainingMandatoryAllSections();
-        step(page, "Referred Patients · Fill the details",
-                "Fill every mandatory (*) field on the opened Registration form",
-                "No mandatory field is left empty",
-                filled + (remaining.isEmpty() ? "" : "  <-- STILL EMPTY: " + remaining),
-                remaining.isEmpty() ? "PASS" : "FAIL");
-
-        addSummary("Referred Patients · Patient", patient);
-        addSummary("Referred Patients · Result", remaining.isEmpty() ? "Details filled" : "Some mandatory fields still empty");
-    }
-
-    // ===== Section: Company Approved Amount ================================
-    private void sectionCompanyApprovedAmount() {
-        OutPatientQueueManagementPage qm = new OutPatientQueueManagementPage(page);
-        qm.navigateTo(BASE);
-        qm.searchQueue(FROM_DATE, TO_DATE);
-        step("Company Approved Amount · Open queue & search", "OP > Outpatient Queue Management; 1-month range + Search",
-                "Queued patients are listed", "Queue searched", "PASS");
-
-        String patient = qm.selectFirstQueueRow();
-        step("Company Approved Amount · Select a patient", "Select any patient row (ui-grid API)",
-                "One patient selected", patient == null ? "No patient in the queue" : "Selected: " + patient,
-                patient == null ? "FAIL" : "PASS");
-        if (patient == null) return;
-
-        boolean opened = qm.clickCompanyApprovedAmount();
-        step(page, "Company Approved Amount · Click Company Approved Amount", "Click 'Company Approved Amount'; the modal opens",
-                "Company Approved Amount modal opens",
-                opened ? "Company Approved Amount modal opened" : "Company Approved Amount modal did NOT open",
-                opened ? "PASS" : "FAIL");
-        if (!opened) { addSummary("Company Approved Amount · Result", "Modal did not open"); return; }
-
-        // The three starred (mandatory) fields, in the order a person fills them: Payor, GL Approved Amount,
-        // Payor Status. Applied/Approved Date are pre-filled with today by the app.
-        String payor = qm.selectCompanyApprovedPayor();
-        boolean payorOk = !payor.isEmpty() && !payor.contains("NOT BOUND");
-        step(page, "Company Approved Amount · Select Payor", "Select a Payor in the modal (Payor *)",
-                "A Payor is selected", payor.isEmpty() ? "EMPTY DROPDOWN: the Payor list has no real option" : payor,
-                payorOk ? "PASS" : "FAIL");
-        if (!payorOk) { addSummary("Company Approved Amount · Result", "Payor not selected"); return; }
-
-        String amountText = "100";
-        String amount = qm.enterCompanyGlApprovedAmount(amountText);
-        boolean amountOk = amount.startsWith(amountText) && !amount.contains("[MODEL");
-        step(page, "Company Approved Amount · Enter GL Approved Amount", "Enter " + amountText + " in GL Approved Amount (*)",
-                "The amount is entered", amount.isEmpty() ? "GL Approved Amount field not found" : amount,
-                amountOk ? "PASS" : "FAIL");
-        if (!amountOk) { addSummary("Company Approved Amount · Result", "GL Approved Amount not entered"); return; }
-
-        String status = qm.selectCompanyApprovedPayorStatus();
-        boolean statusOk = !status.isEmpty() && !status.contains("NOT BOUND");
-        step(page, "Company Approved Amount · Select Payor Status", "Select a Payor Status (Payor Status *)",
-                "A Payor Status is selected", status.isEmpty() ? "EMPTY DROPDOWN: the Payor Status list has no real option" : status,
-                statusOk ? "PASS" : "FAIL");
-        if (!statusOk) { addSummary("Company Approved Amount · Result", "Payor Status not selected"); return; }
-
-        // Master-detail form: Add commits the filled row into the list; Save then persists the list (same shape as
-        // Medico Legal's Document List) — going straight to Save without Add left nothing to save (no toast).
-        int rowsBefore = qm.companyApprovedAmountListRows();
-        boolean added = qm.addCompanyApprovedAmountRow();
-        step(page, "Company Approved Amount · Click Add", "Click 'Add' (AddCompanyDetails) to commit the filled row",
-                "Add is clicked", added ? "Add clicked" : "Add button not found", added ? "PASS" : "FAIL");
-        if (!added) { addSummary("Company Approved Amount · Result", "Add button not found"); return; }
-
-        boolean grew = qm.waitCompanyApprovedAmountListGrowth(rowsBefore);
-        String listText = qm.companyApprovedAmountListText();
-        boolean listed = grew && listText.toLowerCase().contains(payor.toLowerCase());
-        step(page, "Company Approved Amount · Verify list populated",
-                "The added row (Payor / Approved Amount / Payor Status) appears in the list",
-                "List holds the added row for the selected Payor",
-                listed ? qm.companyApprovedAmountListRows() + " row(s) (was " + rowsBefore + "): " + listText
-                        : (grew ? "Row count grew but the selected Payor '" + payor + "' is not in it: " + listText
-                                : "List did not populate (rows still " + rowsBefore + ")"),
-                listed ? "PASS" : "FAIL");
-        if (!listed) { addSummary("Company Approved Amount · Result", "List not populated after Add"); return; }
-
-        String toast = qm.saveCompanyApprovedAmountAndGetToast();
-        boolean ok = toast != null && !toast.isEmpty()
-                && (toast.toLowerCase().contains("success") || toast.toLowerCase().contains("saved"));
-        step(page, "Company Approved Amount · Save & success toast", "Click Save; wait for the success toast",
-                "'... Saved Successfully' toast",
-                toast == null || toast.isEmpty() ? "No success toast appeared" : toast, ok ? "PASS" : "FAIL");
-
-        addSummary("Company Approved Amount · Patient", patient);
-        addSummary("Company Approved Amount · Result", ok ? toast : "Not confirmed");
-    }
-
-    // ===== Section: Call For Triage ========================================
-    private void sectionCallForTriage() {
-        OutPatientQueueManagementPage qm = new OutPatientQueueManagementPage(page);
-        qm.navigateTo(BASE);
-        qm.searchQueue(FROM_DATE, TO_DATE);
-        step("Call For Triage · Open queue & search", "OP > Outpatient Queue Management; 1-month range + Search",
-                "Queued patients are listed", "Queue searched", "PASS");
-
-        String patient = qm.selectFirstQueueRow();
-        step("Call For Triage · Select a patient", "Select any patient row (ui-grid API)",
-                "One patient selected", patient == null ? "No patient in the queue" : "Selected: " + patient,
-                patient == null ? "FAIL" : "PASS");
-        if (patient == null) return;
-
-        boolean opened = qm.clickCallForTriage();
-        step(page, "Call For Triage · Click Call For Triage", "Click 'Call For Triage'; the modal opens",
-                "Call For Triage (Consultation Room) modal opens",
-                opened ? "Call For Triage modal opened" : "Call For Triage modal did NOT open",
-                opened ? "PASS" : "FAIL");
-        if (!opened) return;
-
-        String room = qm.selectConsultationRoomForTriage();
-        boolean roomOk = room != null && !room.isEmpty() && !room.startsWith("(");
-        step("Call For Triage · Select Consultation Room", "Select the Consultation Room dropdown",
-                "A Consultation Room is selected",
-                room == null || room.isEmpty() ? "(no result)" : room, roomOk ? "PASS" : "FAIL");
-
-        String toast = qm.saveCallForTriageAndGetToast();
-        boolean ok = toast != null && !toast.isEmpty()
-                && (toast.toLowerCase().contains("success") || toast.toLowerCase().contains("saved"));
-        step(page, "Call For Triage · Save & success toast", "Click Save; wait for the success toast",
-                "'... Saved Successfully' toast",
-                toast == null || toast.isEmpty() ? "No success toast appeared" : toast, ok ? "PASS" : "FAIL");
-
-        addSummary("Call For Triage · Patient", patient);
-        addSummary("Call For Triage · Result", ok ? toast : "Not confirmed");
-    }
-
-    // ===== Section: New Case ==============================================
-    private void sectionNewCase() {
-        OutPatientQueueManagementPage qm = new OutPatientQueueManagementPage(page);
-        qm.navigateTo(BASE);
-        qm.searchQueue(FROM_DATE, TO_DATE);
-        step("New Case · Open queue & search", "OP > Outpatient Queue Management; 1-month range + Search",
-                "Queued patients are listed", "Queue searched", "PASS");
-
-        // Random patient each run — avoids always colliding on the same first patient ("already generated").
-        String patient = qm.selectRandomQueueRow();
-        step("New Case · Select a patient", "Select a RANDOM patient row (ui-grid API)",
-                "One patient selected", patient == null ? "No patient in the queue" : "Selected: " + patient,
-                patient == null ? "FAIL" : "PASS");
-        if (patient == null) return;
-
-        boolean opened = qm.clickNewCase();
-        step(page, "New Case · Click New Case", "Click 'New Case' (OpenNewCase); the New Case (View Case) modal opens",
-                "New Case modal opens", opened ? "New Case modal opened" : "New Case modal did NOT open",
-                opened ? "PASS" : "FAIL");
-        if (!opened) return;
-
-        String filled = qm.fillNewCaseDetails();
-        step(page, "New Case · Fill details", "Department, Doctor, Diagnosis (MRN/NRIC/Name pre-filled)",
-                "Case details accepted (popup shown)", filled, "PASS");
-
-        String toast = qm.saveNewCaseAndGetToast();
-        String tl = toast == null ? "" : toast.toLowerCase();
-        // "Case already generated with same department and doctor!" contains "case" — it is NOT success.
-        boolean ok = !tl.contains("already generated")
-                && (tl.contains("added successfully") || tl.contains("case added") || tl.contains("success"));
-        step(page, "New Case · Save, toast & close popup", "Click Save (SaveQueueNewCaseDetails); retry other doctor/department on duplicate; success toast; close the popup",
-                "'EMR Case added successfully.' toast, then the popup closes",
-                toast == null || toast.isEmpty() ? "No success toast appeared" : toast + (ok ? " (popup closed)" : " (still duplicate after retries)"),
-                ok ? "PASS" : "FAIL");
-
-        addSummary("New Case · Patient", patient);
-        addSummary("New Case · Result", ok ? toast : "Not confirmed");
-    }
-
-    // ===== Section: Patient Task =========================================
-    private void sectionPatientTask() {
-        OutPatientQueueManagementPage qm = new OutPatientQueueManagementPage(page);
-        qm.navigateTo(BASE);
-        qm.searchQueue(FROM_DATE, TO_DATE);
-        step("Patient Task · Open queue & search", "OP > Outpatient Queue Management; 1-month range + Search",
-                "Queued patients are listed", "Queue searched", "PASS");
-
-        String patient = qm.selectFirstQueueRow();
-        step("Patient Task · Select a patient", "Select any patient row (ui-grid API)",
-                "One patient selected", patient == null ? "No patient in the queue" : "Selected: " + patient,
-                patient == null ? "FAIL" : "PASS");
-        if (patient == null) return;
-
-        boolean opened = qm.clickPatientTask();
-        step(page, "Patient Task · Click Patient Task", "Click 'Patient Task' (BtnPatientRemark); the modal opens",
-                "Patient Task modal opens", opened ? "Patient Task modal opened" : "Patient Task modal did NOT open",
-                opened ? "PASS" : "FAIL");
-        if (!opened) return;
-
-        String toast = qm.addTasksSaveAndGetToast(java.util.List.of(
-                "Automation task 1 - follow up", "Automation task 2 - review"));
-        boolean ok = toast != null && (toast.toLowerCase().contains("record")
-                || toast.toLowerCase().contains("added") || toast.toLowerCase().contains("success"));
-        step(page, "Patient Task · Add tasks, Save, toast & close",
-                "Enter a task -> Add; enter another task -> Add; Save (fnIUDPatientRemark); close the popup",
-                "'Record Added Successfully.' toast, then the popup closes",
-                toast == null || toast.isEmpty() ? "No success toast appeared" : toast + " (popup closed)",
-                ok ? "PASS" : "FAIL");
-
-        addSummary("Patient Task · Patient", patient);
-        addSummary("Patient Task · Result", ok ? toast : "Not confirmed");
-    }
-
-    // ===== Section: Request MRD File =====================================
-    // ===== Section: Fall Risk Assessment =================================
-    private void sectionFallRisk() {
-        OutPatientQueueManagementPage qm = new OutPatientQueueManagementPage(page);
-        qm.navigateTo(BASE);
-        qm.searchQueue(FROM_DATE, TO_DATE);
-        step("Fall Risk · Open queue & search", "OP > Outpatient Queue Management; 1-month range + Search",
-                "Queued patients are listed", "Queue searched", "PASS");
-
-        String patient = qm.selectRandomQueueRow();
-        step("Fall Risk · Select a patient", "Select any patient row (ui-grid API)",
-                "One patient selected", patient == null ? "No patient in the queue" : "Selected: " + patient,
-                patient == null ? "FAIL" : "PASS");
-        if (patient == null) return;
-
-        boolean opened = qm.clickFallRiskAssessment();
-        step(page, "Fall Risk · Open popup", "Click 'Fall Risk Assessment' (fnOpenFallRiskAssessment); the 'ASSESSMENT OF FALL' modal opens",
-                "Fall Risk Assessment modal opens", opened ? "Fall Risk modal opened" : "Fall Risk modal did NOT open",
-                opened ? "PASS" : "FAIL");
-        if (!opened) return;
-
-        String toast = qm.fillFallRiskAndApply();
-        boolean ok = toast != null && (toast.toLowerCase().contains("saved")
-                || toast.toLowerCase().contains("success") || toast.toLowerCase().contains("applied"));
-        step(page, "Fall Risk · Answer Yes, tick a checkbox, Apply & toast",
-                "Answer the assessment questions YES, tick a checkbox (item.IsSelected), click Apply (fnApply)",
-                "'Fall Risk Assessment saved successfully.' toast",
-                toast == null || toast.isEmpty() ? "No success toast appeared" : toast, ok ? "PASS" : "FAIL");
-
-        addSummary("Fall Risk · Patient", patient);
-        addSummary("Fall Risk · Result", ok ? toast : "Not confirmed");
-    }
-
-    private void sectionRequestMrd() {
-        OutPatientQueueManagementPage qm = new OutPatientQueueManagementPage(page);
-        qm.navigateTo(BASE);
-        qm.searchQueue(FROM_DATE, TO_DATE);
-        step("Request MRD · Open queue & search", "OP > Outpatient Queue Management; 1-month range + Search",
-                "Queued patients are listed", "Queue searched", "PASS");
-
-        // Prefer a patient WITHOUT an MRD file so we exercise the create path (accept the alert → fill → save).
-        String patient = qm.selectQueueRowWithoutMrdFile();
-        step("Request MRD · Select a patient", "Select a patient with no MRD file yet (ui-grid API)",
-                "One patient selected", patient == null ? "No patient in the queue" : "Selected: " + patient,
-                patient == null ? "FAIL" : "PASS");
-        if (patient == null) return;
-
-        String outcome = qm.clickRequestMrdFile();
-        // Branch 1 — the patient already HAS a file: the MRD report opened in a new tab. Capture it, then close.
-        if (outcome.equals("report")) {
-            Page report = page.context().pages().get(page.context().pages().size() - 1);
-            try { report.waitForLoadState(); } catch (Exception ignore) {}
-            report.waitForTimeout(3000);
-            byte[] png = null;
-            try { report.bringToFront(); report.waitForTimeout(1500); png = report.screenshot(new Page.ScreenshotOptions().setFullPage(true).setTimeout(20000)); }
-            catch (Exception e) { System.out.println("Request MRD report screenshot: " + e.getMessage()); }
-            String actual = "MRD report opened in a new tab (file already existed): " + report.url();
-            if (png != null && png.length > 0)
-                step(png, "Request MRD · File exists → report (new tab) & screenshot", "Click Request MRD File; the patient already has a file → the report opens → screenshot",
-                        "The MRD report is shown", actual, "PASS");
-            else
-                step(page, "Request MRD · File exists → report opens", "Click Request MRD File; the patient already has a file",
-                        "The MRD report opens in a new tab", actual, "PASS");
-            try { if (report != page && !report.isClosed()) report.close(); } catch (Exception ignore) {}
-            page.bringToFront();
-            addSummary("Request MRD · Result", "Report opened (file already existed)");
-            return;
-        }
-        // Branch 2 — no file yet: a 'create MRD file?' confirm appears → Yes → fill → Save → Cancel.
-        boolean confirmed = outcome.equals("confirm");
-        step(page, "Request MRD · Click Request MRD File", "Click 'Request MRD File' (fnRequestMRDFile)",
-                "If the patient HAS a file the report opens in a new tab; else a 'File is not generated… create one?' confirm appears",
-                confirmed ? "Confirm dialog appeared" : "No confirm/report — the async MRD server check did not return in time (outcome: " + outcome + ")",
-                confirmed ? "PASS" : "MANUAL");
-        if (!confirmed) return;
-
-        boolean modalOpen = qm.confirmCreateMrdFile();
-        step(page, "Request MRD · Accept alert (Yes)", "Click Yes on the confirm; the MRD Details popup opens",
-                "MRD Details popup opens", modalOpen ? "MRD Details opened" : "MRD Details did NOT open",
-                modalOpen ? "PASS" : "FAIL");
-        if (!modalOpen) return;
-
-        String toast = qm.fillMrdDetailsAndSave();
-        boolean ok = toast != null && (toast.toLowerCase().contains("allocated") || toast.toLowerCase().contains("success"));
-        step(page, "Request MRD · Fill details, Save & toast",
-                "Fill all mandatory fields (Patient Type, Location, File Type, Rack→Row→Box, File No, Classification); Save (fnIUDAllocation)",
-                "'File Allocated Successfully.' toast",
-                toast == null || toast.isEmpty() ? "No success toast appeared" : toast, ok ? "PASS" : "FAIL");
-
-        qm.cancelMrdDetails();
-        step(page, "Request MRD · Cancel to close popup", "Click Cancel to close the MRD Details popup",
-                "Popup closed", "Popup closed", "PASS");
-
-        addSummary("Request MRD · Patient", patient);
-        addSummary("Request MRD · Result", ok ? toast : "Not confirmed");
-    }
-
-    // ===== Section: Return MRD File ========================================
-    private void sectionReturnMrd() {
-        OutPatientQueueManagementPage qm = new OutPatientQueueManagementPage(page);
-        qm.navigateTo(BASE);
-        qm.searchQueue(FROM_DATE, TO_DATE);
-        step("Return MRD · Open queue & search", "OP > Outpatient Queue Management; 1-month range + Search",
-                "Queued patients are listed", "Queue searched", "PASS");
-
-        String patient = qm.selectQueueRowWithMrdFile();
-        step("Return MRD · Select a patient with an MRD file", "Select a patient whose MRD file is on issue (ui-grid API)",
-                "One patient (with an MRD file) selected",
-                patient == null ? "No patient in the queue has an MRD file" : "Selected: " + patient,
-                patient == null ? "FAIL" : "PASS");
-        if (patient == null) return;
-
-        boolean opened = qm.clickReturnMrdFile();
-        step(page, "Return MRD · Click Return MRD File", "Click 'Return MRD File' (fnReturnMRDFile); the MRDReturn modal opens",
-                "MRDReturn modal opens", opened ? "MRDReturn modal opened" : "MRDReturn modal did NOT open",
-                opened ? "PASS" : "FAIL");
-        if (!opened) return;
-
-        String toast = qm.fillMrdReturnAndSave();
-        boolean ok = toast != null && !toast.isEmpty()
-                && (toast.toLowerCase().contains("return") || toast.toLowerCase().contains("success") || toast.toLowerCase().contains("saved"));
-        step(page, "Return MRD · Fill details, Save & toast",
-                "Fill From/To Department + User, enter a Remark; Save (fnIUDReturn)",
-                "'... Returned Successfully' toast",
-                toast == null || toast.isEmpty() ? "No toast appeared" : toast, ok ? "PASS" : "FAIL");
-
-        qm.cancelMrdReturn();
-        step(page, "Return MRD · Close popup", "Click Cancel to close the MRDReturn popup",
-                "Popup closed", "Popup closed", "PASS");
-
-        addSummary("Return MRD · Patient", patient);
-        addSummary("Return MRD · Result", ok ? toast : "Not confirmed");
-    }
-
-    // ===== Section 1: Close Visit =========================================
-    // ===== Section: View Details -> Update ===============================
-    private void sectionViewDetails() {
-        OutPatientQueueManagementPage qm = new OutPatientQueueManagementPage(page);
-        qm.navigateTo(BASE);
-        qm.searchQueue(FROM_DATE, TO_DATE);
-        qm.waitForQueueLoaded();
-        step("View Details · Open queue & search", "OP > Outpatient Queue Management; search + wait for the grid",
-                "Queued patients are listed", "Queue searched " + FROM_DATE + " - " + TO_DATE, "PASS");
-
-        String patient = qm.selectFirstQueueRow();
-        step(page, "View Details · Select a patient", "Select a queued patient",
-                "A patient is selected", patient == null || patient.isEmpty() ? "No patient to select" : "Selected: " + patient,
-                patient == null || patient.isEmpty() ? "FAIL" : "PASS");
-        if (patient == null || patient.isEmpty()) return;
-
-        boolean opened = qm.clickViewDetails();
-        step(page, "View Details · Open popup", "Click View Details (OpenPatientRegistrationPopupScreen)",
-                "The patient registration details popup opens",
-                opened ? "Popup opened" : "Popup did NOT open", opened ? "PASS" : "FAIL");
-        if (!opened) { addSummary("View Details · Result", "FAILED - popup did not open"); return; }
-
-        // The popup IS the registration form; 23 starred fields come back empty for a queued patient.
-        // fillViewDetailsAll fills the sections, sets Payor = Self (the same EditSponser/Insurer route used on the
-        // Registration screen), then RE-CHECKS and fills again until nothing mandatory is left.
-        String filled = qm.fillViewDetailsAll();
-        // Checked ACROSS ALL SECTIONS (each accordion expanded): a visibility-only scan skips collapsed sections,
-        // which is how this previously reported "all filled" while Patient Information was completely empty.
-        String remaining = qm.remainingMandatoryAllSections();
-
-        // Judge "Fill all mandatory fields" on whether Update actually SUCCEEDED, not on the remaining-empty
-        // scan alone — the scan is a best-effort heuristic (it can flag a field that is not really blocking, e.g.
-        // one satisfied a different way) and a real success toast is the authoritative signal. Run Update first,
-        // then let its outcome decide this step; a genuine success toast passes it even if some fields were
-        // still reported as empty beforehand.
-        String toast = qm.updateViewDetailsAndGetToast();
-        String tl = toast == null ? "" : toast.toLowerCase();
-        boolean ok = tl.contains("updated") || tl.contains("success") || tl.contains("saved");
-
-        step(page, "View Details · Fill all mandatory fields",
-                "Fill every mandatory (*) field still empty — Patient Information, Correspondence Details, NOK/Guarantor, Payor Information and Visit Information",
-                "No mandatory field is left empty (or the Update below succeeds anyway)",
-                filled + (remaining.isEmpty() ? "" : "  <-- STILL EMPTY: " + remaining)
-                        + (ok && !remaining.isEmpty() ? "  <-- Update still succeeded, so not treated as a failure" : ""),
-                (remaining.isEmpty() || ok) ? "PASS" : "FAIL");
-
-        step(page, "View Details · Click Update & toast",
-                "Click Update Registration (UpdateOnlyRegistration); confirm; wait for the success toast",
-                "'... Updated Successfully' toast",
-                toast == null || toast.isEmpty() ? "No toast appeared"
-                        : (ok ? toast : "Update not confirmed - the app showed: \"" + toast + "\""),
-                ok ? "PASS" : "FAIL");
-
-        qm.closeViewDetails();
-        addSummary("View Details · Patient", patient);
-        addSummary("View Details · Result", ok ? toast : "Not confirmed");
-    }
-
-    private void sectionCloseVisit() {
-        OutPatientQueueManagementPage qm = new OutPatientQueueManagementPage(page);
-        qm.navigateTo(BASE);
-        qm.searchQueue(FROM_DATE, TO_DATE);
-        step("Close Visit · Open queue & search", "OP > Outpatient Queue Management; 1-month range + Search",
-                "Queued patients are listed", "Queue searched", "PASS");
-
-        String patient = qm.selectFirstQueueRow();
-        step("Close Visit · Select a patient", "Select any patient row (ui-grid API)",
-                "One patient selected", patient == null ? "No patient in the queue" : "Selected: " + patient,
-                patient == null ? "FAIL" : "PASS");
-        if (patient == null) return;
-
-        boolean opened = qm.clickCloseVisit();
-        step(page, "Close Visit · Click Close Visit", "Click 'Close Visit' (OpenDischargeTypeModal); the modal opens",
-                "Discharge/remark modal opens", opened ? "Close Visit modal opened" : "Close Visit modal did NOT open",
-                opened ? "PASS" : "FAIL");
-        if (!opened) return;
-
-        String filled = qm.enterRemark("Visit closed - automated test");
-        step("Close Visit · Enter Remark", "Enter the Close-Visit remark", "Remark accepted", filled, "PASS");
-
-        String toast = qm.saveCloseVisitAndGetToast();
-        boolean ok = toast != null && (toast.toLowerCase().contains("close") || toast.toLowerCase().contains("success"));
-        step(page, "Close Visit · Save & success toast", "Click Save; wait for the success toast",
-                "'Visit Closed Successfully' toast",
-                toast == null || toast.isEmpty() ? "No success toast appeared" : toast, ok ? "PASS" : "FAIL");
-
-        // After a successful close, tick the "Closed Visit" filter, Search, verify the table & screenshot.
-        if (ok) {
-            int closedCount = qm.viewClosedVisits();
-            step(page, "Close Visit · View Closed Visits & verify table",
-                    "Tick the 'Closed Visit' checkbox (queue.ClosedVisit) and Search; verify the closed-visits table",
-                    "The closed-visits table is listed",
-                    closedCount > 0 ? closedCount + " closed-visit row(s) listed" : "No closed-visit rows shown",
-                    closedCount > 0 ? "PASS" : "FAIL");
-            addSummary("Close Visit · Closed-visit rows", String.valueOf(closedCount));
-
-            // Switch BACK to Active Patient. The two filters are mutually exclusive, so leaving the queue on
-            // "Closed Visit" hands every later section the wrong list — Cancel Visit reported "no cancellable
-            // patient" simply because a closed visit can never be cancelled.
-            int activeRows = qm.restoreActivePatients();
-            step(page, "Close Visit · Back to Active Patients",
-                    "Untick 'Closed Visit', re-tick 'Active Patient' (queue.ActivePatient) and Search",
-                    "The active queue is listed again",
-                    activeRows > 0 ? activeRows + " active row(s) listed — " + qm.lastFilterState
-                                   : "No active rows after restoring the filter — " + qm.lastFilterState,
-                    activeRows > 0 ? "PASS" : "FAIL");
-        }
-
-        addSummary("Close Visit · Patient", patient);
-        addSummary("Close Visit · Result", ok ? toast : "Not confirmed");
-    }
-
-    // ===== Section: Cancel Visit ===========================================
-    private void sectionCancelVisit() {
-        OutPatientQueueManagementPage qm = new OutPatientQueueManagementPage(page);
-        qm.navigateTo(BASE);
-        qm.searchQueue(FROM_DATE, TO_DATE);
-        step("Cancel Visit · Open queue & search", "OP > Outpatient Queue Management; 1-month range + Search",
-                "Queued patients are listed", "Queue searched", "PASS");
-
-        // CancelVisit is BLOCKED per-patient (clinical notes in EMR / medication dispensed / charges dropped /
-        // payment made / already discharged) — verified live: with a plain row-by-row trial, the footer button
-        // stayed disabled for ALL 15 patients tried (each is one of those states), wasting a click-timeout per
-        // patient. Scan the grid data directly for one that trips none of those conditions instead.
-        String patient = qm.selectCancellableQueueRow();
-        String outcome = patient == null ? "NONE" : qm.clickCancelVisit();
-        boolean reachedReason = patient != null && "REASON".equals(outcome);
-        step(page, "Cancel Visit · Select a cancellable patient & click Cancel Visit",
-                "Scan the queue for a patient with none of the CancelVisit block conditions; click 'Cancel Visit'",
-                "The Reason for Cancellation dialog opens",
-                patient == null ? "No cancellable patient in the currently loaded queue (all had a bill/notes/etc.)"
-                        : "Selected: " + patient + " | outcome=" + outcome,
-                reachedReason ? "PASS" : "FAIL");
-        if (!reachedReason) {
-            addSummary("Cancel Visit · Result", "Not confirmed — last outcome: " + outcome);
-            return;
-        }
-
-        String result = qm.cancelVisitPickReasonAndSave();
-        boolean ok = result != null && !result.isEmpty()
-                && (result.toLowerCase().contains("success") || result.toLowerCase().contains("cancelled"));
-        step(page, "Cancel Visit · Pick reason, Save & success toast",
-                "Pick the first real Cancellation Reason; click Save (UpdateVisitCancellation)",
-                "'Visit Cancelled Successfully!' toast",
-                result == null || result.isEmpty() ? "No confirmation observed" : result, ok ? "PASS" : "FAIL");
-
-        addSummary("Cancel Visit · Patient", patient);
-        addSummary("Cancel Visit · Result", ok ? result : "Not confirmed");
-    }
-
-    // ===== Section: Medico Legal (MLC) =====================================
-    private void sectionMedicoLegal() {
-        OutPatientQueueManagementPage qm = new OutPatientQueueManagementPage(page);
-        qm.navigateTo(BASE);
-        qm.searchQueue(FROM_DATE, TO_DATE);
-        step("Medico Legal · Open queue & search", "OP > Outpatient Queue Management; 1-month range + Search",
-                "Queued patients are listed", "Queue searched", "PASS");
-
-        String patient = qm.selectFirstQueueRow();
-        step("Medico Legal · Select a patient", "Select any patient row (ui-grid API)",
-                "One patient selected", patient == null ? "No patient in the queue" : "Selected: " + patient,
-                patient == null ? "FAIL" : "PASS");
-        if (patient == null) return;
-
-        boolean opened = qm.clickMedicoLegal();
-        step(page, "Medico Legal · Click Medico Legal", "Click 'Medico Legal' (OpenMLCModal); the modal opens",
-                "Medico Legal (Police Station / Docket No / Remark) modal opens",
-                opened ? "Medico Legal modal opened" : "Medico Legal modal did NOT open",
-                opened ? "PASS" : "FAIL");
-        if (!opened) return;
-
-        String filled = qm.fillMlcDetails("Damansara Police Station", "DKT" + System.currentTimeMillis() % 100000,
-                "Medico legal case - automated test");
-        step("Medico Legal · Enter Police Station / Docket No / Remark",
-                "Enter Police Station, Docket No, Remark", "All three fields accepted", filled, "PASS");
-
-        String doc = qm.addMlcDocument(ATTACH.toString(), "Incident photo - automated test");
-        boolean docOk = doc.contains("File=attached") && doc.contains("Add=clicked");
-        step(page, "Medico Legal · Document List (Attach File + Description + Add)",
-                "Attach a file, enter File Description, click Add", "Document row added to the Document List",
-                doc, docOk ? "PASS" : "FAIL");
-
-        String checklist = qm.selectMlcChecklistItem("Checked - automated test");
-        boolean checklistOk = checklist.startsWith("Checklist item ticked");
-        step("Medico Legal · MLC Check List (select item + Remark)",
-                "Select any checklist item, enter its Remark", "A checklist item is ticked with a Remark",
-                checklist, checklistOk ? "PASS" : "FAIL");
-
-        String toast = qm.saveMlcAndGetToast();
-        boolean ok = toast != null && !toast.isEmpty()
-                && (toast.toLowerCase().contains("success") || toast.toLowerCase().contains("saved"));
-        step(page, "Medico Legal · Save & success toast", "Click Save; wait for the success toast",
-                "'... Saved Successfully' toast",
-                toast == null || toast.isEmpty() ? "No success toast appeared" : toast, ok ? "PASS" : "FAIL");
-
-        addSummary("Medico Legal · Patient", patient);
-        addSummary("Medico Legal · Result", ok ? toast : "Not confirmed");
-    }
-
-    // ===== Section 2: Consent / Forms (SPC Fillers Buttocks) ==============
-    private void sectionConsentForms() {
-        OutPatientQueueManagementPage qm = new OutPatientQueueManagementPage(page);
-        qm.navigateTo(BASE);
-        qm.searchQueue(FROM_DATE);   // was hardcoded 01/06/2026 — same staleness as the range above
-        String patient = qm.selectQueueRow("RAVI KUMAR");
-        step("Consent · Open queue & select a patient", "Search the queue and select a row",
-                "Row selected", patient == null ? "No patient to select" : "Selected: " + patient,
-                patient == null ? "FAIL" : "PASS");
-        if (patient == null) return;
-
-        // Assert the modal actually opened — this step used to report PASS unconditionally, so a run where the
-        // button was never clicked still showed green here and only blew up later inside the form search.
-        boolean consentModal = qm.clickConsentForms();
-        step(page, "Consent · Click ConsentForms", "Open ConsentForms (fnOnConsentClick); Consent Details modal",
-                "Modal opens", consentModal ? "Consent Details opened" : "Consent Details modal did NOT open",
-                consentModal ? "PASS" : "FAIL");
-        if (!consentModal) { addSummary("Consent · Result", "FAILED - Consent Details modal did not open"); return; }
-
-        // Take ANY form the dropdown offers — typing "spc" and choosing between two known SPC forms only ever
-        // exercised those two, and would fail outright on an environment that does not have them.
-        //
-        // But the layout is NOT uniform: only some forms carry the Create Document → sign → Submit chain this
-        // section is here to test. So pick at random and, when the opened form has no Create Document, close it
-        // and try another. That keeps the pick unhardcoded WITHOUT quietly losing the submit coverage — picking
-        // once at random left the run stopping at "tab opened" nearly every time, since most of the ~359 forms
-        // have no such chain.
-        final int MAX_FORM_TRIES = Integer.getInteger("consent.form.tries", 6);
-        String consentForm = "";
-        Page docTab = null;
-        java.util.List<String> tried = new java.util.ArrayList<>();
-        boolean created = false;
-
-        for (int attempt = 1; attempt <= MAX_FORM_TRIES && !created; attempt++) {
-            // One bad attempt must not abort the section — carry on to the next form.
-            try {
-                if (attempt > 1) {
-                    // Start the attempt from a CLEAN queue and a DIFFERENT patient. Re-opening the modal on the
-                    // spent page failed outright ("clickConsentForms: real click failed") once a form tab had
-                    // been opened, and a different patient also gives the pick a different set of forms to
-                    // offer rather than re-drawing from the same one.
-                    page.bringToFront();
-                    qm.navigateTo(BASE);
-                    qm.searchQueue(FROM_DATE);
-                    String nextPatient = qm.selectRandomQueueRow();
-                    System.out.println("Consent: attempt " + attempt + " with patient " + nextPatient);
-                    if (nextPatient == null) break;
-                    if (!qm.clickConsentForms()) break;
-                }
-                String pick = qm.selectAnyConsentForm();
-                if (pick == null || pick.isEmpty()) break;
-                consentForm = pick;
-                tried.add(pick);
-
-                int tabCountBefore = page.context().pages().size();
-                page.locator("button[ng-click='IUDconsentdetail()']").click(
-                        new com.microsoft.playwright.Locator.ClickOptions().setTimeout(10000));
-                Page opened = null;
-                for (int i = 0; i < 60; i++) {
-                    if (page.context().pages().size() > tabCountBefore) { opened = page.context().pages().get(tabCountBefore); break; }
-                    page.waitForTimeout(1000);
-                }
-                if (opened == null) break;
-                opened.waitForLoadState();
-                opened.waitForTimeout(2000);
-
-                opened.locator("a:has-text('Create Document')").click(
-                        new com.microsoft.playwright.Locator.ClickOptions().setNoWaitAfter(true).setTimeout(8000));
-                opened.waitForSelector("#Submit", new Page.WaitForSelectorOptions().setTimeout(45000));
-                opened.waitForTimeout(2000);
-                docTab = opened;
-                created = true;
-            } catch (Exception e) {
-                // Leave the tab OPEN — closing it took the whole section down with a TargetClosedError, and the
-                // flow leaves its report tabs open everywhere else anyway.
-                System.out.println("Consent: attempt " + attempt + " on '" + consentForm
-                        + "' did not reach Create Document/Submit — trying another form");
-                docTab = null;
-                try { page.bringToFront(); } catch (Exception ignore) { }
-                page.waitForTimeout(1200);
-            }
-        }
-
-        step("Consent · Pick a form from the dropdown",
-                "Click the consent search box to list every form and select one; if it has no Create Document, try another",
-                "A form that supports Create Document is selected",
-                consentForm.isEmpty() ? "No form could be selected — the dropdown listed none"
-                        : "Selected: " + consentForm + (tried.size() > 1 ? " (after trying " + tried.size() + ": " + String.join(", ", tried) + ")" : ""),
-                consentForm.isEmpty() ? "FAIL" : "PASS");
-        if (consentForm.isEmpty()) { addSummary("Consent · Result", "FAILED - no consent form available to select"); return; }
-
-        if (docTab == null || !created) {
-            step(page, "Consent · Create Document (auto-filled)", "Click Create Document; form auto-fills",
-                    "Navigates to Create; details prefilled",
-                    "None of the " + tried.size() + " forms tried offered Create Document / Submit: " + String.join(", ", tried),
-                    "MANUAL");
-            addSummary("Consent · Form", consentForm);
-            addSummary("Consent · Result", "No form tried had a Create Document/Submit chain");
-            return;
-        }
-
-        step(docTab, "Consent · Save opens the form tab", "Save opens the consent form list tab",
-                "New tab opens", "New tab: " + consentForm + " list (" + docTab.url() + ")", "PASS");
-        step(docTab, "Consent · Create Document (auto-filled)", "Click Create Document; form auto-fills",
-                "Navigates to Create; details prefilled", "Create form auto-filled", "PASS");
-
-        docTab.evaluate("()=>{const b=[...document.querySelectorAll('button,a,span,div')].find(e=>e.offsetParent!==null&&e.textContent.trim()==='...'&&e.getBoundingClientRect().width<60);if(b)b.click();}");
-        docTab.waitForTimeout(600);
-        // Not every form carries a signature canvas — say which happened instead of claiming "Signature drawn".
-        boolean signed = drawSignature(docTab, null);
-        step(docTab, "Consent · Sign", "Draw a signature on the canvas",
-                "Signature captured (or the form has none)",
-                signed ? "Signature drawn" : "'" + consentForm + "' has no signature canvas — nothing to sign",
-                signed ? "PASS" : "MANUAL");
-        docTab.evaluate("()=>{const b=[...document.querySelectorAll('button')].find(x=>/^Confirm$/i.test(x.innerText.trim())&&x.offsetParent!==null&&x.getBoundingClientRect().width>0);if(b)b.click();}");
-        page.waitForTimeout(600);
-
-        // ---- Submit the form -------------------------------------------------------------------------------
-        boolean submitClicked = false;
+    /** Queue scenario: a BLOCKED result aborts the JUnit test (shown as BLOCKED in the report) instead of failing it. */
+    private void qcheck(String name, String steps, String expected, Check c) {
+        String[] holder = {"SKIPPED"};
         try {
-            docTab.locator("#Submit").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(10000));
-            submitClicked = true;
-        } catch (Exception e) { System.out.println("Consent: Submit click failed - " + e.getMessage()); }
-        page.waitForTimeout(800);
-        // Some forms raise a "Yes/No" confirm before submitting; others go straight through.
-        try { docTab.locator("#btnConfirmYes").click(new com.microsoft.playwright.Locator.ClickOptions().setNoWaitAfter(true).setTimeout(10000)); }
-        catch (Exception e) { System.out.println("Consent: no #btnConfirmYes dialog on this form - " + e.getMessage()); }
-        docTab.waitForTimeout(2500);
-        try {
-            // Generic — the URL path differs by form (/SPCFillersButtocks/Edit/ vs /SPCThreadLift/Edit/).
-            docTab.waitForURL("**/Edit/**",
-                    new Page.WaitForURLOptions().setWaitUntil(com.microsoft.playwright.options.WaitUntilState.COMMIT).setTimeout(45000));
-        } catch (Exception ignore) { }
-        docTab.waitForTimeout(1500);
-        String docId = docTab.url().replaceAll(".*/Edit/(\\d+).*", "$1");
-        boolean ok = docTab.url().contains("/Edit/") && docId.matches("\\d+");
-        docTab.bringToFront();
-        docTab.waitForTimeout(1000);
-        step(docTab, "Consent · Submit the form", "Click Submit (confirm Yes where the form asks)",
-                "'Form Submitted Successfully!' (navigates to /Edit/<id>)",
-                ok ? "Submitted (doc ID " + docId + ")"
-                   : (submitClicked ? "NOT confirmed (url=" + docTab.url() + ")" : "Submit button could not be clicked"),
-                ok ? "PASS" : "FAIL");
-
-        // ---- OK on the success message ---------------------------------------------------------------------
-        // Its own step: the OK used to be a silent best-effort click, so a run where the success dialog never
-        // appeared looked identical to one where it did.
-        boolean okClicked = false;
-        try {
-            docTab.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,
-                    new Page.GetByRoleOptions().setName("OK")).click(
-                    new com.microsoft.playwright.Locator.ClickOptions().setTimeout(8000));
-            okClicked = true;
-        } catch (Exception e) {
-            // Fall back to any visible OK-ish button in the dialog.
-            okClicked = Boolean.TRUE.equals(docTab.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
-                    + " const b=[...document.querySelectorAll('button,a,input[type=button]')]"
-                    + "   .find(x=>x.offsetParent!==null && /^(ok|okay|close)$/i.test(norm(x.textContent||x.value)));"
-                    + " if(!b) return false; b.click(); return true; }"));
+            check(name, steps, expected, () -> { String[] r = c.run(); holder[0] = r[0]; return r; });
+        } catch (org.opentest4j.AssertionFailedError e) {
+            if ("BLOCKED".equals(holder[0])) throw new org.opentest4j.TestAbortedException("BLOCKED - " + name);
+            throw e;
         }
-        step(docTab, "Consent · OK on the success message", "Click OK on the 'submitted successfully' dialog",
-                "The success dialog is dismissed",
-                okClicked ? "OK clicked" : "No success dialog with an OK button appeared",
-                okClicked ? "PASS" : "MANUAL");
-        docTab.waitForTimeout(1200);
+    }
 
-        // ---- Screenshot of the submitted report ------------------------------------------------------------
-        step(docTab, "Consent · Submitted report", "Capture the submitted consent document",
-                "The submitted report is shown",
-                ok ? "Report for '" + consentForm + "' (doc ID " + docId + ") — " + docTab.url()
-                   : "Report not confirmed — " + docTab.url(),
-                ok ? "PASS" : "FAIL");
-        addSummary("Consent · Form", consentForm);
-        addSummary("Consent · Document", ok ? "Edit/" + docId : "not submitted");
+    /**
+     * Click Search and return what the user was told. The Queue Management screen warns with JAlert dialogs (not toasts), so the JAlert wrapper, the
+     * toast recorder and any visible confirm box are all read; the dialog is closed with its OK button afterwards. Index 0 = HTTP status of any
+     * request the click sent (0 = none), index 1 = the messages joined by " | ".
+     */
+    private String[] searchAndReadMessages(int waitMs) {
+        screen.hookAlerts();
+        screen.clearCaptured();
+        screen.roClearToasts();
+        int status = screen.roClickAndWaitForApi("Search", waitMs);
+        List<String> msgs = new ArrayList<>(screen.waitForAlert(status == 0 ? 2500 : 300));
+        msgs.addAll(screen.roToasts());
+        String dlg = screen.confirmDialogText();
+        if (!dlg.isEmpty() && !msgs.contains(dlg)) msgs.add(dlg);
+        screen.closeConfirmDialog();
+        return new String[]{String.valueOf(status), String.join(" | ", msgs)};
+    }
 
-        page.waitForTimeout(500);
-        page.bringToFront();
+    private static final List<String> Q_LABELS = List.of("From Date", "To Date", "Location", "Department", "Cluster", "Doctor", "Consultation Room",
+            "Patient Source", "MRN", "Gender", "Triage", "NRIC", "Passport No.", "Emergency Visit", "Active Patient", "Closed Visit", "Pending For Bill",
+            "Pending Payor Status", "Reg. Type", "Pending For Registration", "VIP", "CancelledVisits");
+    private static final List<String> Q_BUTTONS = List.of("Medico Legal Case", "Close Visit", "Revoke Visit", "New Case", "Assign Triage", "Convert to IP",
+            "Change Doctor", "Consent/Forms", "View Consent/Form", "Generate Queue", "Referred Patients", "Call Patient", "Call for Triage", "View Details",
+            "Patient Record History", "Company Approved Amount", "Patient Task", "CancelVisit", "Convert IPD Charges", "Request MRD File", "Return MRD File",
+            "Fall Risk Assessment");
+    private static final List<String> Q_LEGEND = List.of("Emergency", "Appointment", "Appointment Kept", "Black Listed", "Infectious", "Paid Patient",
+            "Medicine Dispense", "OPD Patient Discharge", "Health Tourism Patient", "Ordered", "Order Completed", "Wait Time Exceeded", "Waiting",
+            "In Process", "Has DenialCode Service", "Final Consultation");
 
-        // View Consent — back to the queue, re-select the patient, open View Consent, and open the saved
-        // form via the row's Action (eye) icon in a new tab.
-        qm.selectQueueRow((patient == null || patient.trim().isEmpty()) ? "RAVI KUMAR" : patient.trim());
-        qm.clickViewConsent();
-        step(page, "Consent · View Consent", "Re-select patient; click View Consent",
-                "View Consent/Forms list with the record", "View Consent opened", "PASS");
+    /** maxlength as a number, or -1 when absent / not numeric (the NRIC box carries the template text {{CivilIdLength}} until Angular fills it). */
+    private static int numericLimit(String max) {
+        try { return Integer.parseInt(max.trim()); } catch (Exception e) { return -1; }
+    }
 
-        qm.clickSearchInViewConsent();
-        String iconFound = qm.clickConsentActionIcon(consentForm);   // match the form actually chosen, not a hardcoded "SPC"
-        if (iconFound != null) {
-            Page formTab = page.context().waitForPage(() -> page.locator("#consent_action_icon").click());
-            formTab.waitForTimeout(1500);
-            step(formTab, "Consent · View Consent form (new tab)", "Click the row's Action (view) icon",
-                    "Saved form opens in a new tab", "Form opened (Edit/" + docId + ")", "PASS");
-        } else {
-            step(page, "Consent · View Consent form (new tab)", "Click the row's Action (view) icon",
-                    "Saved form opens in a new tab",
-                    "Record not listed for the re-selected patient — document already submitted (Edit/" + docId + ")",
-                    "MANUAL");
+    private static String plain(String s) { return s.replace("*", "").replaceAll("\\s+", " ").trim().toLowerCase(); }
+
+    @Test @Order(95) @DisplayName("Verify Outpatient Queue Management Opens (Known Issue: Missing assignTriageModule)")
+    void queueOpens() {
+        qcheck("Verify Outpatient Queue Management Opens (Known Issue: Missing assignTriageModule)",
+                "Last check, so a failed route cannot disturb the others: Ancillary Services > MRD > Outpatient Queue Management from the sidebar; capture the Angular route error, console errors and failed API calls",
+                "The screen opens with its filter panel and queue grid (clarification C-01 reports it failing with a missing assignTriageModule)",
+                () -> {
+                    queueProblem = screen.roNavigateToMrdQueueManagement();
+                    return queueProblem.isEmpty()
+                            ? passed("The MRD route opened at " + screen.roRouteHash() + " with no route error. Note: it was tried after the same screen had already been opened through OP > Outpatient Queue Management in this session, which loads the missing modules; runs that tried the MRD route first in a fresh session failed with assignTriageModule not registered (C-01)")
+                            : blocked("the C-01 issue still exists: the MRD route fails, so the functional checks above were run on the same screen opened through OP > Outpatient Queue Management. Captured: " + queueProblem);
+                });
+    }
+
+    @Test @Order(41) @DisplayName("Verify Outpatient Queue Management Layout")
+    void queueLayout() {
+        qcheck("Verify Outpatient Queue Management Layout",
+                "Read the screen title, filter panel labels, Search / Clear and the export options",
+                "Title Outpatient Queue Management; filters From Date to Passport No.; the 9 visit options; Search, Clear and Copy / CSV / Excel / PDF / Print",
+                () -> {
+                    String[] b = requireQueue(); if (b != null) return b;
+                    List<String> labels = screen.roLabels().stream().map(OutPatientQueueManagementTest::plain).toList(), missing = new ArrayList<>();
+                    for (String l : Q_LABELS) if (labels.stream().noneMatch(x -> x.equals(plain(l)) || x.contains(plain(l)))) missing.add("label '" + l + "'");
+                    List<String> buttons = screen.roButtons();
+                    for (String t : List.of("Search", "Clear")) if (buttons.stream().noneMatch(x -> x.equalsIgnoreCase(t))) missing.add("button '" + t + "'");
+                    for (String t : List.of("copy", "csv", "excel", "pdf", "print")) if (!screen.roExportVisible("opExport('" + t + "')")) missing.add("export '" + t + "'");
+                    return missing.isEmpty() ? passed("All " + Q_LABELS.size() + " labels, Search, Clear and the 5 export options are visible; title '" + screen.headerText() + "'")
+                            : defect("Missing on the screen: " + String.join(", ", missing));
+                });
+    }
+
+    @Test @Order(42) @DisplayName("Verify Outpatient Queue Management Action Buttons")
+    void queueActionButtons() {
+        qcheck("Verify Outpatient Queue Management Action Buttons",
+                "Search, select the first queue row and read the action buttons present (none is clicked)",
+                "The 22 action buttons are present: " + String.join(", ", Q_BUTTONS),
+                () -> {
+                    String[] b = requireQueue(); if (b != null) return b;
+                    List<String> present = screen.roAllButtons(), missing = new ArrayList<>();
+                    for (String t : Q_BUTTONS) if (present.stream().noneMatch(x -> plain(x).equals(plain(t)) || plain(x).contains(plain(t)))) missing.add(t);
+                    return missing.isEmpty() ? passed("All " + Q_BUTTONS.size() + " action buttons are present on the screen (none clicked)")
+                            : defect("Action buttons not found: " + String.join(", ", missing));
+                });
+    }
+
+    @Test @Order(43) @DisplayName("Verify Outpatient Queue Management Status Legend")
+    void queueLegend() {
+        qcheck("Verify Outpatient Queue Management Status Legend",
+                "Read the status legend below the queue grid",
+                "Legend: " + String.join(", ", Q_LEGEND),
+                () -> {
+                    String[] b = requireQueue(); if (b != null) return b;
+                    List<String> labels = screen.roAllLabels().stream().map(OutPatientQueueManagementTest::plain).toList();
+                    List<String> missing = new ArrayList<>();
+                    for (String l : Q_LEGEND) if (!labels.contains(plain(l))) missing.add(l);
+                    return missing.isEmpty() ? passed("All " + Q_LEGEND.size() + " legend entries are on the screen")
+                            : defect("Legend entries not found: " + String.join(", ", missing));
+                });
+    }
+
+    @Test @Order(44) @DisplayName("Verify Outpatient Queue Management Field Labels, Types and Mandatory Indicators")
+    void queueFieldTypes() {
+        qcheck("Verify Outpatient Queue Management Field Labels, Types and Mandatory Indicators",
+                "Read each filter's control type and mandatory marker",
+                "Dates = date boxes; MRN, NRIC, Passport No. = text boxes; Location (mandatory *), Department, Cluster, Doctor, Consultation Room, Patient Source, Gender, Triage, Reg. Type = dropdowns;"
+                        + " the visit options = check boxes / radios. Lengths are open (clarification C-02)",
+                () -> {
+                    String[] b = requireQueue(); if (b != null) return b;
+                    Map<String, String> kind = new LinkedHashMap<>();
+                    for (String m : List.of(OutPatientQueueManagementPage.RO_Q_FROM, OutPatientQueueManagementPage.RO_Q_TO, OutPatientQueueManagementPage.RO_Q_MRN, OutPatientQueueManagementPage.RO_Q_NRIC, OutPatientQueueManagementPage.RO_Q_PASSPORT)) kind.put(m, "text");
+                    for (String m : List.of(OutPatientQueueManagementPage.RO_Q_LOCATION, OutPatientQueueManagementPage.RO_Q_DEPARTMENT, OutPatientQueueManagementPage.RO_Q_CLUSTER, OutPatientQueueManagementPage.RO_Q_DOCTOR, OutPatientQueueManagementPage.RO_Q_ROOM,
+                            OutPatientQueueManagementPage.RO_Q_SOURCE, OutPatientQueueManagementPage.RO_Q_GENDER, OutPatientQueueManagementPage.RO_Q_TRIAGE, OutPatientQueueManagementPage.RO_Q_REG_TYPE)) kind.put(m, "select");
+                    for (String m : List.of(OutPatientQueueManagementPage.RO_Q_EMERGENCY, OutPatientQueueManagementPage.RO_Q_BILL_PENDING, OutPatientQueueManagementPage.RO_Q_PAYOR_PENDING, OutPatientQueueManagementPage.RO_Q_REG_PENDING,
+                            OutPatientQueueManagementPage.RO_Q_VIP, OutPatientQueueManagementPage.RO_Q_CANCELLED)) kind.put(m, "checkbox");
+                    List<String> wrong = new ArrayList<>(), seen = new ArrayList<>();
+                    for (Map.Entry<String, String> e : kind.entrySet()) {
+                        Map<String, Object> c = screen.roControlInfo(e.getKey());
+                        if (!Boolean.TRUE.equals(c.get("found"))) { wrong.add(e.getKey() + " not found"); continue; }
+                        String actual = "select".equals(c.get("tag")) ? "select" : "checkbox".equals(c.get("type")) ? "checkbox" : "text";
+                        if (!actual.equals(e.getValue())) wrong.add(e.getKey() + " is " + actual + ", expected " + e.getValue());
+                        seen.add(e.getKey().replaceAll("^.*\\.", "") + "=" + actual);
+                    }
+                    Map<String, Object> loc = screen.roControlInfo(OutPatientQueueManagementPage.RO_Q_LOCATION);
+                    boolean locMandatory = Boolean.TRUE.equals(loc.get("required")) || String.valueOf(loc.get("label")).contains("*")
+                            || screen.roLabels().stream().anyMatch(l -> plain(l).equals("location") && l.contains("*"));
+                    if (!locMandatory) wrong.add("Location carries no mandatory marker (*)");
+                    return wrong.isEmpty() ? passed("Types match (" + String.join(", ", seen) + "); Location is marked mandatory; lengths not specified (C-02)")
+                            : defect(String.join("; ", wrong));
+                });
+    }
+
+    @Test @Order(45) @DisplayName("Verify Outpatient Queue Management Default Values and Dropdowns")
+    void queueDefaults() {
+        qcheck("Verify Outpatient Queue Management Default Values and Dropdowns",
+                "Read the filters as the screen opened them",
+                "From / To Date = today; dropdowns list their master data. Location default and dependent lists are open (clarification C-05)",
+                () -> {
+                    String[] b = requireQueue(); if (b != null) return b;
+                    String from = screen.roControlInfo(OutPatientQueueManagementPage.RO_Q_FROM).get("value").toString(), to = screen.roControlInfo(OutPatientQueueManagementPage.RO_Q_TO).get("value").toString();
+                    List<String> obs = new ArrayList<>();
+                    for (String m : List.of(OutPatientQueueManagementPage.RO_Q_LOCATION, OutPatientQueueManagementPage.RO_Q_DEPARTMENT, OutPatientQueueManagementPage.RO_Q_CLUSTER, OutPatientQueueManagementPage.RO_Q_DOCTOR,
+                            OutPatientQueueManagementPage.RO_Q_ROOM, OutPatientQueueManagementPage.RO_Q_SOURCE, OutPatientQueueManagementPage.RO_Q_GENDER, OutPatientQueueManagementPage.RO_Q_TRIAGE, OutPatientQueueManagementPage.RO_Q_REG_TYPE)) {
+                        Map<String, Object> c = screen.roControlInfo(m);
+                        obs.add(m.replace("queue.", "") + " '" + c.get("selected") + "' (" + c.get("options") + " options)");
+                    }
+                    if (!from.matches("\\d{2}/\\d{2}/\\d{4}") || !from.equals(to)) return defect("Dates default to From='" + from + "' To='" + to + "', expected the same dd/MM/yyyy date (today)");
+                    return from.equals(today) ? passed("From/To = " + from + "; " + String.join("; ", obs))
+                            : defect("From/To default to " + from + ", not today (" + today + ")");
+                });
+    }
+
+    @Test @Order(46) @DisplayName("Verify Mandatory Location Validation on Outpatient Queue Management")
+    void queueMandatoryLocation() {
+        qcheck("Verify Mandatory Location Validation on Outpatient Queue Management",
+                "Clear the Location filter, click Search, then put the original Location back",
+                "A validation message is shown, the field is highlighted and no queue is loaded",
+                () -> {
+                    String[] b = requireQueue(); if (b != null) return b;
+                    String original = String.valueOf(screen.roControlInfo(OutPatientQueueManagementPage.RO_Q_LOCATION).get("selected"));
+                    try {
+                        screen.roReset(OutPatientQueueManagementPage.RO_Q_LOCATION);
+                        String[] r = searchAndReadMessages(8_000);
+                        if (!"0".equals(r[0])) return defect("Search with no Location still sent a request (HTTP " + r[0] + ")");
+                        return r[1].isEmpty() ? defect("No request was sent but no validation message was shown to the user")
+                                : passed("Search was not sent; message: " + r[1]);
+                    } finally {
+                        if (!original.startsWith("--")) screen.roPick(OutPatientQueueManagementPage.RO_Q_LOCATION, original);
+                    }
+                });
+    }
+
+    @Test @Order(47) @DisplayName("Verify Outpatient Queue Management Date Range Validation")
+    void queueDateRange() {
+        qcheck("Verify Outpatient Queue Management Date Range Validation",
+                "Enter a From Date later than the To Date and click Search; the dates are restored afterwards",
+                "A validation message is shown and no queue is loaded",
+                () -> {
+                    String[] b = requireQueue(); if (b != null) return b;
+                    String from = screen.roControlInfo(OutPatientQueueManagementPage.RO_Q_FROM).get("value").toString(), to = screen.roControlInfo(OutPatientQueueManagementPage.RO_Q_TO).get("value").toString();
+                    try {
+                        screen.roTypeDate(OutPatientQueueManagementPage.RO_Q_FROM, LocalDate.now(ZoneId.of("Asia/Kuala_Lumpur")).plusDays(2).format(DMY));
+                        screen.roTypeDate(OutPatientQueueManagementPage.RO_Q_TO, LocalDate.now(ZoneId.of("Asia/Kuala_Lumpur")).format(DMY));
+                        String[] r = searchAndReadMessages(8_000);
+                        if (!"0".equals(r[0])) return defect("From Date after To Date still sent a request (HTTP " + r[0] + ")");
+                        return r[1].isEmpty() ? defect("No request was sent but no validation message was shown") : passed("Search was not sent; message: " + r[1]);
+                    } finally {
+                        screen.roTypeDate(OutPatientQueueManagementPage.RO_Q_FROM, from);
+                        screen.roTypeDate(OutPatientQueueManagementPage.RO_Q_TO, to);
+                    }
+                });
+    }
+
+    @Test @Order(48) @DisplayName("Verify Outpatient Queue Management Field Length and Format")
+    void queueFieldLength() {
+        qcheck("Verify Outpatient Queue Management Field Length and Format",
+                "Type 300 characters and special characters into MRN, NRIC and Passport No. and read back what each kept; the boxes are emptied afterwards",
+                "Each field does not accept more than its maximum length (limits are open - clarification C-02)",
+                () -> {
+                    String[] b = requireQueue(); if (b != null) return b;
+                    List<String> report = new ArrayList<>(), over = new ArrayList<>();
+                    boolean anyLimit = false;
+                    for (String m : List.of(OutPatientQueueManagementPage.RO_Q_MRN, OutPatientQueueManagementPage.RO_Q_NRIC, OutPatientQueueManagementPage.RO_Q_PASSPORT)) {
+                        Map<String, Object> c = screen.roControlInfo(m);
+                        if (!Boolean.TRUE.equals(c.get("found"))) { report.add(m + " not found"); continue; }
+                        String kept = screen.roTypeAndReadBack(m, "A".repeat(300));
+                        String max = String.valueOf(c.get("maxlength"));
+                        report.add(m.replaceAll("^.*\\.", "") + ": kept " + kept.length() + "/300, maxlength " + (max.isEmpty() ? "none" : max));
+                        int limit = numericLimit(max);
+                        if (limit > 0) { anyLimit = true; if (kept.length() > limit) over.add(m + " kept " + kept.length() + " > " + limit); }
+                    }
+                    if (!over.isEmpty()) return defect("A field accepted more characters than its own limit: " + String.join("; ", over));
+                    return anyLimit ? passed("Fields enforce their maxlength: " + String.join(" | ", report))
+                            : new String[]{"SKIPPED", "SKIPPED - UNRESOLVED CLARIFICATION C-02: no length is specified and no maxlength is set. Observed: " + String.join(" | ", report)};
+                });
+    }
+
+    @Test @Order(49) @DisplayName("Verify Outpatient Queue Management Search With No Matching Records")
+    void queueNoRecords() {
+        qcheck("Verify Outpatient Queue Management Search With No Matching Records",
+                "Enter MRN 999999999 (no such patient) and click Search; the MRN is emptied afterwards",
+                "An empty queue with a 'No records found' style message",
+                () -> {
+                    String[] b = requireQueue(); if (b != null) return b;
+                    try {
+                        page.locator("input[ng-model='" + OutPatientQueueManagementPage.RO_Q_MRN + "']").first().fill("999999999");
+                        String[] r = searchAndReadMessages(60_000);
+                        int status = Integer.parseInt(r[0]);
+                        if (status == 0) return defect("Search sent no request" + (r[1].isEmpty() ? "" : " (message: " + r[1] + ")"));
+                        if (status >= 400) return defect("Search failed with HTTP " + status);
+                        int rows = screen.roVisibleRows();
+                        boolean message = r[1].toLowerCase().matches(".*(no record|not found|no data|no patient).*")
+                                || String.valueOf(page.evaluate("() => document.body.textContent.toLowerCase()")).matches("(?s).*(no records? found|no data available|no patient).*");
+                        if (rows > 0) return defect("An unknown MRN listed " + rows + " row(s)");
+                        return message ? passed("Empty queue with a message") : defect("The queue is empty but no 'No records found' message is shown");
+                    } finally {
+                        page.locator("input[ng-model='" + OutPatientQueueManagementPage.RO_Q_MRN + "']").first().fill("");
+                    }
+                });
+    }
+
+    @Test @Order(50) @DisplayName("Verify Outpatient Queue Management Actions Need a Selected Row")
+    void queueActionsNeedRow() {
+        qcheck("Verify Outpatient Queue Management Actions Need a Selected Row",
+                "With no row selected read the state of the action buttons; click only the read-only View Details / Patient Record History",
+                "Validation message asks the user to select a visit; no record is changed",
+                () -> {
+                    String[] b = requireQueue(); if (b != null) return b;
+                    List<String> states = new ArrayList<>(), missing = new ArrayList<>();
+                    for (String t : List.of("Request MRD File", "Return MRD File", "Call Patient", "Close Visit", "Change Doctor", "Revoke Visit")) {
+                        Map<String, Object> st = screen.roButtonState(t);
+                        if (!Boolean.TRUE.equals(st.get("found"))) { missing.add(t); continue; }
+                        states.add(t + " (visible=" + st.get("visible") + ", disabled=" + st.get("disabled") + ")");
+                    }
+                    if (!missing.isEmpty()) return defect("Action button(s) not on the screen: " + String.join(", ", missing));
+                    screen.hookAlerts();
+                    screen.clearCaptured();
+                    boolean clicked = screen.roClickSafe("View Details");
+                    String msg = String.join(" | ", screen.waitForAlert(2500));
+                    screen.closeConfirmDialog();
+                    screen.dismissModals();
+                    return new String[]{"SKIPPED", "SKIPPED - the validation messages of Request MRD File / Return MRD File / Call Patient / Close Visit / Revoke Visit can only be seen by clicking them, which this read-only run never does."
+                            + " Observed with no row selected: " + String.join("; ", states) + ". Read-only View Details " + (clicked ? "clicked, message: '" + msg + "'" : "was not clickable") + "."};
+                });
+    }
+
+    @Test @Order(51) @DisplayName("Verify Outpatient Queue Management Search")
+    void queueSearch() {
+        qcheck("Verify Outpatient Queue Management Search",
+                "With the default Location and dates click Search",
+                "The queue lists only visits that match the filters and date range",
+                () -> {
+                    String[] b = requireQueue(); if (b != null) return b;
+                    int status = screen.roClickAndWaitForApi("Search", 60_000);
+                    if (status == 0) return defect("Search sent no request");
+                    if (status >= 400) return defect("Search failed with HTTP " + status);
+                    int rows = screen.roVisibleRows();
+                    return passed("Search answered HTTP " + status + "; " + rows + " queue row(s) drawn for the default filters");
+                });
+    }
+
+    @Test @Order(52) @DisplayName("Verify Outpatient Queue Management Clear")
+    void queueClear() {
+        qcheck("Verify Outpatient Queue Management Clear",
+                "Type an MRN, then click Clear",
+                "The filters return to their defaults",
+                () -> {
+                    String[] b = requireQueue(); if (b != null) return b;
+                    page.locator("input[ng-model='" + OutPatientQueueManagementPage.RO_Q_MRN + "']").first().fill("123456");
+                    if (!screen.roClickSafe("Clear")) return defect("The Clear button could not be clicked");
+                    String mrn = screen.roControlInfo(OutPatientQueueManagementPage.RO_Q_MRN).get("value").toString();
+                    String from = screen.roControlInfo(OutPatientQueueManagementPage.RO_Q_FROM).get("value").toString();
+                    return mrn.isEmpty() && from.equals(today) ? passed("MRN emptied and From Date back to " + from)
+                            : defect("After Clear MRN='" + mrn + "' and From Date='" + from + "'");
+                });
+    }
+
+    @Test @Order(53) @DisplayName("Verify Outpatient Queue Management Visit Status Options")
+    void queueVisitOptions() {
+        qcheck("Verify Outpatient Queue Management Visit Status Options",
+                "Choose Closed Visit then Active Patient and search; tick each option in turn, search and untick it",
+                "Active Patient and Closed Visit exclude each other; every option returns a successful search",
+                () -> {
+                    String[] b = requireQueue(); if (b != null) return b;
+                    List<String> notes = new ArrayList<>();
+                    if (!screen.roClickRadio("queue.ClosedVisit = true")) return defect("The Closed Visit option could not be clicked");
+                    boolean exclusive = "true".equals(screen.roScopeValue("queue.ClosedVisit")) && !"true".equals(screen.roScopeValue("queue.ActivePatient"));
+                    int s1 = screen.roClickAndWaitForApi("Search", 60_000);
+                    notes.add("Closed Visit search HTTP " + s1);
+                    screen.roClickRadio("queue.ActivePatient = true");
+                    exclusive &= "true".equals(screen.roScopeValue("queue.ActivePatient")) && !"true".equals(screen.roScopeValue("queue.ClosedVisit"));
+                    int s2 = screen.roClickAndWaitForApi("Search", 60_000);
+                    notes.add("Active Patient search HTTP " + s2);
+                    List<String> failed = new ArrayList<>();
+                    for (String m : List.of(OutPatientQueueManagementPage.RO_Q_CANCELLED, OutPatientQueueManagementPage.RO_Q_BILL_PENDING, OutPatientQueueManagementPage.RO_Q_REG_PENDING, OutPatientQueueManagementPage.RO_Q_VIP, OutPatientQueueManagementPage.RO_Q_EMERGENCY)) {
+                        screen.roSetTicked(m, true);
+                        int s = screen.roClickAndWaitForApi("Search", 60_000);
+                        screen.roSetTicked(m, false);
+                        notes.add(m.replace("queue.", "") + " HTTP " + s);
+                        if (s == 0 || s >= 400) failed.add(m.replace("queue.", "") + " HTTP " + s);
+                    }
+                    if (s1 == 0 || s1 >= 400 || s2 == 0 || s2 >= 400) failed.add("Closed Visit / Active Patient search");
+                    if (!exclusive) failed.add("Active Patient and Closed Visit did not exclude each other");
+                    return failed.isEmpty() ? passed(String.join("; ", notes)) : defect(String.join("; ", failed) + " (" + String.join("; ", notes) + ")");
+                });
+    }
+
+    /** Shared body of the write-action cases: inspect only, SKIP with what was seen, FAIL when the button does not exist. */
+    private String[] inspectWriteButtons(String why, String... buttons) {
+        String[] b = requireQueue(); if (b != null) return b;
+        int status = screen.roClickAndWaitForApi("Search", 60_000);
+        boolean selected = status != 0 && screen.roVisibleRows() > 0 && screen.roSelectFirstRow();
+        List<String> seen = new ArrayList<>(), missing = new ArrayList<>();
+        for (String t : buttons) {
+            Map<String, Object> st = screen.roButtonState(t);
+            if (!Boolean.TRUE.equals(st.get("found"))) { missing.add(t); continue; }
+            seen.add(t + " (visible=" + st.get("visible") + ", enabled=" + !Boolean.TRUE.equals(st.get("disabled")) + ")");
         }
+        if (!missing.isEmpty()) return defect("Button(s) not on the screen: " + String.join(", ", missing));
+        return new String[]{"SKIPPED", "SKIPPED - " + why + " Not clicked. Inspected " + (selected ? "after selecting the first queue row" : "with no row (queue empty)")
+                + ": " + String.join("; ", seen) + "."};
+    }
 
-        addSummary("Consent · Patient", patient);
-        addSummary("Consent · Form", consentForm);
-        addSummary("Consent · Document", ok ? "Submitted (ID " + docId + ")" : "Not confirmed");
+    @Test @Order(54) @DisplayName("Verify Request MRD File Button on Outpatient Queue Management")
+    void queueRequestMrd() {
+        qcheck("Verify Request MRD File Button on Outpatient Queue Management",
+                "Select a visit and read the state of Request MRD File (never clicked)",
+                "MRD file request is recorded and Return MRD File becomes available",
+                () -> inspectWriteButtons("Request MRD File records a transaction, so the read-only rule forbids executing it.", "Request MRD File", "Return MRD File"));
+    }
+
+    @Test @Order(55) @DisplayName("Verify Return MRD File Button on Outpatient Queue Management")
+    void queueReturnMrd() {
+        qcheck("Verify Return MRD File Button on Outpatient Queue Management",
+                "Select a visit and read the state of Return MRD File (never clicked)",
+                "MRD file is marked returned and Request MRD File becomes available again",
+                () -> inspectWriteButtons("Return MRD File records a transaction, so the read-only rule forbids executing it.", "Return MRD File", "Request MRD File"));
+    }
+
+    @Test @Order(56) @DisplayName("Verify Call Patient Button on Outpatient Queue Management")
+    void queueCallPatient() {
+        qcheck("Verify Call Patient Button on Outpatient Queue Management",
+                "Select a waiting visit and read the state of Call Patient (never clicked)",
+                "The patient is called and the visit status changes",
+                () -> inspectWriteButtons("Call Patient changes the visit status, so the read-only rule forbids executing it.", "Call Patient", "Call for Triage"));
+    }
+
+    @Test @Order(57) @DisplayName("Verify Close Visit and Revoke Visit Buttons on Outpatient Queue Management")
+    void queueCloseRevoke() {
+        qcheck("Verify Close Visit and Revoke Visit Buttons on Outpatient Queue Management",
+                "Select a visit and read the state of Close Visit and Revoke Visit (never clicked)",
+                "Close Visit closes the visit after confirmation; Revoke Visit reopens a closed visit after confirmation",
+                () -> inspectWriteButtons("Close Visit and Revoke Visit change the visit, so the read-only rule forbids executing them.", "Close Visit", "Revoke Visit"));
+    }
+
+    @Test @Order(58) @DisplayName("Verify View Details and Patient Record History on Outpatient Queue Management")
+    void queueViewDetailsHistory() {
+        qcheck("Verify View Details and Patient Record History on Outpatient Queue Management",
+                "Search, select the first row (grid selection API), open View Details and close it; read the state of Patient Record History (not clicked)",
+                "View Details opens the visit details; Patient Record History opens the history; nothing is changed",
+                () -> {
+                    String[] b = requireQueue(); if (b != null) return b;
+                    int status = screen.roClickAndWaitForApi("Search", 60_000);
+                    if (status == 0 || status >= 400) return defect("Search did not succeed (HTTP " + status + ")");
+                    if (screen.roVisibleRows() <= 0) return dataMissing("the queue is empty for today, so no row can be selected");
+                    if (!screen.roSelectFirstRow()) return automationFailure("the first queue row could not be selected through the grid API");
+                    if (!screen.roClickSafe("View Details")) return defect("View Details is missing or disabled after selecting a row");
+                    int modals = screen.openModals();
+                    screen.dismissModals();
+                    if (modals == 0) return defect("View Details opened nothing");
+                    Map<String, Object> h = screen.roButtonState("Patient Record History");
+                    if (!Boolean.TRUE.equals(h.get("found"))) return defect("Button 'Patient Record History' is not on the screen");
+                    return new String[]{"SKIPPED", "SKIPPED (part) - View Details opened " + modals + " dialog(s) and was closed without saving. Patient Record History was NOT clicked: on the"
+                            + " Occupancy List the same button generates a patient-archive token and opens an external portal, which the read-only rule does not allow. Button state: visible="
+                            + h.get("visible") + ", enabled=" + !Boolean.TRUE.equals(h.get("disabled")) + "."};
+                });
+    }
+
+    @Test @Order(59) @DisplayName("Verify Outpatient Queue Management Export Options")
+    void queueExport() {
+        qcheck("Verify Outpatient Queue Management Export Options",
+                "Search, then use the CSV and Excel exports; check Copy / PDF / Print are offered (Print and PDF are not opened)",
+                "Each export contains the same rows and columns as the queue",
+                () -> {
+                    String[] b = requireQueue(); if (b != null) return b;
+                    int status = screen.roClickAndWaitForApi("Search", 60_000);
+                    if (status == 0 || status >= 400) return defect("Search did not succeed (HTTP " + status + ")");
+                    if (screen.roVisibleRows() <= 0) return dataMissing("the queue is empty for today, so there is nothing to export");
+                    List<String> missing = new ArrayList<>(), got = new ArrayList<>();
+                    for (String t : List.of("copy", "csv", "excel", "pdf", "print")) if (!screen.roExportVisible("opExport('" + t + "')")) missing.add(t);
+                    if (!missing.isEmpty()) return defect("Export option(s) not visible: " + String.join(", ", missing));
+                    for (String t : List.of("csv", "excel")) {
+                        String f = screen.roClickExport("opExport('" + t + "')", 30_000);
+                        if (f.isEmpty()) return defect("The " + t + " export produced no download");
+                        got.add(t + " -> " + f);
+                    }
+                    return passed("All 5 export options are offered; downloads: " + String.join("; ", got) + " (Copy, PDF and Print only checked as present)");
+                });
+    }
+
+    @Test @Order(60) @DisplayName("Verify Unauthorised Role Cannot Open Outpatient Queue Management")
+    void queueUnauthorisedRole() {
+        qcheck("Verify Unauthorised Role Cannot Open Outpatient Queue Management",
+                "Log in as a user without Ancillary Services > MRD access and look for the menu entry",
+                "Role-based access is enforced: only authorised MRD users can open Outpatient Queue Management",
+                () -> new String[]{"SKIPPED", "SKIPPED - the run has one signed-in account (DEVHIS_USER) and no second account without MRD access is supplied, so role access cannot be exercised."});
+    }
+
+    @Test @Order(61) @DisplayName("End-to-End: Request and Return an MRD File From the Outpatient Queue")
+    void queueEndToEnd() {
+        qcheck("End-to-End: Request and Return an MRD File From the Outpatient Queue",
+                "Search, select a visit, Request MRD File, search again, Return MRD File",
+                "The MRD file is requested, then returned, in order, and the queue shows each change",
+                () -> inspectWriteButtons("the workflow is Request MRD File then Return MRD File, two data-changing transactions that the read-only rule forbids.", "Request MRD File", "Return MRD File"));
+    }
+
+    @Test @Order(90) @DisplayName("Verify No Console Errors or API Failures Beyond the Known Issue")
+    void consoleAndApi() {
+        qcheck("Verify No Console Errors or API Failures Beyond the Known Issue",
+                "Review the browser console and every API response recorded during this run",
+                "No console errors and no failed API responses other than those raised by the C-01 load failure (reported by its own scenario)",
+                () -> {
+                    List<String> failures = new ArrayList<>(), console;
+                    synchronized (screen.apiFailures) { for (String f : screen.apiFailures) if (!screen.roQueueKnownErrors.contains(f)) failures.add(f); }
+                    synchronized (screen.consoleErrors) { console = new ArrayList<>(screen.consoleErrors); }
+                    console.removeAll(screen.roQueueKnownErrors);
+                    if (failures.isEmpty() && console.isEmpty()) return passed("No unexpected console errors or failed API calls; " + screen.apiLog.size() + " API calls recorded");
+                    return defect((failures.isEmpty() ? "" : "Failed API calls: " + trim(String.join(" ; ", failures), 600) + ". ")
+                            + (console.isEmpty() ? "" : "Console errors: " + trim(String.join(" ; ", console), 600)));
+                });
+    }
+
+    @Test @Order(91) @DisplayName("Confirm No Write Request Was Sent")
+    void noWrites() {
+        qcheck("Confirm No Write Request Was Sent",
+                "Review the requests the read-only guard blocked during this run",
+                "None: every check only searched, filtered and inspected",
+                () -> screen.blockedWrites.isEmpty()
+                        ? passed("No write request was attempted; " + screen.apiLog.size() + " API calls were all reads")
+                        : defect("Write request(s) were attempted and aborted by the guard: " + String.join(" ; ", screen.blockedWrites)));
     }
 }

@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * Page object for Ancillary Services &gt; MRD &gt; Occupancy List (READ-ONLY use only).
+ * Page object for Ancillary Services &gt; MRD &gt; Occupancy List (READ-ONLY use only). Outpatient Queue Management has its own page object.
  *
  * <p>Locators come from a manual, read-only inspection of the live screen on devhis.sancyberhad.com (build
  * v2026.12.01.582, 02/12/2026):</p>
@@ -81,6 +81,50 @@ public class OccupancyListPage extends ReadOnlyScreen {
 
     public OccupancyListPage(Page page) { super(page); }
 
+    // ---- extra write guard (on top of ReadOnlyScreen's) ---------------------------------------------------------
+    // ReadOnlyScreen aborts a call only when the URL's last segment contains Save/Insert/Update/Delete/Approve/Finalize/Complete/IUD or the
+    // JSON body's ExecFlag starts with INSERT/UPDATE/DELETE/SAVE/IUD/APPROVE/FINALIZE/COMPLETE. This app answers reads with POST, so the HTTP
+    // method cannot be blocked as a whole, and endpoints named for an action (GeneratePatientArchiveToken, a Request/Return/Call/Close/Revoke/
+    // Discharge call ...) slip past that list. This second layer aborts, for ANY method, an /api/ call whose last URL segment BEGINS with an
+    // action verb or whose ExecFlag IS an action verb, and every PUT / PATCH / DELETE. It runs before the base guard and hands everything else on.
+    private boolean extraGuardInstalled = false;
+    private static final java.util.regex.Pattern EXTRA_WRITE_SEGMENT = java.util.regex.Pattern.compile(
+            "(?i)^(IUD|Insert|Update|Save|Delete|Remove|Add|Create|Submit|Post|Approve|Reject|Accept|Cancel|Close|Revoke|Discharge|Request|Return|Call"
+                    + "|Convert|Generate|Assign|Transfer|Change|Release|Refund|Finali[sz]e|Complete|Archive)\\w*$");
+    private static final java.util.regex.Pattern EXTRA_WRITE_FLAG = java.util.regex.Pattern.compile(
+            "(?i)\"ExecFlag\"\\s*:\\s*\"(IUD|Insert|Update|Save|Delete|Remove|Add|Create|Submit|Approve|Reject|Accept|Cancel|Close|Revoke|Discharge"
+                    + "|Request|Return|Call|Convert|Generate|Assign|Transfer|Change|Release|Refund|Finali[sz]e|Complete|Archive)(_\\w*)?\"");
+
+    @Override
+    public void installGuards() {
+        super.installGuards();                                   // the framework guard + API / console monitors (idempotent)
+        if (extraGuardInstalled) return;
+        extraGuardInstalled = true;
+        page.route("**/*", route -> {
+            com.microsoft.playwright.Request req = route.request();
+            String url = req.url(), low = url.toLowerCase();
+            if (!low.contains("/api/") || low.contains("/api/auth/") || low.contains("/api/menumaster/") || low.contains("/api/commondropdown/")) {
+                route.fallback();
+                return;
+            }
+            String method = req.method().toUpperCase();
+            String path = url.split("\\?")[0];
+            String segment = path.substring(path.lastIndexOf('/') + 1);
+            String body = "";
+            try { String pd = req.postData(); body = pd == null ? "" : pd; } catch (Exception ignore) { }
+            boolean write = method.equals("PUT") || method.equals("PATCH") || method.equals("DELETE")
+                    || EXTRA_WRITE_SEGMENT.matcher(segment).matches() || EXTRA_WRITE_FLAG.matcher(body).find();
+            if (write) {
+                String rec = method + " " + shortUrl(url) + " " + (body.length() > 160 ? body.substring(0, 160) + "..." : body);
+                blockedWrites.add(rec);
+                System.out.println("READ-ONLY GUARD (extra): blocked " + rec);
+                route.abort();
+            } else {
+                route.fallback();
+            }
+        });
+    }
+
     /** One search request and what the grid showed afterwards. */
     public static class SearchOutcome {
         public int status;              // 0 = no request was sent
@@ -136,20 +180,40 @@ public class OccupancyListPage extends ReadOnlyScreen {
             if ("ok".equals(s)) { installOccHooks(); waitForAngular(1500); return ""; }
             if (s.startsWith("route error")) {
                 return "the app refused to open the screen (" + s + ") and returned to " + routeHash()
-                        + ". On devhis this happens after Outpatient Queue Management was opened in the same session (missing assignTriageModule files).";
+                        + ". This happens when an earlier route failure has left the app unable to open other screens in this browser session.";
             }
             page.waitForTimeout(500);
         }
         return "the Occupancy List did not finish loading within " + (timeoutMs / 1000) + " s (now at " + routeHash() + ")";
     }
 
-    /** Leave the screen for the Patient Dashboard (a read-only landing page). */
+    /** Leave the screen for the Patient Dashboard (a read-only landing page) through its sidebar link; a typed route raises the "Reload page" prompt. */
     public void leaveToDashboard() {
-        page.evaluate("() => { location.hash = '#/PatientDashboard'; }");
+        boolean clicked = Boolean.TRUE.equals(page.evaluate("() => { const a=[...document.querySelectorAll('a')].find(x=>x.getAttribute('href')==='#/PatientDashboard' && x.offsetParent!==null);"
+                + " if(!a) return false; a.click(); return true; }"));
+        if (!clicked) {
+            page.evaluate("() => { location.hash = '#/PatientDashboard'; }");
+            waitForAngular(800);
+            dismissReloadPrompt();
+        }
         try {
             page.waitForFunction("() => !document.querySelector(\"" + ROOT + "\")", null, new Page.WaitForFunctionOptions().setTimeout(30_000));
         } catch (Exception ignore) { }
         waitForAngular(1500);
+    }
+
+    /**
+     * The app guards a typed route with a "Reload page - you will be logged out of nHIS" confirm. Answers it with <b>No</b> (never Yes - that logs the
+     * session out) so it cannot cover the screen and time out every later click. Returns true when a prompt was dismissed.
+     */
+    public boolean dismissReloadPrompt() {
+        try {
+            Object r = page.evaluate("() => { const d=[...document.querySelectorAll('.swal2-popup,.swal2-container,.modal,.sweet-alert,[role=dialog]')]"
+                    + ".find(x=>x.getClientRects().length>0 && /reload page|logged out of nhis/i.test(x.textContent||'')); if(!d) return false;"
+                    + " const no=[...d.querySelectorAll('button')].find(b=>/^\\s*no\\s*$/i.test(b.textContent||'')); if(!no) return false; no.click(); return true; }");
+            if (Boolean.TRUE.equals(r)) { waitForAngular(600); return true; }
+        } catch (Exception ignore) { }
+        return false;
     }
 
     public String routeHash() { return String.valueOf(page.evaluate("() => location.hash")); }
@@ -246,7 +310,7 @@ public class OccupancyListPage extends ReadOnlyScreen {
     public void choosePatientFilter(String label) {
         String id = PATIENT_FILTERS.get(label);
         if (id == null) throw new IllegalArgumentException("unknown patient filter: " + label);
-        page.locator(ROOT + " #" + id).first().click();
+        safeClick(page.locator(ROOT + " #" + id).first());
         waitForAngular(500);
     }
 
@@ -338,7 +402,7 @@ public class OccupancyListPage extends ReadOnlyScreen {
         long t0 = System.currentTimeMillis();
         try {
             Response r = page.waitForResponse(match, new Page.WaitForResponseOptions().setTimeout(timeoutMs),
-                    () -> page.locator(ROOT + " " + buttonCss).first().click());
+                    () -> safeClick(page.locator(ROOT + " " + buttonCss).first()));
             o.status = r.status();
             try { o.requestBody = String.valueOf(r.request().postData()); } catch (Exception ignore) { }
             if (o.status >= 400) {
@@ -429,8 +493,26 @@ public class OccupancyListPage extends ReadOnlyScreen {
             case "last" -> ".ui-grid-pager-last";
             default -> throw new IllegalArgumentException(which);
         };
-        page.locator(ROOT + " .ui-grid " + css).first().click();
+        safeClick(page.locator(ROOT + " .ui-grid " + css).first());
         waitForAngular(800);
+    }
+
+    /**
+     * Click that cannot be stalled by the "Reload page" prompt or an overlay: answer the prompt, click normally for 8 s, and if the element is still
+     * covered click it through the DOM (the same handler a real click runs). Never used for an action button.
+     */
+    private void safeClick(com.microsoft.playwright.Locator target) {
+        dismissReloadPrompt();
+        try {
+            target.click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(8_000));
+        } catch (com.microsoft.playwright.PlaywrightException e) {
+            dismissReloadPrompt();
+            try {
+                target.click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(4_000));
+            } catch (com.microsoft.playwright.PlaywrightException e2) {
+                target.evaluate("e => e.click()");
+            }
+        }
     }
 
     /** Choose an "items per page" size in the grid's pager. Returns false when that size is not offered. */
@@ -452,4 +534,153 @@ public class OccupancyListPage extends ReadOnlyScreen {
     }
 
     static int occInt(Object o) { return o instanceof Number ? ((Number) o).intValue() : -1; }
+
+    // =====================================================================================================
+    // Occupancy List - READ-ONLY inspection helpers. Nothing below ever clicks a
+    // transaction button: clickSafe() refuses every name in WRITE_ACTIONS, and the inherited guard aborts writes anyway.
+    // =====================================================================================================
+
+    /** Button names that change data: they are inspected (visible / enabled) but never clicked. */
+    public static final java.util.regex.Pattern WRITE_ACTIONS = java.util.regex.Pattern.compile(
+            "(?i)save|submit|add|edit|delete|update|approve|cancel|close|revoke|discharge|request mrd|return mrd|call patient|call for triage"
+                    + "|convert|generate|assign|consent|medico|new case|change|plan|ward acceptance|referred|company approved|fall risk|patient task"
+                    + "|record history|archive|bed|release|expected discharge");
+
+    /** Visible labels of the open screen's search panel (screen root = the ng-controller element, else the document). */
+    @SuppressWarnings("unchecked")
+    public List<String> labelsIn(String rootCss) {
+        Object r = page.evaluate("rc => { const root=document.querySelector(rc)||document;"
+                + " return [...root.querySelectorAll('label')].filter(l=>l.offsetParent!==null)"
+                + "  .map(l=>(l.textContent||'').replace(/\\s+/g,' ').trim()).filter(t=>t); }", rootCss);
+        return r instanceof List ? (List<String>) r : List.of();
+    }
+
+    /** Visible button texts (buttons, a.btn, input[type=button]) of the screen. */
+    @SuppressWarnings("unchecked")
+    public List<String> buttonsIn(String rootCss) {
+        Object r = page.evaluate("rc => { const root=document.querySelector(rc)||document;"
+                + " return [...root.querySelectorAll('button,a.btn,input[type=button],input[type=submit]')].filter(b=>b.offsetParent!==null)"
+                + "  .map(b=>((b.textContent||b.value||'').replace(/\\s+/g,' ').trim())||b.title||'').filter(t=>t); }", rootCss);
+        return r instanceof List ? (List<String>) r : List.of();
+    }
+
+    /** Every button text present in the DOM (visible or not) - row action buttons sit in the page even before a row is chosen. */
+    @SuppressWarnings("unchecked")
+    public List<String> allButtonsIn(String rootCss) {
+        Object r = page.evaluate("rc => { const root=document.querySelector(rc)||document;"
+                + " return [...new Set([...root.querySelectorAll('button,a.btn,input[type=button]')]"
+                + "  .map(b=>((b.textContent||b.value||'').replace(/\\s+/g,' ').trim())||b.title||'').filter(t=>t))]; }", rootCss);
+        return r instanceof List ? (List<String>) r : List.of();
+    }
+
+    /** Text of every label element under the screen root, visible or not (the legend labels are shown only when a matching patient exists). */
+    @SuppressWarnings("unchecked")
+    public List<String> allLabelTexts(String rootCss) {
+        Object r = page.evaluate("rc => { const root=document.querySelector(rc)||document;"
+                + " return [...root.querySelectorAll('label')].map(l=>(l.textContent||'').replace(/\\s+/g,' ').trim()).filter(t=>t); }", rootCss);
+        return r instanceof List ? (List<String>) r : List.of();
+    }
+
+    /** Facts about one control by its ng-model: found, visible, tag, type, maxlength, required, disabled, option count, selected text, value. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> controlInfo(String ngModel) {
+        Object r = page.evaluate("m => { const e=document.querySelector(\"[ng-model='\"+m+\"']\"); if(!e) return {found:false};"
+                + " const lab=(e.closest('.form-group,div[class*=col]')||document).querySelector('label');"
+                + " return { found:true, visible:e.offsetParent!==null || !!(e.closest('.select2-container')),"
+                + "  tag:e.tagName.toLowerCase(), type:(e.getAttribute('type')||'').toLowerCase(), maxlength:e.getAttribute('maxlength')||'',"
+                + "  required:e.hasAttribute('required')||e.hasAttribute('ng-required')||e.classList.contains('ng-invalid-required'),"
+                + "  disabled:!!e.disabled, options:e.tagName==='SELECT'?e.options.length:-1,"
+                + "  selected:(e.tagName==='SELECT'&&e.selectedIndex>=0)?(e.options[e.selectedIndex].text||'').trim():'',"
+                + "  value:(e.value||''), label:lab?(lab.textContent||'').replace(/\\s+/g,' ').trim():'' }; }", ngModel);
+        return r instanceof Map ? (Map<String, Object>) r : Map.of("found", false);
+    }
+
+    /** {found, visible, disabled} of a button by its exact text, anywhere on the screen. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> buttonState(String text) {
+        Object r = page.evaluate("t => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
+                + " const b=[...document.querySelectorAll('button,a.btn,input[type=button],a[ng-click]')].filter(x=>norm(x.textContent||x.value||x.title)===norm(t));"
+                + " if(!b.length) return {found:false};"
+                + " const v=b.find(x=>x.offsetParent!==null)||b[0];"
+                + " return {found:true, visible:v.offsetParent!==null, disabled:!!v.disabled||v.classList.contains('disabled')||v.hasAttribute('disabled'), ngClick:v.getAttribute('ng-click')||''}; }", text);
+        return r instanceof Map ? (Map<String, Object>) r : Map.of("found", false);
+    }
+
+    /** Clicks a non-transaction button by text. Refuses (returns false) any name in {@link #WRITE_ACTIONS}. */
+    public boolean clickSafe(String text) {
+        if (WRITE_ACTIONS.matcher(text).find()) return false;
+        Object r = page.evaluate("t => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
+                + " const b=[...document.querySelectorAll('button,a.btn,input[type=button],a[ng-click]')].find(x=>x.offsetParent!==null && !x.disabled && norm(x.textContent||x.value||x.title)===norm(t));"
+                + " if(!b) return false; b.click(); return true; }", text);
+        waitForAngular(1200);
+        return Boolean.TRUE.equals(r);
+    }
+
+    /**
+     * Selects the first row through the grid's own selection API ($scope.gridApi.selection.selectRow), so no cell, link or in-row button is
+     * clicked (the Occupancy grid has bed-allocation / bed-release / biohazard buttons inside its cells). Returns false when there is no row.
+     */
+    public boolean selectFirstDataRow() {
+        Object r = page.evaluate("() => { const el=document.querySelector(\"" + ROOT + "\"); if(!el) return false;"
+                + " const sc=angular.element(el).scope(); const api=sc && sc.gridApi; if(!api || !api.selection) return false;"
+                + " const rows=api.grid.renderContainers.body.visibleRowCache; if(!rows || !rows.length) return false;"
+                + " sc.$evalAsync(() => api.selection.selectRow(rows[0].entity)); return true; }");
+        waitForAngular(900);
+        if (!Boolean.TRUE.equals(r)) return false;
+        Object n = page.evaluate("() => { const el=document.querySelector(\"" + ROOT + "\");"
+                + " const api=angular.element(el).scope().gridApi; return api.selection.getSelectedRows().length; }");
+        return n instanceof Number && ((Number) n).intValue() == 1;
+    }
+
+    /** Count of data rows currently drawn on the open screen (ui-grid rows or table body rows). */
+    public int visibleDataRows() {
+        Object r = page.evaluate("() => { const root=document.querySelector(\"" + ROOT + "\")||document;"
+                + " const g=root.querySelectorAll('.ui-grid-render-container-body .ui-grid-row').length;"
+                + " return g>0?g:root.querySelectorAll('table tbody tr').length; }");
+        return occInt(r);
+    }
+
+    /** Click the button whose visible text is {@code text} and wait for the next /api/ response (any non-menu call). Status 0 = none seen. */
+    public int clickAndWaitForAnyApi(String text, int timeoutMs) {
+        Predicate<Response> match = r -> r.url().toLowerCase().contains("/api/") && !r.url().toLowerCase().contains("getinternal")
+                && !r.url().toLowerCase().contains("/menumaster/") && "POST".equalsIgnoreCase(r.request().method());
+        try {
+            Response r = page.waitForResponse(match, new Page.WaitForResponseOptions().setTimeout(timeoutMs), () -> {
+                if (!clickSafe(text)) throw new IllegalStateException("button '" + text + "' not clickable");
+            });
+            waitForAngular(1500);
+            return r.status();
+        } catch (com.microsoft.playwright.TimeoutError e) {
+            return 0;
+        }
+    }
+
+    /** Download triggered by an export button (client-side file). Returns "file name, size" or "" when no file arrived. */
+    public String clickExport(String ngClickFragment, int timeoutMs) {
+        try {
+            com.microsoft.playwright.Download d = page.waitForDownload(new Page.WaitForDownloadOptions().setTimeout(timeoutMs), () ->
+                    page.evaluate("f => { const b=[...document.querySelectorAll('[ng-click]')].find(x=>(x.getAttribute('ng-click')||'').replace(/\\s/g,'').includes(f) && x.offsetParent!==null);"
+                            + " if(b) b.click(); }", ngClickFragment.replace(" ", "")));
+            java.nio.file.Path p = d.path();
+            long size = p == null ? -1 : java.nio.file.Files.size(p);
+            return d.suggestedFilename() + ", " + size + " bytes";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** True when an export control with this ng-click fragment is visible. */
+    public boolean exportVisible(String ngClickFragment) {
+        return Boolean.TRUE.equals(page.evaluate("f => [...document.querySelectorAll('[ng-click]')].some(x=>(x.getAttribute('ng-click')||'').replace(/\\s/g,'').includes(f) && x.offsetParent!==null)",
+                ngClickFragment.replace(" ", "")));
+    }
+
+    /** Type into a text filter and report what the box kept (does not search). Restores the box to empty. */
+    public String typeAndReadBack(String rootCss, String ngModel, String text) {
+        com.microsoft.playwright.Locator box = page.locator(rootCss + " input[ng-model='" + ngModel + "']").first();
+        box.fill(text);
+        String kept = String.valueOf(page.evaluate("a => { const e=document.querySelector(a); return e?e.value:''; }", rootCss + " input[ng-model='" + ngModel + "']"));
+        box.fill("");
+        return kept;
+    }
 }
