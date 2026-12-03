@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
  *
  * <p>Built on the shared {@link ReadOnlyScenarioTestBase}: the browser opens with the framework's options, the
  * {@code ReadOnlyScreen} write guard is installed and proven BEFORE login, every scenario below is one JUnit test and one
- * report row, and the report is written by {@code DevHisBase} to {@code test-output/reports/MRD_Occupancy_List.html}.</p>
+ * report row, and the report is written by {@code DevHisBase} to {@code test-output/reports/Ancillary Services_MRD_Occupancy List.html}.</p>
  *
  * <p>Results: PASS; FAIL (reason says APPLICATION DEFECT or AUTOMATION / LOCATOR FAILURE); BLOCKED (the screen could not be
  * opened, so the check could not run - shown as BLOCKED in the report, and the JUnit test fails); SKIPPED (no data on this
@@ -50,7 +50,7 @@ public class OccupancyListTest extends ReadOnlyScenarioTestBase<OccupancyListPag
     private final List<String> expectedApiFailures = new ArrayList<>();
     private final Map<String, String> results = new LinkedHashMap<>();
 
-    public OccupancyListTest() { super("MRD_Occupancy_List"); }
+    public OccupancyListTest() { super("Ancillary Services_MRD_Occupancy List"); }
 
     @Override protected OccupancyListPage createScreen(Page page) { return new OccupancyListPage(page); }
     @Override protected String reportTitle() { return "MRD - Occupancy List"; }

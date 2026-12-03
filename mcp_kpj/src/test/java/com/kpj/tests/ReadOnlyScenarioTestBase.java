@@ -175,5 +175,11 @@ public abstract class ReadOnlyScenarioTestBase<P extends ReadOnlyScreen> extends
         return s.length() > max ? s.substring(0, max) + "..." : s;
     }
 
-    private static String firstLine(Throwable e) { return String.valueOf(e.getMessage()).split("\\R")[0]; }
+    // Playwright's own exceptions are multi-line, always opening with the literal "Error {" - splitting on the
+    // first line (the old behaviour) threw away the real reason and reported every failure as just "Error {".
+    // Collapse whitespace instead and keep enough of the message to actually diagnose the failure.
+    private static String firstLine(Throwable e) {
+        String s = String.valueOf(e.getMessage()).replaceAll("\\s+", " ").trim();
+        return s.substring(0, Math.min(300, s.length()));
+    }
 }

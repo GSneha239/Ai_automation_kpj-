@@ -46,6 +46,12 @@ public class FallRiskChecklist extends BasePage {
             "Ensure adequate lighting at night",
             "Assist patient when mobilising"};
 
+    // The old "base phrase + attempt/QUESTIONS.length" suffix is the SAME deterministic sequence every run
+    // (run 1 uses suffixes 1..n, run 2 starts over at suffix 1 too), so every rerun just re-treads descriptions
+    // every prior run already created - "already exists" from attempt 1, climbing to the retry cap. Stamp a
+    // per-run tag (unique per JVM instance of this page object) so each run's descriptions are its own.
+    private final long runTag = Math.abs(System.nanoTime() % 100000);
+
     // ---- navigation ------------------------------------------------------
 
     public boolean navigateViaMenu() {
@@ -97,7 +103,7 @@ public class FallRiskChecklist extends BasePage {
     public String fillDetails(int attempt) {
         String code = "FC" + String.format("%05d", Math.abs((System.nanoTime() + attempt * 7919L) % 100000));
         lastCode = code;
-        lastQuestion = QUESTIONS[attempt % QUESTIONS.length] + (attempt >= QUESTIONS.length ? " " + (attempt / QUESTIONS.length + 1) : "");
+        lastQuestion = QUESTIONS[attempt % QUESTIONS.length] + " [" + runTag + "-" + (attempt + 1) + "]";
         Object r = page.evaluate("(a) => { const A=window.angular;"
                 + " const set=(ng,v)=>{ const e=[...document.querySelectorAll(\"input[ng-model='\"+ng+\"'],textarea[ng-model='\"+ng+\"']\")].find(x=>x.offsetParent!==null); if(!e) return '(no)'; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); return v; };"
                 + " const cd=set('item.Code', a.code); const ds=set('item.Description', a.question);"

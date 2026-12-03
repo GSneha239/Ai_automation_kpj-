@@ -43,6 +43,12 @@ public class PrescriptionType extends BasePage {
             "Outpatient Prescription", "Discharge Prescription", "Take Home Medication",
             "Emergency Prescription", "Repeat Prescription"};
 
+    // The old "base phrase + attempt/REMARKS.length" suffix is the SAME deterministic sequence every run (run 1
+    // uses suffixes 1..n, run 2 starts over at suffix 1 too), so every rerun just re-treads remarks every prior
+    // run already created - "already exists" from attempt 1, climbing toward the retry cap. Stamp a per-run tag
+    // (unique per JVM instance of this page object) so each run's remarks are its own.
+    private final long runTag = Math.abs(System.nanoTime() % 100000);
+
     /** JS helper: the visible input/textarea whose surrounding label matches a regex (grid filters excluded). */
     private static final String BY_LABEL =
             "const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
@@ -124,7 +130,7 @@ public class PrescriptionType extends BasePage {
     public String fillDetails(int attempt) {
         String code = "PT" + String.format("%05d", Math.abs((System.nanoTime() + attempt * 7919L) % 100000));
         lastCode = code;
-        lastRemark = REMARKS[attempt % REMARKS.length] + (attempt >= REMARKS.length ? " " + (attempt / REMARKS.length + 1) : "");
+        lastRemark = REMARKS[attempt % REMARKS.length] + " [" + runTag + "-" + (attempt + 1) + "]";
         Object r = page.evaluate("(a) => { const A=window.angular; " + BY_LABEL
                 + " const fill=(e,v)=>{ if(!e) return '(no field)'; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); return v+' [ng='+(e.getAttribute('ng-model')||'?')+']'; };"
                 + " const cd=fill(byLabel(/^code/i), a.code); const rm=fill(byLabel(/remark/i), a.remark);"
