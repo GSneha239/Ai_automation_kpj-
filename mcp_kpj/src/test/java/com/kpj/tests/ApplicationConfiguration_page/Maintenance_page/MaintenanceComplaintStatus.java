@@ -12,13 +12,14 @@ import com.kpj.pages.LoginPage;
  *   <li>Login (shared {@link LoginPage}, on an OPD counter so the menu exists).</li>
  *   <li>Open <b>Application Configuration</b> → <b>Maintenance</b> → <b>Complaint Status</b>.</li>
  *   <li>Enter the <b>Code</b> and the <b>Remark</b>.</li>
- *   <li>Enter the <b>MIMS GUID</b> and <b>MIMS Description</b>.</li>
- *   <li>Select the <b>MIMS Type</b>.</li>
  *   <li>Click <b>Submit</b> → verify the success toast.</li>
  * </ol>
  *
  * <p>The Code is generated per run, since configuration screens reject a duplicate. Pin one with
  * {@code -Dcode=}.</p>
+ *
+ * <p>Confirmed live (2026-12-01): this screen never had a MIMS GUID / MIMS Description / MIMS Type section —
+ * those two steps were removed rather than fixed, since there is nothing on the form for them to exercise.</p>
  *
  * <p>The requested steps do not mention Add; the flow clicks it only if the form is not already on screen
  * and says which it found.</p>
@@ -49,10 +50,6 @@ public class MaintenanceComplaintStatus extends DevHisBase {
         String stamp = String.format("%05d", Math.abs(System.nanoTime() % 100000));
         String code = System.getProperty("code", "MCS" + stamp);
         String remark = System.getProperty("remark", "Auto complaint status " + stamp);
-        // Distinct from the remark on purpose: the form carries two description boxes, and identical
-        // values would hide one being written into the other.
-        String mimsGuid = System.getProperty("mimsguid", "GUID-" + stamp);
-        String mimsDesc = System.getProperty("mimsdesc", "Auto MIMS description " + stamp);
 
         new LoginPage(page).login(BASE, USER, PASS, counter);
         step("Login", USER + " login (counter " + counter + ")",
@@ -103,29 +100,13 @@ public class MaintenanceComplaintStatus extends DevHisBase {
                     : "FAILS because a value did not land in its own field: " + entry),
                 entered ? "PASS" : "FAIL");
 
-        // 3) MIMS GUID + MIMS Description
-        String mims = tor.enterMims(mimsGuid, mimsDesc);
-        boolean mimsOk = tor.mimsEntered(mimsGuid, mimsDesc);
-        step(page, "Enter MIMS GUID and MIMS Description",
-                "Enter the MIMS GUID " + mimsGuid + " and the MIMS Description",
-                "Both are entered",
-                (mimsOk
-                    ? "PASSES because each MIMS box read back its own value, and neither took the "
-                      + "record's own Remark — the form carries two description boxes: " + mims
-                    : "FAILS because a MIMS value did not land in its own field: " + mims),
-                mimsOk ? "PASS" : "FAIL");
+        // Confirmed live (2026-12-01): this screen never had a MIMS GUID / MIMS Description / MIMS Type
+        // section — the currently-maintained sibling test (ComplaintStatus.java, same screen, 5/5) only
+        // ever expects Code + Remark + Submit. The MIMS steps here were carried over from a different
+        // screen's pattern by mistake; removed rather than fixed in place, since there is nothing on this
+        // form for them to exercise.
 
-        // 4) MIMS Type
-        String mimsType = tor.selectMimsType();
-        boolean typeOk = tor.mimsTypeSelected();
-        step(page, "Select MIMS Type", "Select the MIMS Type",
-                "A MIMS type is selected",
-                (typeOk
-                    ? "PASSES because the MIMS Type dropdown holds the choice: " + mimsType
-                    : "FAILS because no MIMS type could be selected: " + mimsType),
-                typeOk ? "PASS" : "FAIL");
-
-        // 5) Submit -> toast
+        // 3) Submit -> toast
         String toast = tor.submitAndGetToast();
         boolean ok = com.kpj.pages.ApplicationConfiguration_page.Maintenance_page.MaintenanceComplaintStatus.isSuccess(toast);
 
@@ -168,8 +149,6 @@ public class MaintenanceComplaintStatus extends DevHisBase {
                 inList ? "PASS" : "FAIL");
 
         addSummary("Code / Remark", code + " / " + remark);
-        addSummary("MIMS GUID / Description", tor.lastMims);
-        addSummary("MIMS Type", tor.lastMimsType);
         addSummary("Result", ok ? toast : "Not confirmed (\"" + toast + "\")");
     }
 }

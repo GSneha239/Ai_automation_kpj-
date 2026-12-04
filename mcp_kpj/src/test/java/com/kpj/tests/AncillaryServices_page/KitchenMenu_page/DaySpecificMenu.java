@@ -62,9 +62,27 @@ public class DaySpecificMenu extends DevHisBase {
         // window overlaps almost every prior run's), the test fell back to Monday and collided with an existing
         // menu, even though another meal type still had a free day.
         List<String> preferredMeals = List.of("Lunch", "Evening Snacks", "Dinner");
+        // selectMealType() only ever selects a NAME THE DROPDOWN OFFERS EXACTLY ONCE — if the candidate this
+        // free-day search picked (e.g. "Dinner", offered twice) isn't unique, selectMealType() silently substitutes
+        // a completely different, never-overlap-checked meal type (the dropdown's first option, e.g. "Breakfast"),
+        // so the day picked for the ORIGINAL candidate collides with that substitute's own existing menu
+        // ("Menu already exists...", reproduced live 2026-12-04). Only search among candidates selectMealType()
+        // can actually honor, so the free day it finds is for the meal type that really gets submitted.
+        // A free (meal, day) combo can run out for the 3 preferred names alone after enough prior runs have filled
+        // every day of their ~1.5-month window (reproduced live 2026-12-04: Lunch/Evening Snacks/Dinner each had
+        // every day already covered) — so once those 3 are exhausted, widen the search to every OTHER meal type
+        // name the dropdown offers exactly once (selectMealType() can only honor a uniquely-named one anyway).
+        List<String> allMealNames = dm.optionNames("DaySpecificMenu.MealTypeId");
+        List<String> searchableMeals = new java.util.ArrayList<>();
+        for (String p : preferredMeals) if (allMealNames.stream().filter(a -> a.equalsIgnoreCase(p)).count() == 1) searchableMeals.add(p);
+        for (String name : new java.util.LinkedHashSet<>(allMealNames)) {
+            if (searchableMeals.stream().anyMatch(s -> s.equalsIgnoreCase(name))) continue;
+            if (allMealNames.stream().filter(a -> a.equalsIgnoreCase(name)).count() == 1) searchableMeals.add(name);
+        }
+        if (searchableMeals.isEmpty()) searchableMeals = preferredMeals;
         List<String[]> existing = dm.existingMenus();
         String pickedMeal = "", pickedDay = "";
-        for (String candidate : preferredMeals) {
+        for (String candidate : searchableMeals) {
             for (String d : com.kpj.pages.AncillaryServices_page.KitchenMenu_page.DaySpecificMenu.DAYS) {
                 if (!com.kpj.pages.AncillaryServices_page.KitchenMenu_page.DaySpecificMenu.overlaps(existing, candidate, d, from, to)) {
                     pickedMeal = candidate; pickedDay = d; break;
