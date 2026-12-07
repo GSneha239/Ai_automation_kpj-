@@ -104,7 +104,10 @@ public class CertificateTemplate extends BasePage {
     public String fillCodeAndRemark(int attempt) {
         String code = "CT" + String.format("%06d", Math.abs((System.nanoTime() + attempt * 7919L) % 1000000));
         lastCode = code;
-        lastRemark = REMARKS[attempt % REMARKS.length] + (attempt >= REMARKS.length ? " " + (attempt / REMARKS.length + 1) : "");
+        // A fixed pool of base names (even cycled with "2".."5" suffixes) runs out after enough runs against the
+        // same environment — every combination ends up already saved. Stamping each with the code's own unique
+        // digits keeps the remark reading like real data while guaranteeing it was never saved before.
+        lastRemark = REMARKS[attempt % REMARKS.length] + " " + code.substring(code.length() - 4);
         Object r = page.evaluate("(a) => { const A=window.angular;"
                 + " const setNg=(ng,v)=>{ const e=[...document.querySelectorAll(\"input[ng-model='\"+ng+\"'],textarea[ng-model='\"+ng+\"']\")].find(x=>x.offsetParent!==null); if(!e) return '(no)'; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); return v; };"
                 + " const cd=setNg('discharge1.code', a.code); const rm=setNg('discharge1.description', a.remark);"

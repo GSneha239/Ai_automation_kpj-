@@ -7,18 +7,20 @@ import com.microsoft.playwright.Page;
  * Application Configuration &gt; MRD &gt; <b>Request Reason Master</b> — configuration screen Page Object.
  *
  * <p>Flow: <b>Application Configuration</b> → <b>MRD</b> (submenu) → <b>Request Reason Master</b>
- * ({@code #/RequestReasonMaster}) → enter <b>Code*</b> + <b>Remark*</b> → <b>Submit</b> → success toast.
+ * ({@code #/RequestReasonMaster}) → enter <b>Code*</b> + <b>Description*</b> → <b>Submit</b> → success toast.
  * INLINE-ADD — no Add button; the form sits on the screen.</p>
  *
  * <p>These MRD screens can render <b>well after the route settles</b> (Box Master sat under the previous screen's
- * "Transfer" header for seconds before appearing), so navigation waits on this screen's own <b>Remark</b> field —
- * generously, and across three attempts — before concluding anything.</p>
+ * "Transfer" header for seconds before appearing), so navigation waits on this screen's own <b>Description</b>
+ * field — generously, and across three attempts — before concluding anything.</p>
  *
  * <p><b>Wrong-page guard:</b> if what finally renders is the leftover generic {@code myCommonMasterForm} carrying
- * <b>Code* + Store*</b> ({@code commonmaster.Code} + {@code StoreId}) with no Remark, that is the app's known
+ * <b>Code* + Store*</b> ({@code commonmaster.Code} + {@code StoreId}) with no Description, that is the app's known
  * wrong-page signature — {@link #onScreen()} rejects it rather than trusting the URL. NB the sibling MRD screens
- * {@link FileType} and {@link MRDDeficiencyCheckList} render the SAME commonmaster form correctly (Code + Remark
- * + Form Name), so a failure here is this route not mounting its view, not commonmaster being broken.</p>
+ * {@link FileType} and {@link MRDDeficiencyCheckList} render the SAME commonmaster form correctly (Code + Description
+ * + Form Name), so a failure here is this route not mounting its view, not commonmaster being broken. Confirmed live
+ * 2026-12-07: the real field is labelled <b>"Description"</b>, not "Remark" as earlier assumed — same recurring
+ * labeling bug as {@link AllocationLocationMaster}/{@link DiscardReasonMaster}/{@link MRDPatientType}.</p>
  */
 public class RequestReasonMaster extends BasePage {
 
@@ -50,6 +52,9 @@ public class RequestReasonMaster extends BasePage {
           + " const flds=()=>[...document.querySelectorAll('input[type=text],input:not([type]),textarea')].filter(e=>e.offsetParent!==null && (e.getAttribute('ng-model')||'').indexOf('colFilter')<0 && (e.getAttribute('ng-model')||'').indexOf('grid.')<0);"
           + " const byLabel=re=>flds().find(e=>re.test(labelOf(e)));";
 
+    /** The real field is labelled "Description", not "Remark" as earlier assumed. */
+    private static final String DESC_RE = "/description|remark/i";
+
     // ---- navigation ------------------------------------------------------
 
     public boolean navigateViaMenu() {
@@ -70,7 +75,7 @@ public class RequestReasonMaster extends BasePage {
             page.evaluate("() => { const e=document.getElementById('__rrMenu'); if(e) e.removeAttribute('id'); }");
             try {
                 // Generous: this family has been seen taking >10s to swap the previous screen out.
-                page.waitForFunction("() => { " + BY_LABEL + " return !!byLabel(/remark/i); }",
+                page.waitForFunction("() => { " + BY_LABEL + " return !!byLabel(" + DESC_RE + "); }",
                         null, new Page.WaitForFunctionOptions().setTimeout(25000));
             } catch (Exception ignore) { System.out.println("RequestReasonMaster.nav: screen not confirmed (attempt " + (attempt + 1) + ")"); }
             waitForAngular(1500);
@@ -92,14 +97,14 @@ public class RequestReasonMaster extends BasePage {
      */
     public boolean onScreen() {
         if (!page.url().toLowerCase().contains("requestreason")) return false;
-        return Boolean.TRUE.equals(page.evaluate("() => { " + BY_LABEL + " return !!byLabel(/remark/i); }"));
+        return Boolean.TRUE.equals(page.evaluate("() => { " + BY_LABEL + " return !!byLabel(" + DESC_RE + "); }"));
     }
 
     /** The wrong-page signature: a generic commonmaster <b>Code* + Store*</b> form and no Remark. */
     public boolean showsCodeStoreLeftover() {
         return Boolean.TRUE.equals(page.evaluate("() => { " + BY_LABEL
                 + " const hasStore=[...document.querySelectorAll('select')].some(s=>s.offsetParent!==null && (s.getAttribute('ng-model')||'')==='StoreId');"
-                + " return hasStore && !byLabel(/remark/i); }"));
+                + " return hasStore && !byLabel(" + DESC_RE + "); }"));
     }
 
     /** Every visible form field with its label + ng-model — evidence of what the app actually served. */
@@ -123,7 +128,7 @@ public class RequestReasonMaster extends BasePage {
         lastRemark = REMARKS[(int) (Math.abs(System.nanoTime()) % REMARKS.length)] + " " + code.substring(2);
         Object r = page.evaluate("(a) => { const A=window.angular; " + BY_LABEL
                 + " const fill=(e,v)=>{ if(!e) return '(no field)'; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); return v+' [ng='+(e.getAttribute('ng-model')||'?')+']'; };"
-                + " const cd=fill(byLabel(/^code/i), a.code); const rm=fill(byLabel(/remark/i), a.remark);"
+                + " const cd=fill(byLabel(/^code/i), a.code); const rm=fill(byLabel(" + DESC_RE + "), a.remark);"
                 + " return 'Code='+cd+' | Remark='+rm; }",
                 java.util.Map.of("code", code, "remark", lastRemark));
         waitForAngular(600);

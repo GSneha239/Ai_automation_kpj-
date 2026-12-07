@@ -7,15 +7,16 @@ import com.microsoft.playwright.Page;
  * Application Configuration &gt; MRD &gt; <b>Discard Reason Master</b> — configuration screen Page Object.
  *
  * <p>Flow: <b>Application Configuration</b> → <b>MRD</b> (submenu) → <b>Discard Reason Master</b>
- * ({@code #/DiscardReasonMaster}) → enter <b>Code*</b> + <b>Remark*</b> → <b>Submit</b> → success toast.
- * INLINE-ADD — no Add button; the form sits on the screen.</p>
+ * ({@code #/DiscardReasonMaster}) → enter <b>Code*</b> + <b>Description*</b> (shared {@code commonmaster} form —
+ * labelled "Description", not "Remark") → <b>Submit</b> → success toast. INLINE-ADD — no Add button; the form sits
+ * on the screen.</p>
  *
  * <p>These MRD screens can render <b>well after the route settles</b> (Box Master sat under the previous screen's
- * "Transfer" header for seconds before appearing), so navigation waits on this screen's own <b>Remark</b> field —
- * generously, and across three attempts — before concluding anything.</p>
+ * "Transfer" header for seconds before appearing), so navigation waits on this screen's own <b>Description</b>
+ * field — generously, and across three attempts — before concluding anything.</p>
  *
  * <p><b>Wrong-page guard:</b> if what finally renders is the leftover generic {@code myCommonMasterForm} carrying
- * <b>Code* + Store*</b> ({@code commonmaster.Code} + {@code StoreId}) with no Remark, that is the app's known
+ * <b>Code* + Store*</b> ({@code commonmaster.Code} + {@code StoreId}) with no Description, that is the app's known
  * wrong-page signature — {@link #onScreen()} rejects it rather than trusting the URL, because filling that
  * leftover markup would "pass" the earlier steps and then fail at Submit for an unexplained reason.</p>
  */
@@ -49,6 +50,9 @@ public class DiscardReasonMaster extends BasePage {
           + " const flds=()=>[...document.querySelectorAll('input[type=text],input:not([type]),textarea')].filter(e=>e.offsetParent!==null && (e.getAttribute('ng-model')||'').indexOf('colFilter')<0 && (e.getAttribute('ng-model')||'').indexOf('grid.')<0);"
           + " const byLabel=re=>flds().find(e=>re.test(labelOf(e)));";
 
+    /** This screen's own description/remark field — labelled "Description" (shared commonmaster form), not "Remark". */
+    private static final String DESC_RE = "/description|remark/i";
+
     // ---- navigation ------------------------------------------------------
 
     public boolean navigateViaMenu() {
@@ -69,7 +73,7 @@ public class DiscardReasonMaster extends BasePage {
             page.evaluate("() => { const e=document.getElementById('__drMenu'); if(e) e.removeAttribute('id'); }");
             try {
                 // Generous: this family has been seen taking >10s to swap the previous screen out.
-                page.waitForFunction("() => { " + BY_LABEL + " return !!byLabel(/remark/i); }",
+                page.waitForFunction("() => { " + BY_LABEL + " return !!byLabel(" + DESC_RE + "); }",
                         null, new Page.WaitForFunctionOptions().setTimeout(25000));
             } catch (Exception ignore) { System.out.println("DiscardReasonMaster.nav: screen not confirmed (attempt " + (attempt + 1) + ")"); }
             waitForAngular(1500);
@@ -91,14 +95,14 @@ public class DiscardReasonMaster extends BasePage {
      */
     public boolean onScreen() {
         if (!page.url().toLowerCase().contains("discardreason")) return false;
-        return Boolean.TRUE.equals(page.evaluate("() => { " + BY_LABEL + " return !!byLabel(/remark/i); }"));
+        return Boolean.TRUE.equals(page.evaluate("() => { " + BY_LABEL + " return !!byLabel(" + DESC_RE + "); }"));
     }
 
     /** The wrong-page signature: a generic commonmaster <b>Code* + Store*</b> form and no Remark. */
     public boolean showsCodeStoreLeftover() {
         return Boolean.TRUE.equals(page.evaluate("() => { " + BY_LABEL
                 + " const hasStore=[...document.querySelectorAll('select')].some(s=>s.offsetParent!==null && (s.getAttribute('ng-model')||'')==='StoreId');"
-                + " return hasStore && !byLabel(/remark/i); }"));
+                + " return hasStore && !byLabel(" + DESC_RE + "); }"));
     }
 
     /** Every visible form field with its label + ng-model — evidence of what the app actually served. */
@@ -120,7 +124,7 @@ public class DiscardReasonMaster extends BasePage {
         lastRemark = REMARKS[(int) (Math.abs(System.nanoTime()) % REMARKS.length)];
         Object r = page.evaluate("(a) => { const A=window.angular; " + BY_LABEL
                 + " const fill=(e,v)=>{ if(!e) return '(no field)'; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); return v+' [ng='+(e.getAttribute('ng-model')||'?')+']'; };"
-                + " const cd=fill(byLabel(/^code/i), a.code); const rm=fill(byLabel(/remark/i), a.remark);"
+                + " const cd=fill(byLabel(/^code/i), a.code); const rm=fill(byLabel(" + DESC_RE + "), a.remark);"
                 + " return 'Code='+cd+' | Remark='+rm; }",
                 java.util.Map.of("code", code, "remark", lastRemark));
         waitForAngular(600);
@@ -167,7 +171,7 @@ public class DiscardReasonMaster extends BasePage {
                 // the clean name; fillDetails() already wrote the un-suffixed value, so re-push the suffixed one.
                 lastRemark = lastRemark + " " + (Math.abs(System.nanoTime()) % 10000);
                 page.evaluate("(v) => { const A=window.angular; " + BY_LABEL
-                        + " const e=byLabel(/remark/i); if(!e) return; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); }",
+                        + " const e=byLabel(" + DESC_RE + "); if(!e) return; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); }",
                         lastRemark);
             }
             page.evaluate("() => { window.__drToasts=[]; document.querySelectorAll('.toast-message,.toast').forEach(t=>t.remove()); }");

@@ -44,9 +44,8 @@ public class ApplicableOn extends DevHisBase {
                 "&#9888; Creates a REAL applicable on: enter Code and Remark, then Submit.");
 
         String counter = System.getProperty("counter", COUNTER_FOR_MENU);
-        String stamp = String.format("%05d", Math.abs(System.nanoTime() % 100000));
-        String code = System.getProperty("code", "APO" + stamp);
-        String remark = System.getProperty("remark", "Auto applicable on " + stamp);
+        String pinnedCode = System.getProperty("code", "");
+        String pinnedRemark = System.getProperty("remark", "");
         // Distinct from the remark on purpose: the form carries two description boxes, and identical
         // values would hide one being written into the other.
 
@@ -88,20 +87,40 @@ public class ApplicableOn extends DevHisBase {
             return;
         }
 
-        // 2) Code + Remark
-        String entry = tor.enterDetails(code, remark);
-        boolean entered = tor.detailsEntered(code, remark);
+        // 2) + 3) Code + Remark, Submit — a pinned -Dcode= is tried once as given; an auto-generated code
+        // is retried with a freshly regenerated stamp on "already exists" (this screen's own configuration
+        // masters reject a duplicate, and a 5-digit stamp drawn from a 100,000-value range collides often
+        // enough across the long history of runs against the same environment — confirmed live: the very
+        // first stamp tried landed on a code an earlier run had already created).
+        final int MAX_ATTEMPTS = pinnedCode.isEmpty() ? 5 : 1;
+        String code = "", remark = "", entry = "", toast = "";
+        boolean entered = false, ok = false;
+        int used = 0;
+        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+            used++;
+            String stamp = String.format("%05d", Math.abs((System.nanoTime() + attempt * 104729L) % 100000));
+            code = !pinnedCode.isEmpty() ? pinnedCode : "APO" + stamp;
+            remark = !pinnedRemark.isEmpty() ? pinnedRemark : "Auto applicable on " + stamp;
+
+            entry = tor.enterDetails(code, remark);
+            entered = tor.detailsEntered(code, remark);
+
+            toast = tor.submitAndGetToast();
+            ok = com.kpj.pages.ApplicationConfiguration_page.Inventory_page.ApplicableOn.isSuccess(toast);
+            String tl = toast == null ? "" : toast.toLowerCase();
+            boolean exists = tl.contains("already") || tl.contains("exist");
+            if (ok || !exists) break;
+            System.out.println("ApplicableOn: attempt " + used + " code=" + code + " — \"" + toast + "\" — regenerating and retrying");
+        }
+
         step(page, "Enter code and remark",
                 "Enter the Code " + code + " and the Remark " + remark,
                 "Both are entered",
                 (entered
                     ? "PASSES because each box accepted its own value and read it back: " + entry
-                    : "FAILS because a value did not land in its own field: " + entry),
+                    : "FAILS because a value did not land in its own field: " + entry)
+                    + (used > 1 ? "  [code regenerated " + (used - 1) + "x after 'already exists']" : ""),
                 entered ? "PASS" : "FAIL");
-
-        // 3) Submit -> toast
-        String toast = tor.submitAndGetToast();
-        boolean ok = com.kpj.pages.ApplicationConfiguration_page.Inventory_page.ApplicableOn.isSuccess(toast);
 
         boolean noMessage = !ok && toast != null && toast.toLowerCase().contains("message not found");
         boolean inList = tor.codeInList(code, remark);

@@ -65,10 +65,14 @@ public class Diagnosis extends BasePage {
                 // EXACT "Nursing" — "Nursing Station" is a different module and a prefix match hits it first.
                 page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim(); const a=[...document.querySelectorAll('a')].find(x=>/^\\s*nursing\\s*$/i.test(norm(x.textContent)) && x.offsetParent!==null && (x.getAttribute('href')||'')==='#'); if(a) a.click(); }");
                 waitForAngular(1200);
-                // The submenu can take a moment to actually render its child links after the toggle click —
-                // poll for ANY visible link before trusting the "not found" result.
+                // The submenu can take a moment to actually render its child links after the toggle click. The
+                // OLD check here ("more than 3 visible links exist") was always true before Nursing was even
+                // clicked — Application Configuration's own already-expanded list alone has 20+ entries — so it
+                // gave zero real wait and the "Diagnosis" search right after it raced the Nursing submenu's own
+                // mount. Wait for a genuine Nursing-only child (this screen's own "Diagnosis" link) instead.
                 try {
-                    page.waitForFunction("() => [...document.querySelectorAll('a[href]')].filter(a=>a.offsetParent!==null).length > 3",
+                    page.waitForFunction("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
+                            + " return [...document.querySelectorAll('a[href]')].some(x=>/^\\s*diagnosis\\s*$/i.test(norm(x.textContent)) && x.offsetParent!==null); }",
                             null, new Page.WaitForFunctionOptions().setTimeout(8000));
                 } catch (Exception ignore) { System.out.println("Diagnosis.nav: Nursing submenu did not expand in time (attempt " + (attempt + 1) + ")"); }
                 // EXACT text match on a VISIBLE link ONLY — a loose match can pick up a sibling screen like
@@ -111,13 +115,20 @@ public class Diagnosis extends BasePage {
      * CommonMaster-family header text can show the pre-selected Form Name rather than the menu label, per the
      * {@code Patient_page.Payor} / {@code Patient_page.CampType} lesson — so field presence + URL are the
      * primary signal, with the header as a secondary hint only).
+     *
+     * <p>Confirmed live 2026-12-07: the real Diagnosis screen's own header container actually carries the WHOLE
+     * top banner text ("Diagnosis (vv2026.12.06.629.1) Welcome: ..."), not a bare "Diagnosis" — an exact-string
+     * match against that container was never going to pass even on the correct screen. Compared only against the
+     * part before the version parenthesis (still an EXACT match there, so "Diagnosis Set"/"Diagnosis Complexity
+     * Category" siblings are still correctly rejected).</p>
      */
     public boolean onScreen() {
         Object r = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
                 + " const hdr=norm((document.querySelector('.content-header,.main-header,h1,section.content-header')||{}).textContent||'');"
+                + " const hdrTitle=norm(hdr.split('(')[0]);"
                 + " const urlOk=/diagnosis/i.test((location.hash||'').replace(/\\s+/g,''));" + FIND_FIELDS
                 + " if(codeEl && remEl) return true;"
-                + " if(/^\\s*diagnosis\\s*$/i.test(hdr)) return true;"
+                + " if(/^\\s*diagnosis\\s*$/i.test(hdrTitle)) return true;"
                 + " return urlOk && [...document.querySelectorAll('button,a,input[type=button]')].some(x=>/^\\s*add\\s*$/i.test(norm(x.textContent||x.value)) && x.offsetParent!==null); }");
         return Boolean.TRUE.equals(r);
     }

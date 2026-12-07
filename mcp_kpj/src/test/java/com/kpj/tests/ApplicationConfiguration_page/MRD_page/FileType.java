@@ -10,7 +10,8 @@ import com.kpj.pages.LoginPage;
  *
  * <ol>
  *   <li>Open <b>Application Configuration</b> → <b>MRD</b> → <b>File Type</b>.</li>
- *   <li>Enter <b>Code*</b> and <b>Remark*</b> (the mandatory Form Name* select arrives pre-selected).</li>
+ *   <li>Enter <b>Code*</b>, <b>Remark*</b> and <b>MRD File Discard Duration (Year)*</b> (1-100; the mandatory
+ *       Form Name* select arrives pre-selected).</li>
  *   <li>Click <b>Submit</b> ({@code fnIUDCommonMaster}); the toast must be a SUCCESS message — any other message
  *       fails the step.</li>
  * </ol>
@@ -55,8 +56,8 @@ public class FileType extends DevHisBase {
 
         String details = ft.fillDetails();
         boolean detOk = details.contains("Code=FT") && !details.contains("(no field)");
-        step(page, "Enter Code and Remark", "Enter Code* (unique) and Remark*",
-                "Code and Remark are entered", details + " | Form Name: " + formName, detOk ? "PASS" : "FAIL");
+        step(page, "Enter Code, Remark and Discard Duration", "Enter Code* (unique), Remark* and MRD File Discard Duration (Year)* (1-100)",
+                "Code, Remark and Discard Duration are entered", details + " | Form Name: " + formName, detOk ? "PASS" : "FAIL");
 
         String toast = ft.submitAndGetToast();
         String tl = toast == null ? "" : toast.toLowerCase();
@@ -75,6 +76,7 @@ public class FileType extends DevHisBase {
 
         addSummary("Code", ft.lastCode);
         addSummary("Remark", ft.lastRemark);
+        addSummary("Discard Duration (Year)", ft.lastDuration);
         addSummary("Form Name", formName);
         addSummary("Route", "#/FileType (inline-add)");
         addSummary("Result", ok ? toast

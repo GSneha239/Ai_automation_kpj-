@@ -266,13 +266,27 @@ public class AdverseDrugReaction extends BasePage {
      * <p>Deliberately stricter than "the model holds the MRN": the MRN in the model is just the value
      * typed in, so matching on it alone reported a patient as attached while the app still refused to save
      * with "Please Select Patient!". A name or patient id is what proves the lookup actually resolved.</p>
+     *
+     * <p>Two sharper misses, found live: the server's own rejection reads "No patient found for this MRN
+     * and registration type!" — which does NOT contain the literal substring "not found" ("no patient
+     * <i>found</i>" has "patient" between "no" and "found") — so the early-out never caught it. And
+     * {@code patientid=undefined} (the field present but unresolved) still contains the substring
+     * "patientid=", so the old check passed it as attached. Both are matched now: the whole message is
+     * checked for "no patient found", and each of firstname/patientname/patientid must carry a real value,
+     * not "undefined"/"null"/empty.</p>
      */
     public boolean patientAttached() {
         if (lastFormSearch == null || lastFormSearch.isEmpty()) return false;
         String s = lastFormSearch.toLowerCase();
-        if (s.contains("not found")) return false;
-        return s.contains("patient: mrno=")
-                && (s.contains("firstname=") || s.contains("patientname=") || s.contains("patientid="));
+        if (s.contains("not found") || s.contains("no patient found")) return false;
+        if (!s.contains("patient: mrno=")) return false;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(firstname|patientname|patientid)=([^,|]*)").matcher(s);
+        while (m.find()) {
+            String v = m.group(2).trim();
+            if (!v.isEmpty() && !v.equals("undefined") && !v.equals("null") && !v.equals("0")) return true;
+        }
+        return false;
     }
 
     /** The MRN that actually attached, and a note of everything tried on the way. */
@@ -406,10 +420,31 @@ public class AdverseDrugReaction extends BasePage {
 
     // ---- fields ------------------------------------------------------------
 
-    /** Select the <b>drug administered</b> — its list is populated from the patient, so it is polled. */
+    /**
+     * Select the <b>medicine</b> ({@code AdverseDrugReaction.drugid}) — NOT the "Drug Administer By" employee
+     * dropdown ({@code DrugAdministerByid}), which an earlier, looser regex (matching "administer") picked
+     * instead, leaving the real medicine field untouched and Save answering "Please select a medicine from
+     * the prescription records!".
+     *
+     * <p>The default Medicine Source is <b>Prescription Records</b>, whose medicine list is empty — and its
+     * panel hidden ({@code ng-show}) — for a patient with no prescription history ("No prescription records
+     * found for this patient. Use Drug List or Manual Entry.", confirmed live). {@code drugid} exists in the
+     * DOM in that state but is not visible, so a Playwright pick on it silently finds nothing. Switching to
+     * <b>Drug List</b> first reveals the full catalogue (742 options, confirmed live) regardless of the
+     * patient's prescription history, so this works for any attached patient.</p>
+     *
+     * <p>{@code drugid} also sits OUTSIDE the Save-owning panel that {@link #JS}'s scoped {@code findSelect}
+     * searches (confirmed live: the Medicine Source panel is a sibling further up the DOM, not a descendant
+     * of the node {@code formScope()} walks to from Save) — the same shape of miss as the MRN box needing
+     * {@code findInputAnywhere}. It is searched document-wide here instead.</p>
+     */
     public String selectDrugAdministered() {
+        page.evaluate("() => { const r=[...document.querySelectorAll('input[type=radio]')]"
+                + " .find(x=>/medicinesource/i.test(x.getAttribute('ng-model')||'') && /^list$/i.test(x.value||''));"
+                + " if(r && !r.checked) r.click(); }");
+        waitForAngular(800);
         Object r = page.evaluate("() => new Promise(async resolve => {" + JS
-                + " const e=findSelect('drug|medicine|administer', 'severity|recorded');"
+                + " const e=[...document.querySelectorAll('select')].find(s=>vis(s) && /drugid/i.test(s.getAttribute('ng-model')||''));"
                 + " if(!e){ resolve('(no-field)'); return; }"
                 + " const which='['+(e.getAttribute('ng-model')||'?')+']';"
                 + " resolve(await pickEl(e)+' '+which); })");

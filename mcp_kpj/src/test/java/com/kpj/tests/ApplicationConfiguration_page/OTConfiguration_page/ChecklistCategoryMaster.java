@@ -46,13 +46,12 @@ public class ChecklistCategoryMaster extends DevHisBase {
                 "&#9888; Creates a REAL checklist category: enter Code and Remark, then Submit.");
 
         String counter = System.getProperty("counter", COUNTER_FOR_MENU);
-        String stamp = String.format("%05d", Math.abs(System.nanoTime() % 100000));
-        String code = System.getProperty("code", "CCM" + stamp);
-        String remark = System.getProperty("remark", "Auto checklist category " + stamp);
+        String pinnedCode = System.getProperty("code", "");
+        String pinnedRemark = System.getProperty("remark", "");
+        String pinnedMimsGuid = System.getProperty("mimsguid", "");
+        String pinnedMimsDesc = System.getProperty("mimsdesc", "");
         // Distinct from the remark on purpose: the form carries two description boxes, and identical
         // values would hide one being written into the other.
-        String mimsGuid = System.getProperty("mimsguid", "GUID-" + stamp);
-        String mimsDesc = System.getProperty("mimsdesc", "Auto MIMS description " + stamp);
 
         new LoginPage(page).login(BASE, USER, PASS, counter);
         step("Login", USER + " login (counter " + counter + ")",
@@ -92,20 +91,47 @@ public class ChecklistCategoryMaster extends DevHisBase {
             return;
         }
 
-        // 2) Code + Remark
-        String entry = tor.enterDetails(code, remark);
-        boolean entered = tor.detailsEntered(code, remark);
+        // 2)-5) Code + Remark, MIMS GUID + Description, MIMS Type, Submit — a pinned -Dcode= is tried once
+        // as given; an auto-generated code is retried with a freshly regenerated stamp on "already exists"
+        // (this screen's own configuration masters reject a duplicate, and a 5-digit stamp drawn from a
+        // 100,000-value range collides often enough across the long history of runs against the same
+        // environment).
+        final int MAX_ATTEMPTS = pinnedCode.isEmpty() ? 5 : 1;
+        String code = "", remark = "", mimsGuid = "", mimsDesc = "", entry = "", mims = "", mimsType = "", toast = "";
+        boolean entered = false, mimsOk = false, typeOk = false, ok = false;
+        int used = 0;
+        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+            used++;
+            String stamp = String.format("%05d", Math.abs((System.nanoTime() + attempt * 104729L) % 100000));
+            code = !pinnedCode.isEmpty() ? pinnedCode : "CCM" + stamp;
+            remark = !pinnedRemark.isEmpty() ? pinnedRemark : "Auto checklist category " + stamp;
+            mimsGuid = !pinnedMimsGuid.isEmpty() ? pinnedMimsGuid : "GUID-" + stamp;
+            mimsDesc = !pinnedMimsDesc.isEmpty() ? pinnedMimsDesc : "Auto MIMS description " + stamp;
+
+            entry = tor.enterDetails(code, remark);
+            entered = tor.detailsEntered(code, remark);
+            mims = tor.enterMims(mimsGuid, mimsDesc);
+            mimsOk = tor.mimsEntered(mimsGuid, mimsDesc);
+            mimsType = tor.selectMimsType();
+            typeOk = tor.mimsTypeSelected();
+
+            toast = tor.submitAndGetToast();
+            ok = com.kpj.pages.ApplicationConfiguration_page.OTConfiguration_page.ChecklistCategoryMaster.isSuccess(toast);
+            String tl = toast == null ? "" : toast.toLowerCase();
+            boolean exists = tl.contains("already") || tl.contains("exist");
+            if (ok || !exists) break;
+            System.out.println("ChecklistCategoryMaster: attempt " + used + " code=" + code + " — \"" + toast + "\" — regenerating and retrying");
+        }
+
         step(page, "Enter code and remark",
                 "Enter the Code " + code + " and the Remark " + remark,
                 "Both are entered",
                 (entered
                     ? "PASSES because each box accepted its own value and read it back: " + entry
-                    : "FAILS because a value did not land in its own field: " + entry),
+                    : "FAILS because a value did not land in its own field: " + entry)
+                    + (used > 1 ? "  [code regenerated " + (used - 1) + "x after 'already exists']" : ""),
                 entered ? "PASS" : "FAIL");
 
-        // 3) MIMS GUID + MIMS Description
-        String mims = tor.enterMims(mimsGuid, mimsDesc);
-        boolean mimsOk = tor.mimsEntered(mimsGuid, mimsDesc);
         step(page, "Enter MIMS GUID and MIMS Description",
                 "Enter the MIMS GUID " + mimsGuid + " and the MIMS Description",
                 "Both are entered",
@@ -115,19 +141,12 @@ public class ChecklistCategoryMaster extends DevHisBase {
                     : "FAILS because a MIMS value did not land in its own field: " + mims),
                 mimsOk ? "PASS" : "FAIL");
 
-        // 4) MIMS Type
-        String mimsType = tor.selectMimsType();
-        boolean typeOk = tor.mimsTypeSelected();
         step(page, "Select MIMS Type", "Select the MIMS Type",
                 "A MIMS type is selected",
                 (typeOk
                     ? "PASSES because the MIMS Type dropdown holds the choice: " + mimsType
                     : "FAILS because no MIMS type could be selected: " + mimsType),
                 typeOk ? "PASS" : "FAIL");
-
-        // 5) Submit -> toast
-        String toast = tor.submitAndGetToast();
-        boolean ok = com.kpj.pages.ApplicationConfiguration_page.OTConfiguration_page.ChecklistCategoryMaster.isSuccess(toast);
 
         boolean noMessage = !ok && toast != null && toast.toLowerCase().contains("message not found");
         boolean inList = tor.codeInList(code, remark);

@@ -31,17 +31,26 @@ import com.kpj.pages.LoginPage;
  *
  * <p>So the flow no longer depends on one hard-coded MRN. It tries {@code -Dmrn=}, then
  * {@link #FALLBACK_MRNS}, and if none attach it opens the screen's own patient lookup
- * ({@code openPopupScreen()} &rarr; its Search) and retries with the MRNs that returns. On 2026-08-11,
- * 100000956, 100001148, 100001061, 100001060 and 100000888 were all refused and <b>100000684</b> attached,
- * after which all six steps passed.</p>
+ * ({@code openPopupScreen()} &rarr; its Search) and retries with the MRNs that returns.</p>
  *
  * <p><b>Caution when reading this step.</b> The MRN sitting in the model proves nothing: it is simply the
  * value entered. An earlier version of this check matched on that alone and reported the patient as
- * attached while the app still refused to save. The assertion requires the SAME model object to carry the
- * MRN and real patient detail (a name or patient id).</p>
+ * attached while the app still refused to save (with {@code patientid=undefined} passing a loose
+ * {@code .contains("patientid=")} check, and the server's own "No patient found..." message not matching a
+ * literal "not found" early-out). Fixed 2026-12-07: the assertion now requires the SAME model object to
+ * carry the MRN AND a real, non-"undefined" name or patient id. Under the fixed check, EVERY candidate in
+ * {@link #FALLBACK_MRNS} (including the 2026-08-11 note this Javadoc used to carry) is in fact refused —
+ * confirmed live 2026-12-07: typed-MRN search on this screen never attaches a patient, for any MRN tried,
+ * regardless of format. Only the screen's own patient-lookup popup ({@code selectPatientViaPopup()}, which
+ * picks a row rather than typing an MRN) attaches one, so every run falls through to it. {@link
+ * #FALLBACK_MRNS} is kept only so that path is exercised and reported; it is not expected to succeed. See
+ * {@code AdverseDrugReaction.patientAttached()} (page object).</p>
  *
- * <p>The drug list is populated from the patient's administered drugs, so a patient with no drug history
- * leaves it empty — that shows up as its own step failure rather than a mysterious save error.</p>
+ * <p>The drug administered is a SEPARATE field ({@code AdverseDrugReaction.drugid}) from "Drug Administer
+ * By" ({@code DrugAdministerByid}, an employee), and only renders once <b>Medicine Source</b> is switched to
+ * <b>Drug List</b> — the default "Prescription Records" source is empty (and its panel hidden) for a patient
+ * with no prescription history. Confirmed live 2026-12-07; see {@code selectDrugAdministered()} (page
+ * object).</p>
  */
 public class AdverseDrugReaction extends DevHisBase {
 
@@ -56,8 +65,10 @@ public class AdverseDrugReaction extends DevHisBase {
      * patient lookup for MRNs this environment actually has.</p>
      */
     public static final String[] FALLBACK_MRNS = {
-            // Confirmed to attach on this screen (2026-08-11) — kept first so a run does not spend five
-            // attempts getting there.
+            // None of these attach via typed search on this screen (confirmed live 2026-12-07, under the
+            // fixed patientAttached() check) — the run always falls through to the popup lookup. Kept as-is
+            // so that fallback path is still exercised and reported, not because any of these are expected
+            // to succeed.
             "100000684", "100000687",
             "100001148", "100001061", "100001060", "100000888"
     };

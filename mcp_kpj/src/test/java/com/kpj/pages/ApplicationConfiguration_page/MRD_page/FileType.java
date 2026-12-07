@@ -14,7 +14,10 @@ import com.microsoft.playwright.Page;
  * <p>This is the shared generic <b>commonmaster</b> form ({@code <form name="myCommonMasterForm"
  * ng-submit="fnIUDCommonMaster()">}), same as the Nursing Advise/Allergy/Bifocals screens. It also carries a
  * mandatory <b>Form Name*</b> select (which arrives pre-selected — {@link #ensureFormName()} only intervenes if it
- * is empty) plus optional MIMS GUID / Description / Type and MRDFileDiscardDuration, none of which the save needs.</p>
+ * is empty) and a mandatory <b>MRD File Discard Duration (Year)*</b> number field ({@code
+ * commonmaster.MRDFileDiscardDuration}, 1-100) that {@link #fillDetails()} fills with a random value in range —
+ * confirmed live 2026-12-07 that Submit rejects with "MRD File Discard Duration (Year): 1 - 100!" when it is left
+ * blank, despite the field carrying no visible asterisk coupling in the old Javadoc assumption.</p>
  *
  * <p>NB the <b>Form Name*</b> select carries <b>no ng-model</b>, so it is addressed positionally by its label
  * rather than by model, and the Submit button has no {@code ng-click} — the save is the form's {@code ng-submit}.</p>
@@ -24,7 +27,7 @@ public class FileType extends BasePage {
     public FileType(Page page) { super(page); }
 
     public static final String ROUTE = "#/FileType";
-    public String lastCode = "", lastRemark = "";
+    public String lastCode = "", lastRemark = "", lastDuration = "";
     /** Screenshot taken while the success toast was still visible (toastr auto-dismisses). */
     public byte[] toastPng;
 
@@ -109,16 +112,20 @@ public class FileType extends BasePage {
 
     // ---- form ------------------------------------------------------------
 
-    /** Enter <b>Code*</b> ({@code commonmaster.Code}) and <b>Remark*</b> ({@code commonmaster.Description}). */
+    /**
+     * Enter <b>Code*</b> ({@code commonmaster.Code}), <b>Remark*</b> ({@code commonmaster.Description}) and the
+     * mandatory <b>MRD File Discard Duration (Year)*</b> ({@code commonmaster.MRDFileDiscardDuration}, 1-100).
+     */
     public String fillDetails() {
         String code = "FT" + String.format("%05d", Math.abs(System.nanoTime() % 100000));
         lastCode = code;
         lastRemark = REMARKS[(int) (Math.abs(System.nanoTime()) % REMARKS.length)];
+        lastDuration = String.valueOf(1 + (int) (Math.abs(System.nanoTime()) % 100));
         Object r = page.evaluate("(a) => { const A=window.angular;"
                 + " const set=(ng,v)=>{ const e=[...document.querySelectorAll(\"input[ng-model='\"+ng+\"'],textarea[ng-model='\"+ng+\"']\")].find(x=>x.offsetParent!==null); if(!e) return '(no field)'; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); return v; };"
-                + " const cd=set('commonmaster.Code', a.code); const rm=set('commonmaster.Description', a.remark);"
-                + " return 'Code='+cd+' | Remark='+rm; }",
-                java.util.Map.of("code", code, "remark", lastRemark));
+                + " const cd=set('commonmaster.Code', a.code); const rm=set('commonmaster.Description', a.remark); const du=set('commonmaster.MRDFileDiscardDuration', a.duration);"
+                + " return 'Code='+cd+' | Remark='+rm+' | Duration='+du; }",
+                java.util.Map.of("code", code, "remark", lastRemark, "duration", lastDuration));
         waitForAngular(600);
         return r == null ? "" : r.toString();
     }
@@ -140,18 +147,18 @@ public class FileType extends BasePage {
         String last = "";
         for (int attempt = 0; attempt < 3; attempt++) {
             waitForAngular(500);
-            Object res = page.evaluate("(a) => { const A=window.angular; const code=a.code, desc=a.remark;"
+            Object res = page.evaluate("(a) => { const A=window.angular; const code=a.code, desc=a.remark, dur=a.duration;"
                     + " const setInp=(ng,v)=>{ const e=[...document.querySelectorAll(\"[ng-model='\"+ng+\"']\")].find(x=>x.offsetParent!==null); if(!e) return; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); };"
-                    + " setInp('commonmaster.Code', code); setInp('commonmaster.Description', desc);"
+                    + " setInp('commonmaster.Code', code); setInp('commonmaster.Description', desc); setInp('commonmaster.MRDFileDiscardDuration', dur);"
                     + " let handlerName=null; const f=[...document.querySelectorAll('form')].find(x=>x.getAttribute('ng-submit'));"
                     + " if(f){ const m=(f.getAttribute('ng-submit')||'').match(/([A-Za-z_$][\\w$]*)\\s*\\(/); handlerName=m?m[1]:null; }"
                     + " const seen=new Set(); let handlerScope=null;"
                     + " document.querySelectorAll('*').forEach(el=>{ try{ const s=A.element(el).scope(); if(!s||seen.has(s.$id)) return; seen.add(s.$id);"
-                    + "   if(s.commonmaster && typeof s.commonmaster==='object'){ if(code) s.commonmaster.Code=code; if(desc) s.commonmaster.Description=desc; }"
+                    + "   if(s.commonmaster && typeof s.commonmaster==='object'){ if(code) s.commonmaster.Code=code; if(desc) s.commonmaster.Description=desc; if(dur) s.commonmaster.MRDFileDiscardDuration=dur; }"
                     + "   if(handlerName && typeof s[handlerName]==='function' && !handlerScope) handlerScope=s; }catch(e){} });"
                     + " if(handlerScope && handlerName){ try{ handlerScope.$apply(function(){ handlerScope[handlerName](); }); }catch(e){ try{ handlerScope[handlerName](); }catch(e2){} } return 'invoked:'+handlerName; }"
                     + " const b=[...document.querySelectorAll('button[type=submit],input[type=submit],button')].find(x=>/^\\s*submit\\s*$/i.test((x.textContent||x.value||'').trim()) && x.offsetParent!==null); if(b){ b.id='__ftSubmit'; return 'click'; } return 'none'; }",
-                    java.util.Map.of("code", lastCode, "remark", lastRemark));
+                    java.util.Map.of("code", lastCode, "remark", lastRemark, "duration", lastDuration));
             System.out.println("FileType submit[" + attempt + "] => " + res);
             if ("click".equals(String.valueOf(res))) {
                 try { page.locator("#__ftSubmit").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(5000)); } catch (Exception ignore) { }

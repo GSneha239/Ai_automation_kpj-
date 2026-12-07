@@ -49,9 +49,9 @@ public class ProcedureChecklist extends DevHisBase {
         String counter = System.getProperty("counter", COUNTER_FOR_MENU);
         String stamp = String.format("%05d", Math.abs(System.nanoTime() % 100000));
         int seed = Integer.getInteger("seed", Integer.parseInt(stamp));
-        String code = System.getProperty("code", "PCL" + stamp);
+        String pinnedCode = System.getProperty("code", "");
         // The remark carries the same stamp, so a value landing in the wrong box shows in the report.
-        String remark = System.getProperty("remark", "Auto procedure checklist " + stamp);
+        String pinnedRemark = System.getProperty("remark", "");
 
         new LoginPage(page).login(BASE, USER, PASS, counter);
         step("Login", USER + " login (counter " + counter + ")",
@@ -98,9 +98,31 @@ public class ProcedureChecklist extends DevHisBase {
                     : "FAILS because no category could be selected: " + category),
                 categoryOk ? "PASS" : "FAIL");
 
-        // 4) Code + Remark
-        String entry = pc.enterCodeAndRemark(code, remark);
-        boolean entered = pc.codeAndRemarkEntered(code, remark);
+        // 4) + 5) Code + Remark, Submit — a pinned -Dcode= is tried once as given; an auto-generated code
+        // is retried with a freshly regenerated stamp on "already exists" (this screen's own configuration
+        // masters reject a duplicate, and a 5-digit stamp drawn from a 100,000-value range collides often
+        // enough across the long history of runs against the same environment).
+        final int MAX_ATTEMPTS = pinnedCode.isEmpty() ? 5 : 1;
+        String code = "", remark = "", entry = "", toast = "";
+        boolean entered = false, ok = false;
+        int used = 0;
+        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+            used++;
+            String retryStamp = String.format("%05d", Math.abs((System.nanoTime() + attempt * 104729L) % 100000));
+            code = !pinnedCode.isEmpty() ? pinnedCode : "PCL" + retryStamp;
+            remark = !pinnedRemark.isEmpty() ? pinnedRemark : "Auto procedure checklist " + retryStamp;
+
+            entry = pc.enterCodeAndRemark(code, remark);
+            entered = pc.codeAndRemarkEntered(code, remark);
+
+            toast = pc.submitAndGetToast();
+            ok = com.kpj.pages.ApplicationConfiguration_page.OTConfiguration_page.ProcedureChecklist.isSuccess(toast);
+            String tl = toast == null ? "" : toast.toLowerCase();
+            boolean exists = tl.contains("already") || tl.contains("exist");
+            if (ok || !exists) break;
+            System.out.println("ProcedureChecklist: attempt " + used + " code=" + code + " — \"" + toast + "\" — regenerating and retrying");
+        }
+
         step(page, "Enter code and remark",
                 "Enter the Code " + code + " and the Remark " + remark,
                 "Both are entered",
@@ -108,12 +130,10 @@ public class ProcedureChecklist extends DevHisBase {
                     ? "PASSES because each box accepted its OWN value and read it back: " + entry
                       + ". Each is addressed by its model's last segment, so the remark cannot be "
                       + "written over the code."
-                    : "FAILS because a value did not land in its own field: " + entry),
+                    : "FAILS because a value did not land in its own field: " + entry)
+                    + (used > 1 ? "  [code regenerated " + (used - 1) + "x after 'already exists']" : ""),
                 entered ? "PASS" : "FAIL");
 
-        // 5) Submit -> toast
-        String toast = pc.submitAndGetToast();
-        boolean ok = com.kpj.pages.ApplicationConfiguration_page.OTConfiguration_page.ProcedureChecklist.isSuccess(toast);
         boolean noMessage = !ok && toast != null && toast.toLowerCase().contains("message not found");
         boolean inList = pc.codeInList(code, remark);
         addSummary("List check", pc.lastListCheck);

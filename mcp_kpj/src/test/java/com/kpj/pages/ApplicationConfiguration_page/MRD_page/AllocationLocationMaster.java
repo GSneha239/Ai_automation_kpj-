@@ -7,16 +7,25 @@ import com.microsoft.playwright.Page;
  * Application Configuration &gt; MRD &gt; <b>Allocation Location Master</b> — configuration screen Page Object.
  *
  * <p>Flow: <b>Application Configuration</b> → <b>MRD</b> (submenu) → <b>Allocation Location Master</b>
- * ({@code #/AllocationLocationMaster}) → enter <b>Code*</b> + <b>Remark*</b> → <b>Submit</b> → success toast.
- * INLINE-ADD — no Add button; the form sits on the screen.</p>
+ * ({@code #/AllocationLocationMaster}) → enter <b>Code*</b> + <b>Description*</b> (shared {@code commonmaster}
+ * form, same family as e.g. Item Class — labelled "Description", not "Remark") → <b>Submit</b> → success toast
+ * ("Master Saved Successfully."). INLINE-ADD — no Add button; the form sits on the screen.</p>
  *
- * <p><b>Known site defect (observed 2026-08-04):</b> this route does not render its own screen. The hash changes
- * correctly, but the header still reads <b>"Transfer"</b> and the body is the leftover generic
- * {@code myCommonMasterForm} carrying <b>Code* + Store*</b> ({@code commonmaster.Code} + {@code StoreId}, the Store
- * list holding only {@code --Select--}) — with <b>no Remark field</b>. That Code+Store pair is the known
- * wrong-page signature on this app, so {@link #onScreen()} demands this screen's own <b>Remark</b> field rather
- * than trusting the URL: filling the leftover markup would otherwise "pass" the earlier steps and then fail at
- * Submit for an unexplained reason.</p>
+ * <p><b>Site defect worked around, NOT fixed in the app (observed 2026-08-04, re-diagnosed 2026-12-07):</b> an
+ * in-app SPA transition onto this route can leave an OLD screen's view mounted — the hash reads
+ * {@code #/AllocationLocationMaster} while the body still shows a leftover generic {@code myCommonMasterForm} from
+ * whatever screen ran right before it (seen as Code* + Store*, no Description/Remark field). {@link #onScreen()}
+ * therefore demands this screen's own <b>Description</b> field rather than trusting the URL.</p>
+ *
+ * <p><b>Do not "fix" the stale view with a real browser reload</b> ({@code page.navigate()}/{@code page.reload()}):
+ * confirmed live 2026-12-07 that a real reload logs the session out for real on this environment — the app's own
+ * "Reload page... you will be logged out of nHIS" banner is cosmetic noise here, not a vetoable confirm(): a
+ * Playwright-level reload proceeds regardless of which button the page-side watcher clicks, and every later menu
+ * lookup then fails because the session is gone (ends stuck on {@code /Account/Login}). The safe fix is this
+ * AngularJS app's OWN router: it uses <b>ui-router</b> ({@code $state}, not {@code $route}/{@code ngRoute}), and
+ * {@code $state.go('AllocationLocationMaster', {}, {reload:true})} forces a full state re-instantiation — new
+ * controller, fresh view — without any document navigation, confirmed live to replace the stale view and land on
+ * the real Code*+Description* form every time.</p>
  */
 public class AllocationLocationMaster extends BasePage {
 
@@ -48,6 +57,9 @@ public class AllocationLocationMaster extends BasePage {
           + " const flds=()=>[...document.querySelectorAll('input[type=text],input:not([type]),textarea')].filter(e=>e.offsetParent!==null && (e.getAttribute('ng-model')||'').indexOf('colFilter')<0 && (e.getAttribute('ng-model')||'').indexOf('grid.')<0);"
           + " const byLabel=re=>flds().find(e=>re.test(labelOf(e)));";
 
+    /** This screen's own description/remark field — labelled "Description" (shared commonmaster form), not "Remark". */
+    private static final String DESC_RE = "/description|remark/i";
+
     // ---- navigation ------------------------------------------------------
 
     public boolean navigateViaMenu() {
@@ -67,7 +79,7 @@ public class AllocationLocationMaster extends BasePage {
             catch (Exception e) { page.evaluate("() => { const a=document.getElementById('__alMenu'); if(a) a.click(); }"); }
             page.evaluate("() => { const e=document.getElementById('__alMenu'); if(e) e.removeAttribute('id'); }");
             try {
-                page.waitForFunction("() => { " + BY_LABEL + " return !!byLabel(/remark/i); }",
+                page.waitForFunction("() => { " + BY_LABEL + " return !!byLabel(" + DESC_RE + "); }",
                         null, new Page.WaitForFunctionOptions().setTimeout(20000));
             } catch (Exception ignore) { System.out.println("AllocationLocationMaster.nav: screen not confirmed (attempt " + (attempt + 1) + ")"); }
             waitForAngular(1500);
@@ -77,29 +89,21 @@ public class AllocationLocationMaster extends BasePage {
     }
 
     /**
-     * HARD navigation: load {@code BASE + ROUTE} as a real browser navigation (not an in-app menu click).
-     *
-     * <p>This screen renders perfectly when the URL is opened directly, but an in-app SPA transition from a
-     * previously-mounted commonmaster screen can leave the OLD view in the DOM — the hash reads
-     * {@code #/AllocationLocationMaster} while the body still shows the previous screen's Code + Store form. A full
-     * page load re-bootstraps Angular and always brings up the right view, so it is used as the fallback whenever
-     * the menu route does not confirm.</p>
+     * SOFT re-navigation via the app's own ui-router {@code $state} — NOT a real browser navigation. See the class
+     * note: a real {@code page.navigate()}/{@code page.reload()} here logs the session out for real, so a stale
+     * mounted view is cleared the safe way instead, by forcing this route's {@code $state} to reload in place.
      */
     public boolean navigateDirect() {
-        String url = com.kpj.core.DevHisBase.BASE + "/" + ROUTE;
-        System.out.println("AllocationLocationMaster.navigateDirect: " + url);
-        try { page.navigate(url, new Page.NavigateOptions().setWaitUntil(com.microsoft.playwright.options.WaitUntilState.DOMCONTENTLOADED).setTimeout(45000)); }
-        catch (Exception e) { System.out.println("navigateDirect: navigate failed - " + e.getMessage()); }
-        // A navigate() to a URL that differs only in the HASH does not reload the document — Angular never
-        // re-bootstraps and the previous view stays mounted. Force a real load so the route is resolved from
-        // scratch, exactly as opening the URL in a fresh tab does.
-        try { page.reload(new Page.ReloadOptions().setWaitUntil(com.microsoft.playwright.options.WaitUntilState.DOMCONTENTLOADED).setTimeout(45000)); }
-        catch (Exception e) { System.out.println("navigateDirect: reload failed - " + e.getMessage()); }
-        waitForAngular(2500);
+        System.out.println("AllocationLocationMaster.navigateDirect: $state.go(AllocationLocationMaster, reload:true)");
         try {
-            page.waitForFunction("() => { " + BY_LABEL + " return !!byLabel(/remark/i); }",
-                    null, new Page.WaitForFunctionOptions().setTimeout(30000));
-        } catch (Exception ignore) { System.out.println("navigateDirect: screen not confirmed after a direct load"); }
+            page.evaluate("() => { const el=document.querySelector('[ng-app]')||document.body; const inj=window.angular.element(el).injector();"
+                    + " const state=inj.get('$state'); state.go('AllocationLocationMaster', {}, {reload:true, inherit:false, notify:true}); }");
+        } catch (Exception e) { System.out.println("navigateDirect: $state.go failed - " + e.getMessage()); }
+        waitForAngular(1500);
+        try {
+            page.waitForFunction("() => { " + BY_LABEL + " return !!byLabel(" + DESC_RE + "); }",
+                    null, new Page.WaitForFunctionOptions().setTimeout(20000));
+        } catch (Exception ignore) { System.out.println("navigateDirect: screen not confirmed after $state.go"); }
         waitForAngular(1500);
         return onScreen();
     }
@@ -113,20 +117,20 @@ public class AllocationLocationMaster extends BasePage {
     }
 
     /**
-     * On the REAL Allocation Location Master screen — verified by its own <b>Remark</b> field, NOT the URL. The app
-     * routes the hash but leaves the previous screen mounted, and the leftover generic commonmaster markup has a
-     * Code field that a Code-only check would happily accept (see the class note).
+     * On the REAL Allocation Location Master screen — verified by its own <b>Description</b> field, NOT the URL.
+     * The app routes the hash but can leave the previous screen mounted, and the leftover generic commonmaster
+     * markup has a Code field that a Code-only check would happily accept (see the class note).
      */
     public boolean onScreen() {
         if (!page.url().toLowerCase().contains("allocationlocation")) return false;
-        return Boolean.TRUE.equals(page.evaluate("() => { " + BY_LABEL + " return !!byLabel(/remark/i); }"));
+        return Boolean.TRUE.equals(page.evaluate("() => { " + BY_LABEL + " return !!byLabel(" + DESC_RE + "); }"));
     }
 
-    /** The wrong-page signature: a generic commonmaster <b>Code* + Store*</b> form and no Remark. */
+    /** The wrong-page signature: a generic commonmaster <b>Code* + Store*</b> form and no Description/Remark. */
     public boolean showsCodeStoreLeftover() {
         return Boolean.TRUE.equals(page.evaluate("() => { " + BY_LABEL
                 + " const hasStore=[...document.querySelectorAll('select')].some(s=>s.offsetParent!==null && (s.getAttribute('ng-model')||'')==='StoreId');"
-                + " return hasStore && !byLabel(/remark/i); }"));
+                + " return hasStore && !byLabel(" + DESC_RE + "); }"));
     }
 
     /** Every visible form field with its label + ng-model — evidence of what the app actually served. */
@@ -141,14 +145,14 @@ public class AllocationLocationMaster extends BasePage {
 
     // ---- form ------------------------------------------------------------
 
-    /** Enter <b>Code*</b> and <b>Remark*</b>, located BY LABEL (this screen's ng-model prefix is not assumed). */
+    /** Enter <b>Code*</b> and <b>Description*</b> (this screen's "Remark"), located BY LABEL. */
     public String fillDetails() {
         String code = "AL" + String.format("%05d", Math.abs(System.nanoTime() % 100000));
         lastCode = code;
         lastRemark = REMARKS[(int) (Math.abs(System.nanoTime()) % REMARKS.length)];
         Object r = page.evaluate("(a) => { const A=window.angular; " + BY_LABEL
                 + " const fill=(e,v)=>{ if(!e) return '(no field)'; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); return v+' [ng='+(e.getAttribute('ng-model')||'?')+']'; };"
-                + " const cd=fill(byLabel(/^code/i), a.code); const rm=fill(byLabel(/remark/i), a.remark);"
+                + " const cd=fill(byLabel(/^code/i), a.code); const rm=fill(byLabel(" + DESC_RE + "), a.remark);"
                 + " return 'Code='+cd+' | Remark='+rm; }",
                 java.util.Map.of("code", code, "remark", lastRemark));
         waitForAngular(600);
@@ -195,7 +199,7 @@ public class AllocationLocationMaster extends BasePage {
                 // the clean name; fillDetails() already wrote the un-suffixed value, so re-push the suffixed one.
                 lastRemark = lastRemark + " " + (Math.abs(System.nanoTime()) % 10000);
                 page.evaluate("(v) => { const A=window.angular; " + BY_LABEL
-                        + " const e=byLabel(/remark/i); if(!e) return; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); }",
+                        + " const e=byLabel(" + DESC_RE + "); if(!e) return; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); }",
                         lastRemark);
             }
             page.evaluate("() => { window.__alToasts=[]; document.querySelectorAll('.toast-message,.toast').forEach(t=>t.remove()); }");

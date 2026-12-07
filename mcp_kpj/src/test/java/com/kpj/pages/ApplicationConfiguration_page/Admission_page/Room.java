@@ -122,7 +122,10 @@ public class Room extends BasePage {
     public String fillCodeAndRemark(int attempt) {
         String code = "RM" + String.format("%06d", Math.abs((System.nanoTime() + attempt * 7919L) % 1000000));
         lastCode = code;
-        lastRemark = REMARKS[attempt % REMARKS.length] + (attempt >= REMARKS.length ? " " + (attempt / REMARKS.length + 1) : "");
+        // A fixed pool of base names (even cycled with "2".."5" suffixes) runs out after enough runs against the
+        // same environment — every combination ends up already saved. Stamping each with the code's own unique
+        // digits keeps the remark reading like real data while guaranteeing it was never saved before.
+        lastRemark = REMARKS[attempt % REMARKS.length] + " " + code.substring(code.length() - 4);
         Object r = page.evaluate("(a) => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim(); const A=window.angular;"
                 + " const labelField=(labels)=>{ for(const label of labels){ const want=label.toLowerCase();"
                 + "   const lbls=[...document.querySelectorAll('label,.control-label,span,th,td,b')].filter(e=>e.offsetParent!==null && norm(e.textContent).replace(/\\*/g,'').trim().toLowerCase()===want);"

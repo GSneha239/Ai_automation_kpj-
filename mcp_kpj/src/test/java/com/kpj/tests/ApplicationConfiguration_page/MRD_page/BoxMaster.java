@@ -11,7 +11,8 @@ import com.kpj.pages.LoginPage;
  * <ol>
  *   <li>Open <b>Application Configuration</b> → <b>MRD</b> → <b>Box Master</b>.</li>
  *   <li>Click <b>Add</b> ({@code AddBoxMaster} → {@code #/add-BoxMaster}).</li>
- *   <li>Pick <b>Row*</b> and enter <b>Box Code*</b> + <b>Remark*</b>.</li>
+ *   <li>Pick <b>Rack*</b>, then <b>Row*</b> (its options load only after a Rack is picked), and enter
+ *       <b>Box Code*</b> + <b>Remark*</b>.</li>
  *   <li>Click <b>Submit</b> ({@code fnIUDBoxMaster}); the toast must be a SUCCESS message — any other message
  *       fails the step.</li>
  * </ol>
@@ -61,10 +62,11 @@ public class BoxMaster extends DevHisBase {
 
         String details = bm.fillDetails();
         boolean detOk = details.contains("BoxCode=BX") && !details.contains("(no field)")
-                && !details.contains("Row=(no-opt)") && !details.contains("model=?");
-        step(page, "Enter Row, Box Code and Remark",
-                "Pick Row* (from the Row Master list) and enter Box Code* (unique) + Remark*",
-                "Row, Box Code and Remark are entered", details, detOk ? "PASS" : "FAIL");
+                && !details.contains("Rack=(no-opt)") && !details.contains("Row=(no-opt)") && !details.contains("model=?");
+        step(page, "Enter Rack, Row, Box Code and Remark",
+                "Pick Rack* (Row's own list only loads once a Rack is picked), then Row* (from the Row Master "
+                        + "list) and enter Box Code* (unique) + Remark*",
+                "Rack, Row, Box Code and Remark are entered", details, detOk ? "PASS" : "FAIL");
 
         String toast = bm.submitAndGetToast();
         String tl = toast == null ? "" : toast.toLowerCase();
@@ -81,6 +83,7 @@ public class BoxMaster extends DevHisBase {
                     "A '... saved successfully' success toast is shown", actual, ok ? "PASS" : "FAIL");
         }
 
+        addSummary("Rack", bm.lastRack);
         addSummary("Row", bm.lastRow);
         addSummary("Box Code", bm.lastCode);
         addSummary("Remark", bm.lastRemark);
