@@ -33,3 +33,8 @@ dependency-reduced-pom.xml
 .backups/
 playwright-ts/playwright-report/
 playwright-ts/test-results/
+
+# Local review copies, backups and tool settings
+_claude_backup_*/
+_claude_staging/
+.claude/
