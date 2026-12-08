@@ -224,6 +224,7 @@ public class AddNurseCareReport extends BasePage {
     }
 
     public boolean fillSubjective(String text) { return fillTextarea("Report.subjectivedata", text); }
+    public boolean fillObjective(String text) { return fillTextarea("Report.objectivedata", text); }
     public boolean fillRecommendation(String text) { return fillTextarea("Report.recommendation", text); }
 
     private boolean fillTextarea(String ng, String text) {
@@ -275,7 +276,10 @@ public class AddNurseCareReport extends BasePage {
      * appear, the typed name stays in the box and <b>Add</b> adds it as a new entry. Returns a description and
      * records the outcome in {@link #sectionResult} / {@link #sectionOk}.
      */
-    public String fillSection(String section, String term, String preferRe) {
+    public String fillSection(String section, String term, String preferRe) { return fillSection(section, term, preferRe, term); }
+
+    /** {@link #fillSection(String, String, String)} with a different wording for the new entry: when the search for {@code term} suggests nothing, {@code newEntry} is typed and Added. */
+    public String fillSection(String section, String term, String preferRe, String newEntry) {
         Locator f = field(section);
         Locator input = f.locator("input[placeholder^='Search " + section + "']").first();
         int before = chips(section).size();
@@ -310,14 +314,15 @@ public class AddNurseCareReport extends BasePage {
             page.evaluate("() => { const e=document.getElementById('__ncPick'); if(e) e.removeAttribute('id'); }");
             how = suggested + " suggestion(s) appeared for \"" + term + "\"; picked \"" + picked + "\"";
         } else {
+            if (!newEntry.equals(term)) { try { input.fill(newEntry); waitForAngular(700); } catch (Exception ignore) { } }
             try { f.locator(".ncr-addbtn").first().click(new Locator.ClickOptions().setTimeout(5000)); }
             catch (Exception e) { System.out.println("AddNurseCareReport: Add click failed (" + section + ") - " + e.getMessage()); }
-            how = "no suggestion appeared for \"" + term + "\"; typed it as a new entry and clicked Add";
+            how = "no suggestion appeared for \"" + term + "\"; typed " + (newEntry.equals(term) ? "it" : "\"" + newEntry + "\"") + " as a new entry and clicked Add";
         }
         waitForAngular(800);
 
         List<String> after = chips(section);
-        String expect = suggested > 0 ? picked : term;
+        String expect = suggested > 0 ? picked : newEntry;
         boolean added = after.size() > before && after.stream().anyMatch(c -> c.equalsIgnoreCase(expect.trim()));
         String result = how + " -> " + section + " now holds: " + (after.isEmpty() ? "(none)" : after);
         sectionResult.put(section, result);
