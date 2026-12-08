@@ -10,6 +10,10 @@ package com.kpj.tests.Report_page.Report_Console;
  */
 public class Patient_Report extends ReportCategoryFlow {
 
+    // 51 reports (most run twice on "No Data Available"), plus waits while the app's loading cover is up after a heavy report,
+    // take hours: raise the framework's 45-minute watchdog for this test only, unless -Ddevhis.testTimeoutMin is given
+    static { if (System.getProperty("devhis.testTimeoutMin") == null) System.setProperty("devhis.testTimeoutMin", "300"); }
+
     public Patient_Report() { super("Report_ReportConsole_PatientReport"); }
 
     public static void main(String[] args) {
