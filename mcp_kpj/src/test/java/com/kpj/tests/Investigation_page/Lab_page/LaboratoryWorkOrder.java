@@ -38,6 +38,8 @@ import java.util.Set;
  * an order (Yes) and read it back.<br>
  * Reschedule: to a past date with no remark; back to the original date.</p>
  *
+ * <p>Last verified live on devhis, build v2026.12.07.637, 08/12/2026.</p>
+ *
  * <pre>
  *   mvn test "-Dtest=com.kpj.tests.Investigation_page.Lab_page.LaboratoryWorkOrder" -Ddevhis.postrun=off
  *   report: test-output/reports/Lab_LaboratoryWorkOrder.html
