@@ -103,6 +103,27 @@ public final class HtmlReport {
       "@media (max-width:760px){.header{padding:24px 18px}.header h1{font-size:22px}.container{padding:0 10px 40px}" +
       ".summary-table td:first-child,.details td:first-child{width:auto}th,td{padding:9px 10px;font-size:13px}}";
 
+    /** Plain reports only (presentation): drop the "Steps:" label and the "1." / "2." step numbers from a description; the wording itself is untouched. */
+    private static String unlabel(String s) {
+        if (s == null) return "";
+        String t = s.replaceFirst("^\\s*Steps:\\s*", "");
+        t = t.replaceAll("(^|\\s)\\d{1,2}\\.\\s+(?=\\S)", "$1");
+        return t.trim();
+    }
+
+    /**
+     * Presentation switch for reports whose scenarios are identified by their descriptive names only. A report file is "plain" when its name
+     * (with or without .html) appears in the comma-separated system property {@code devhis.report.plain}; every other report is untouched.
+     * Plain reports drop the row-number column, "Step N" captions, step_N.png labels and the defect counter.
+     */
+    private static boolean plain(String fileName) {
+        String v = System.getProperty("devhis.report.plain", "");
+        if (v.isBlank() || fileName == null) return false;
+        String f = fileName.replaceAll("(?i)\\.html$", "");
+        for (String x : v.split(",")) if (x.trim().replaceAll("(?i)\\.html$", "").equalsIgnoreCase(f)) return true;
+        return false;
+    }
+
     private static String badgeClass(String status) {
         String s = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
         if (s.equals("PASS")) return "pass";
@@ -125,6 +146,7 @@ public final class HtmlReport {
      */
     public static void writeTemplate(Path dir, String fileName, String title, String app, String module, String note, String testCase,
                                      String executed, String tester, List<String[]> detailRows, List<String[]> steps, List<String[]> knownDefects) {
+        final boolean plain = plain(fileName);
         long total = steps.size();
         long pass = count(steps, "PASS"), manual = count(steps, "MANUAL"), fail = count(steps, "FAIL"), blocked = count(steps, "BLOCKED"), skip = count(steps, "SKIPPED");
         String overall = fail > 0 ? "FAIL" : blocked > 0 ? "BLOCKED" : total == 0 ? "NOT RUN" : "PASS";
@@ -132,7 +154,7 @@ public final class HtmlReport {
         StringBuilder sum = new StringBuilder();
         sumRow(sum, "Test Case", esc(testCase));
         sumRow(sum, "Application URL", "<a href='" + escAttr(app) + "'>" + esc(app) + "</a>");
-        sumRow(sum, "Total Steps", String.valueOf(total));
+        sumRow(sum, plain ? "Total Scenarios" : "Total Steps", String.valueOf(total));
         sumRow(sum, "Passed", String.valueOf(pass));
         sumRow(sum, "Manual", String.valueOf(manual));
         sumRow(sum, "Failed", String.valueOf(fail));
@@ -143,13 +165,13 @@ public final class HtmlReport {
         StringBuilder rows = new StringBuilder(), gal = new StringBuilder();
         for (String[] s : steps) {
             boolean hasShot = s[6] != null && !s[6].isEmpty();
-            rows.append("<tr><td class='step-num'>").append(esc(s[0])).append("</td><td>").append(esc(s[1])).append("</td><td>").append(esc(s[2]))
+            rows.append("<tr>").append(plain ? "" : "<td class='step-num'>" + esc(s[0]) + "</td>").append("<td>").append(esc(s[1])).append("</td><td>").append(esc(plain ? unlabel(s[2]) : s[2]))
                 .append("</td><td>").append(esc(s[3])).append("</td><td>").append(esc(s[4])).append("</td><td><span class='status ")
                 .append(badgeClass(s[5])).append("'>").append(esc(s[5].toUpperCase(Locale.ROOT))).append("</span></td><td>")
-                .append(hasShot ? "<a href='#shot_" + esc(s[0]) + "'>step_" + esc(s[0]) + ".png</a>" : "&ndash;").append("</td></tr>");
-            if (hasShot) gal.append("<figure id='shot_").append(esc(s[0])).append("'><figcaption><span>Step ").append(esc(s[0])).append(" &mdash; ")
-                .append(esc(s[1])).append(" (step_").append(esc(s[0])).append(".png)</span> <a href='#top' class='back'>&uarr; back to top</a></figcaption>")
-                .append("<img alt='Step ").append(escAttr(s[0])).append(" - ").append(escAttr(s[1])).append("' src='data:image/png;base64,").append(s[6]).append("'></figure>");
+                .append(hasShot ? "<a href='#shot_" + esc(s[0]) + "'>" + (plain ? "View screenshot" : "step_" + esc(s[0]) + ".png") + "</a>" : "&ndash;").append("</td></tr>");
+            if (hasShot) gal.append("<figure id='shot_").append(esc(s[0])).append("'><figcaption><span>").append(plain ? "" : "Step " + esc(s[0]) + " &mdash; ")
+                .append(esc(s[1])).append(plain ? "" : " (step_" + esc(s[0]) + ".png)").append("</span> <a href='#top' class='back'>&uarr; back to top</a></figcaption>")
+                .append("<img alt='").append(plain ? "" : "Step " + escAttr(s[0]) + " - ").append(escAttr(s[1])).append("' src='data:image/png;base64,").append(s[6]).append("'></figure>");
         }
         if (rows.length() == 0) rows.append("<tr><td colspan='7'>No step was executed.</td></tr>");
 
@@ -162,7 +184,7 @@ public final class HtmlReport {
                     : st.equals("PASS") ? "Not reproduced by automation in this run (see the check's row)"
                     : st.equals("BLOCKED") ? "Automated check could not run (data missing)"
                     : st.equals("NOT AUTOMATED") ? "Manual observation only" : "Automated check did not complete";
-            defects.append("<tr><td>").append(d).append("</td><td><strong>").append(esc(k[0])).append("</strong></td><td><span class='source'>Manually observed</span> ")
+            defects.append("<tr>").append(plain ? "" : "<td>" + d + "</td>").append("<td><strong>").append(esc(k[0])).append("</strong></td><td><span class='source'>Manually observed</span> ")
                    .append(esc(k[1])).append("</td><td>").append(k[2] == null || k[2].isBlank() ? "&ndash;" : esc(k[2])).append("</td><td><span class='status ")
                    .append(badgeClass(st)).append("'>").append(esc(st)).append("</span><br><small>").append(meaning).append("</small></td></tr>");
         }
@@ -181,12 +203,12 @@ public final class HtmlReport {
                 + esc(tester == null || tester.isBlank() ? "-" : tester) + "</p></div>" +
             "<div class='container' id='top'>" + noteHtml +
             "<h2>Test Summary</h2><div class='table-wrap'><table class='summary-table'><tbody>" + sum + "</tbody></table></div>" +
-            "<h2>Execution Steps</h2><div class='table-wrap'><table class='steps'><thead><tr><th>#</th><th>Step Name</th><th>Description</th><th>Expected</th>" +
+            "<h2>" + (plain ? "Scenario Results" : "Execution Steps") + "</h2><div class='table-wrap'><table class='steps'><thead><tr>" + (plain ? "" : "<th>#</th>") + "<th>" + (plain ? "Scenario" : "Step Name") + "</th><th>" + (plain ? "Pre-conditions / Steps" : "Description") + "</th><th>Expected</th>" +
             "<th>Actual</th><th>Status</th><th>Screenshot</th></tr></thead><tbody>" + rows + "</tbody></table></div>" +
             (knownDefects.isEmpty() ? "" :
                 "<h2>Known Defects</h2><p class='legend'>Defects found by manual testing. They are <strong>not</strong> counted in the Test Summary above;"
                 + " the last column shows the result of the automated check that covers each one (FAIL there = confirmed by automation).</p>"
-                + "<div class='table-wrap'><table class='defects'><thead><tr><th>#</th><th>Defect</th><th>Manual observation</th><th>Automated check</th>"
+                + "<div class='table-wrap'><table class='defects'><thead><tr>" + (plain ? "" : "<th>#</th>") + "<th>Defect</th><th>Manual observation</th><th>Automated check</th>"
                 + "<th>Automated result</th></tr></thead><tbody>" + defects + "</tbody></table></div>") +
             (det.length() == 0 ? "" : "<h2>Execution Details</h2><div class='table-wrap'><table class='details'><tbody>" + det + "</tbody></table></div>") +
             "<h2>Screenshots</h2><div class='gallery'>" + (gal.length() == 0 ? "<p class='legend'>No screenshot was captured.</p>" : gal) + "</div>" +

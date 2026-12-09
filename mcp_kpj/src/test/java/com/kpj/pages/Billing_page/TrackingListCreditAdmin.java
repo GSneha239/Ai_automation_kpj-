@@ -58,6 +58,12 @@ public class TrackingListCreditAdmin extends BasePage {
     public boolean navigateViaMenu() {
         try { page.waitForFunction("() => window.angular", null, new Page.WaitForFunctionOptions().setTimeout(15000)); } catch (Exception ignore) { }
         boolean toggled = false;
+        // the side menu can start collapsed (build 2026.12.09): open it with the menu button first, as the recording did
+        if (!onScreen() && Boolean.TRUE.equals(page.evaluate("() => /sidenav-collapsed|sidebar-collapse/.test(document.body.className)"))) {
+            try { page.locator("a.sidenav-menu-btn, a.sidebar-toggle").first().click(new Locator.ClickOptions().setTimeout(4000)); } catch (Exception ignore) { }
+            toggled = true;
+            waitForAngular(1200);
+        }
         for (int i = 0; i < 6 && !onScreen(); i++) {
             Object r = page.evaluate("() => {" + JS
                     + " const link=[...document.querySelectorAll('a[href]')].filter(vis).find(x=>/^#\\/trackinglistforcc$/i.test(x.getAttribute('href')||''));"
