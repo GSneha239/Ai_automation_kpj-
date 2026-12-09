@@ -26,12 +26,15 @@ import java.util.regex.Pattern;
  *       ({@code ReturnItem.TypeOfReturn}: By Mistake, Others, None Remark - plus 51 "Auto type of return nnn" test rows); the With Transfer / Direct Transfer radios; <b>Get Issue</b>
  *       ({@code #GetIssue}, {@code OpenIssuedetailsList()}, needs the To Store); <b>Remarks*</b> ({@code ReturnItem.remark}, mandatory when the type is "Others"); <b>Save</b> ({@code IUDSave()}).</li>
  *   <li><b>Get Issue</b> opens the <b>Issue Item Search</b> dialog: its From / To stores (disabled) are the form's stores SWAPPED (the original transfer went To Store -&gt; From Store), an Issue Number box,
- *       <b>Search</b> ({@code SearchIssueItem()}, {@code ExecFlag GetIssuedItemSearch}) filling <b>Issue Item List</b> (ui-grid: Issuenumber | Issuedatetime | Patient Name | From Store Name | To Store Name/MRN |
- *       Totalamount | Totalmrp | Receivedby | Remark) and, below it, <b>Selected Item</b> (a table: tick {@code Itm.IsSelected} | Item Code | Item Name | Batch Code | Expiry Date | Available Stock | Conversion |
- *       Company Code | Selling Price | Purchase Rate). A click on an issue row fetches its items ({@code GetIssueStockItemList}) into Selected Item; <b>OK</b> ({@code OKClick()}) moves the ticked ones to the form
- *       ("Please Select Item !!!" when none is).</li>
- *   <li>The form's table (No | Item Name | Batch Code | Expiry Date | Transfer Quantity | Received Quantity | Available Stock | <b>Return Quantity</b> ({@code Itm.ReturnQuantity}, {@code RowTotal}) | Disc % |
- *       Disc Amt | Selling Price | Total Amount | delete).</li>
+ *       <b>Search</b> ({@code SearchIssueItem()}, {@code ExecFlag GetIssuedItemSearch}) filling <b>Issue Item List</b> (ui-grid: Select | Transfer Number | Transfer Date Time | From Store | To Store |
+ *       Total Amount | Received By | Remarks) and, below it, <b>Selected Item</b> (now headed "Item Batch List" on screen, and — confirmed live 2026-12-09 — now a ui-grid too, not a {@code <table>}: tick |
+ *       Transfer Number | Item Code | Item Name | Batch Code | Expiry Date | UOM | Transfer Qty | Received Qty | Previously Returned Qty | Pending Return Qty | Conversion Factor | WAC |
+ *       <b>Available Stock</b> | Total Pending Qty After Conversion — "Available Stock" DOES still exist, just scrolled past the grid's own horizontal scrollbar in a narrow viewport). A click on an issue
+ *       row fetches its items ({@code GetIssueStockItemList}) into Selected Item; <b>OK</b> ({@code OKClick()}) moves the ticked ones to the form ("Please Select Item !!!" when none is).</li>
+ *   <li>The form's table — confirmed live 2026-12-09 it is STILL a real {@code <table>}, but gained a leading "Transfer Number" column before Item Code (shifting every other fixed position by one) and
+ *       renamed "Return Quantity" to "Current Return Qty": Sr. No. | Transfer Number | Item Code | Item Name | Batch Code | Expiry Date | UOM | Transfer Qty | Received Qty | Previous Returned Qty |
+ *       <b>Current Return Qty</b> ({@code Itm.ReturnQuantity}, {@code RowTotal}) | Pending Return Qty | Conversion Factor | Disc % | Disc Amt | WAC | Total Amount | Available Stock | four more
+ *       "Total ... After Conversion" columns | delete.</li>
  *   <li><b>Save</b> ({@code ExecFlag ReturnItem}): a type and quantities above 0 are required; on ResultStatus 1 the screen opens the report (a new tab), toasts "Return Item added successfully" and goes to the
  *       Inventory list {@code #/ReturnItemList}.</li>
  * </ul>
@@ -74,9 +77,20 @@ public class ReturnItem extends BasePage {
           + "const vis=e=>!!e && !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);"
           + "const dlg=()=>[...document.querySelectorAll('.modal')].filter(vis).filter(m=>/Issue Item Search/.test(m.textContent)).pop() || null;"
           + "const dlgRows=()=>{ const m=dlg(); return m? [...m.querySelectorAll('.ui-grid-render-container-body .ui-grid-canvas .ui-grid-row')] : []; };"
-          + "const selTbl=()=>{ const m=dlg(); return m? [...m.querySelectorAll('table')].find(x=>/Item Code/.test(x.textContent) && x.querySelector('tbody')) : null; };"
-          + "const selRows=()=>{ const t=selTbl(); return t? [...t.querySelectorAll('tbody tr')].filter(r=>r.querySelector('input[type=checkbox]')) : []; };"
-          + "const mainTbl=()=>[...document.querySelectorAll('table')].find(x=>vis(x) && !x.closest('.modal') && /Return\\s+Quantity/.test(x.textContent));"
+          // Confirmed live 2026-12-09: "Selected Item" (headed "Item Batch List" on screen) is a ui-grid now, not
+          // a <table> — selGrid()/selRows() read it the same two-container way as dlgRows() / RecalledItemList's
+          // own grids: the viewport whose first row has MORE THAN 1 cell is the real data (a pinned checkbox-only
+          // viewport, when the grid splits one out, has exactly 1).
+          + "const selGrid=()=>{ const m=dlg(); return m? [...m.querySelectorAll('.ui-grid')].filter(vis).find(g=>/Item\\s*Code/.test(g.textContent)) : null; };"
+          + "const selHeads=()=>{ const g=selGrid(); return g? [...g.querySelectorAll('.ui-grid-header-cell')].map(h=>norm(h.textContent).toLowerCase()) : []; };"
+          + "const selRows=()=>{ const g=selGrid(); if(!g) return []; const vps=[...g.querySelectorAll('.ui-grid-viewport')].filter(vis);"
+          + "  const grouped=vps.map(v=>[...v.querySelectorAll('.ui-grid-row')]);"
+          + "  return grouped.find(rs=>rs.length && [...rs[0].querySelectorAll('.ui-grid-cell')].length>1) || (grouped[0]||[]); };"
+          // The form's OWN item table (below the Get Issue button) is STILL a real <table> — confirmed live
+          // 2026-12-09 its header row gained a leading "Transfer Number" column (shifting every fixed position by
+          // one) and renamed "Return Quantity" to "Current Return Qty".
+          + "const mainTbl=()=>[...document.querySelectorAll('table')].find(x=>vis(x) && !x.closest('.modal') && /Return\\s*Qty/i.test(x.textContent));"
+          + "const mainHeads=()=>{ const t=mainTbl(); return t? [...t.querySelectorAll('thead th, thead td')].map(h=>norm(h.textContent).toLowerCase()) : []; };"
           + "const mainRows=()=>{ const t=mainTbl(); return t? [...t.querySelectorAll('tbody tr')].filter(r=>r.querySelector('input[ng-model=\"Itm.ReturnQuantity\"]')) : []; };";
 
     private static final String PARENT = "Ancillary Services", GROUP = "CSSD";
@@ -262,18 +276,24 @@ public class ReturnItem extends BasePage {
         return out;
     }
 
-    /** The rows of Selected Item: Item Code, Item Name, Batch Code, Expiry Date, Available Stock, Conversion, Company Code, Selling Price, Purchase Rate. */
+    /**
+     * The rows of Selected Item (now headed "Item Batch List" on screen): Item Code, Item Name, Batch Code,
+     * Expiry Date, Available Stock, UOM, Transfer Quantity, Received Quantity, Pending Return Qty.
+     */
     public List<String[]> selectedItems() {
-        // Columns are found by their HEADER, not by position: the table gained Issue Number, UOM, Transfer Quantity, WAC and Total Amount columns, and the old
-        // fixed positions then read the Expiry Date as "Available Stock" ("no stock to return" for every issue). The output keeps the order documented above;
-        // Selling Price is the WAC column when the table has no Selling Price column any more.
+        // Columns are found by their HEADER, not by position — confirmed live 2026-12-09: it is a ui-grid now
+        // (see selGrid()/selRows()), and it gained Transfer Number / UOM / Previously Returned / Pending Return
+        // Qty / Conversion Factor / WAC / Total Pending Qty After Conversion columns alongside "Available
+        // Stock", which DOES still exist (just scrolled out of a narrow viewport) — reading fixed positions
+        // landed "Available Stock" on Expiry Date (a date string Double.parseDouble() can never parse), so
+        // "usable" was false for every issue, every run, regardless of real stock.
         Object r = page.evaluate("() => {" + JS
-                + " const t=selTbl(); const heads=t? [...t.querySelectorAll('thead th, thead td')].map(h=>norm(h.textContent).toLowerCase()) : [];"
+                + " const heads=selHeads();"
                 + " const idx=(re,def)=>{ const i=heads.findIndex(h=>re.test(h)); return i>=0? i : def; };"
-                + " const ic=idx(/^item\\s*code/,1), inn=idx(/^item\\s*name/,2), bc=idx(/batch/,3), ex=idx(/expiry/,4), av=idx(/available\\s*stock/,5), cv=idx(/conversion/,6),"
-                + "   cc=idx(/company\\s*code/,7), sp=idx(/selling|^wac/,8), pr=idx(/purchase/,-1);"
-                + " return JSON.stringify(selRows().map(r=>{ const c=[...r.querySelectorAll('td')].map(x=>norm(x.textContent));"
-                + "   return [c[ic]||'', c[inn]||'', c[bc]||'', c[ex]||'', c[av]||'', c[cv]||'', c[cc]||'', c[sp]||'', pr>=0? (c[pr]||'') : '']; })); }");
+                + " const ic=idx(/^item\\s*code/,2), inn=idx(/^item\\s*name/,3), bc=idx(/batch/,4), ex=idx(/expiry/,5), av=idx(/available\\s*stock/,-1), cv=idx(/^uom/,6),"
+                + "   cc=idx(/transfer\\s*qty/,7), sp=idx(/received\\s*q/,8), pr=idx(/pending\\s*return/,-1);"
+                + " return JSON.stringify(selRows().map(r=>{ const c=[...r.querySelectorAll('.ui-grid-cell')].map(x=>norm(x.textContent));"
+                + "   return [c[ic]||'', c[inn]||'', c[bc]||'', c[ex]||'', av>=0? (c[av]||'') : '', c[cv]||'', c[cc]||'', c[sp]||'', pr>=0? (c[pr]||'') : '']; })); }");
         List<String[]> out = new ArrayList<>();
         try { for (JsonElement e : JsonParser.parseString(String.valueOf(r)).getAsJsonArray()) { JsonArray c = e.getAsJsonArray(); String[] v = new String[c.size()]; for (int i = 0; i < v.length; i++) v[i] = c.get(i).getAsString(); out.add(v); } }
         catch (Exception ignore) { }
@@ -306,7 +326,9 @@ public class ReturnItem extends BasePage {
         try { page.locator("#__rtTick").check(new Locator.CheckOptions().setTimeout(6000)); }
         catch (Exception e) { problems.add("the checkbox could not be ticked: " + e.getMessage().split("\n")[0]); }
         waitForAngular(600);
-        Object held = page.evaluate("() => { const e=document.getElementById('__rtTick'); if(!e) return ''; let m=''; try{ m=String(angular.element(e).scope().Itm.IsSelected); }catch(x){} const r=e.checked+'/'+m; e.removeAttribute('id'); return r; }");
+        // Confirmed live 2026-12-09: now a ui-grid row, its checkbox is bound ng-model="row.entity.IsSelected"
+        // (not "Itm.IsSelected" any more), and its own element scope isn't the row's scope — read via the row.
+        Object held = page.evaluate("() => { const e=document.getElementById('__rtTick'); if(!e) return ''; let m=''; try{ const rs=angular.element(e.closest('.ui-grid-row')).scope(); m=String(rs.row.entity.IsSelected); }catch(x){} const r=e.checked+'/'+m; e.removeAttribute('id'); return r; }");
         if (held == null || !"true/true".equals(held.toString())) problems.add("the tick is not held (checked/model " + held + ")");
         return ok();
     }
@@ -327,14 +349,44 @@ public class ReturnItem extends BasePage {
 
     // ---- the form's item table ------------------------------------------------------------------------------------------------------
 
-    /** The form's item rows: Item Name, Batch Code, Expiry Date, Transfer Quantity, Received Quantity, Available Stock, Return Quantity (the box), Selling Price, Total Amount. */
+    /** The form's item rows: Item Name, Batch Code, Expiry Date, Transfer Quantity, Received Quantity, Available Stock, Return Quantity (the box), WAC, Total Amount, Pending Return Qty. */
     public List<String[]> mainItems() {
-        Object r = page.evaluate("() => {" + JS + " return JSON.stringify(mainRows().map(r=>{ const c=[...r.querySelectorAll('td')].map(x=>norm(x.textContent)); const q=r.querySelector('input[ng-model=\"Itm.ReturnQuantity\"]');"
-                + " return [c[1]||'', c[2]||'', c[3]||'', c[4]||'', c[5]||'', c[6]||'', q? q.value : '', c[10]||'', c[11]||'']; })); }");
+        // Columns are found by their HEADER, not by position — confirmed live 2026-12-09: a leading "Transfer
+        // Number" column was added before Item Code, shifting every fixed position by one, and "Selling Price"
+        // no longer exists (WAC is read instead, same convention used elsewhere in this codebase). "Pending
+        // Return Qty" here is the FORM's own value (post-conversion-factor), which is what Save actually
+        // validates against - it can differ from the dialog's Selected Item "Pending Return Qty" (pre-conversion).
+        Object r = page.evaluate("() => {" + JS
+                + " const heads=mainHeads(); const idx=(re,def)=>{ const i=heads.findIndex(h=>re.test(h)); return i>=0? i : def; };"
+                + " const inn=idx(/^item\\s*name/,3), bc=idx(/batch/,4), ex=idx(/expiry/,5), tq=idx(/transfer\\s*qty/,7), rq=idx(/received\\s*qty/,8), av=idx(/available\\s*stock/,17),"
+                + "   wac=idx(/^wac/,15), ta=idx(/^total\\s*amount/,16), pq=idx(/pending\\s*return/,-1);"
+                + " return JSON.stringify(mainRows().map(r=>{ const c=[...r.querySelectorAll('td')].map(x=>norm(x.textContent)); const q=r.querySelector('input[ng-model=\"Itm.ReturnQuantity\"]');"
+                + " return [c[inn]||'', c[bc]||'', c[ex]||'', c[tq]||'', c[rq]||'', c[av]||'', q? q.value : '', c[wac]||'', c[ta]||'', pq>=0? (c[pq]||'') : '']; })); }");
         List<String[]> out = new ArrayList<>();
         try { for (JsonElement e : JsonParser.parseString(String.valueOf(r)).getAsJsonArray()) { JsonArray c = e.getAsJsonArray(); String[] v = new String[c.size()]; for (int i = 0; i < v.length; i++) v[i] = c.get(i).getAsString(); out.add(v); } }
         catch (Exception ignore) { }
         return out;
+    }
+
+    /** Click the form's own <b>Delete</b> icon for the item row (removing it so a different issue/item can be tried instead) and wait for the row to disappear. */
+    public boolean deleteMainItem(int index) {
+        problems.clear();
+        int before = mainItems().size();
+        // Confirmed live 2026-12-09: the row's Delete control is an ICON (e.g. a trash glyph), not a <button>
+        // with "Delete" text - look for an ng-click'd element naming delete/remove, falling back to whatever
+        // clickable element sits in the row's LAST cell (the actions column, by the screen's own layout).
+        Object tagged = page.evaluate("(i) => {" + JS + " const r=mainRows()[i]; if(!r) return false;"
+                + " const clickable=[...r.querySelectorAll('[ng-click],a,button,i,span')];"
+                + " let b=clickable.find(x=>/delete|remove/i.test(x.getAttribute('ng-click')||'')||/delete|remove|trash/i.test(x.className||'')||/delete|remove/i.test(x.title||''));"
+                + " if (!b) { const tds=r.querySelectorAll('td'); const last=tds[tds.length-1]; b=last? (last.querySelector('[ng-click],a,button,i,span')||last) : null; }"
+                + " if (!b) return false; b.id='__rtDel'; r.scrollIntoView({block:'center'}); return true; }", index);
+        if (!Boolean.TRUE.equals(tagged)) { problems.add("row " + (index + 1) + " has no Delete control"); return false; }
+        try { page.locator("#__rtDel").click(new Locator.ClickOptions().setTimeout(6000)); }
+        catch (Exception e) { problems.add("Delete could not be clicked: " + e.getMessage().split("\n")[0]); }
+        waitForAngular(600);
+        for (int i = 0; i < 20 && mainItems().size() >= before; i++) page.waitForTimeout(250);
+        if (mainItems().size() >= before) problems.add("the row is still in the form's table after Delete");
+        return ok();
     }
 
     /** The form's "Total Return Items" and "Total Amount" boxes as {items, amount}. */

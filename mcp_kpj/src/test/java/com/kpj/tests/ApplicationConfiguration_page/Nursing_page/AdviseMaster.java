@@ -11,8 +11,11 @@ import com.kpj.pages.LoginPage;
  * <ol>
  *   <li>Open <b>Application Configuration</b> → <b>Nursing</b> → <b>Advise Master</b> (no Add button — the form
  *       is on the screen).</li>
- *   <li>Enter <b>Code*</b> and <b>Remark*</b>.</li>
+ *   <li>Enter <b>Code*</b> and <b>Remark*</b> (both freshly generated so repeat runs never collide).</li>
  *   <li>Click <b>Submit</b> ({@code fnIUDCommonMaster}); wait for the success toast.</li>
+ *   <li>Verify the submitted Code/Remark appear as a row in the screen's own data grid (filters the grid's
+ *       Code column rather than scrolling its virtualized row list — confirmed live the grid auto-refreshes
+ *       right after save).</li>
  * </ol>
  */
 public class AdviseMaster extends DevHisBase {
@@ -66,6 +69,17 @@ public class AdviseMaster extends DevHisBase {
         } else {
             step(page, "Click Submit & success toast", "Click Submit (fnIUDCommonMaster); wait for the success toast",
                     "A '... saved successfully' success toast is shown", actual, ok ? "PASS" : "FAIL");
+        }
+
+        // 4) Verify the submitted Code/Remark actually appear as a row in the screen's own data grid
+        //    (the grid auto-refreshes right after save, confirmed live) - not just that a toast appeared.
+        if (ok) {
+            String gridCheck = am.verifyInGrid(am.lastCode, am.lastRemark);
+            boolean gridOk = gridCheck.startsWith("FOUND");
+            step(page, "Verify entered data in the grid",
+                    "Filter the grid's Code column by the submitted Code and confirm the row's Remark matches",
+                    "A row with the submitted Code and Remark appears in the grid",
+                    gridCheck, gridOk ? "PASS" : "FAIL");
         }
 
         addSummary("Advise Code", am.lastCode);

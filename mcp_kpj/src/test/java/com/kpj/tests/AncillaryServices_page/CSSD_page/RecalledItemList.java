@@ -13,12 +13,18 @@ import java.util.List;
  * <ol>
  *   <li>Login (shared {@link LoginPage}).</li>
  *   <li>Open <b>Ancillary Services</b> → <b>CSSD</b> → <b>Recalled Item List</b>.</li>
+ *   <li>On the LIST screen: select the date range (1 year) → click <b>Search</b> → verify records are
+ *       displayed → click <b>Print</b> → verify a report is generated (a real file download, not a new
+ *       tab — see the page object's class javadoc).</li>
  *   <li>Click <b>New</b> → the Recall form opens.</li>
- *   <li>Enter <b>From Date</b> / <b>To Date</b> → click <b>Search</b>.</li>
- *   <li>In <b>Transfer List</b>: click a row (the "Select" column) → verify it populates <b>Item List</b>.</li>
- *   <li>In <b>Item List</b>: tick the row's checkbox to select the item.</li>
+ *   <li>Enter <b>From Date</b> / <b>To Date</b> (1 year) → click <b>Search</b> (Requesting Store is left
+ *       unselected — see the page object's class javadoc for the confirmed-live defect this runs into).</li>
+ *   <li>In <b>List of Transfer</b>: click a row (the "Select" column) → verify it populates <b>List of
+ *       Transferred Item Details</b>.</li>
+ *   <li>In <b>List of Transferred Item Details</b>: tick the row's checkbox to select the item.</li>
  *   <li>Select the required <b>Recall Reason</b>.</li>
- *   <li>Click <b>Recall</b> → verify the success toast.</li>
+ *   <li>Click <b>Recall</b> → verify the success toast → verify the new Recall Number appears as a row
+ *       back on the LIST screen's own table (the app navigates there itself after a successful save).</li>
  * </ol>
  *
  * <p>&#9888; A successful run CREATES a real recall transaction in the target environment (a new
@@ -27,8 +33,9 @@ import java.util.List;
  * <p><b>Recall Reason is required but wasn't in the original step list</b> — confirmed live that
  * {@code fnSaveRecall()} needs {@code RecalledItem.recallreasonid} set (the field is marked * on screen);
  * "Other" is used here as a safe default. See {@link com.kpj.pages.AncillaryServices_page.CSSD_page.RecalledItemList}'s
- * class javadoc for the confirmed-live data dependency (the Transfer List is not filtered to exclude
- * already-recalled transfers, so a repeat run over the same date range may hit one already recalled).</p>
+ * class javadoc for the confirmed-live data dependency: the Transfer List is not filtered to exclude
+ * already-recalled transfers (a repeat run over the same date range may hit one already recalled) — and for
+ * the confirmed-live defect that blocks the Transfer List search from returning anything at all right now.</p>
  */
 public class RecalledItemList extends DevHisBase {
 
@@ -45,11 +52,14 @@ public class RecalledItemList extends DevHisBase {
     @Override
     protected void body() {
         meta("Ancillary Services - CSSD - Recalled Item List", "Ancillary Services > CSSD > Recalled Item List",
-                "&#9888; Creates a REAL recall transaction: New, date range, Search, select transfer + item, Recall Reason, Recall.");
+                "List screen: date range, Search, Print. &#9888; Then creates a REAL recall transaction: New, date range, "
+                        + "Search, select transfer + item, Recall Reason, Recall, verify it lists back on the LIST screen.");
 
-        String fromDate = System.getProperty("recall.fromDate", "01/08/2026");
-        String toDate = System.getProperty("recall.toDate", java.time.LocalDate.now()
-                .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+        java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+        // A true 1-year range (today back to a year ago), not a fixed date - matches "1 year range" literally
+        // and keeps working on every future run.
+        String toDate = System.getProperty("recall.toDate", java.time.LocalDate.now().format(fmt));
+        String fromDate = System.getProperty("recall.fromDate", java.time.LocalDate.now().minusYears(1).format(fmt));
         String recallReason = System.getProperty("recall.reason", "Other");
 
         new LoginPage(page).login(BASE, USER, PASS);
@@ -68,7 +78,46 @@ public class RecalledItemList extends DevHisBase {
 
         ril.describeControls();   // diagnostics only
 
-        // 2) New
+        // 2) LIST screen: date range (1 year) -> Search -> verify records displayed
+        String listFromSet = ril.setFromDate(fromDate);
+        String listToSet = ril.setToDate(toDate);
+        boolean listDatesOk = fromDate.equals(listFromSet) && toDate.equals(listToSet);
+        step(page, "Select the date range (1 year)", "From Date = " + fromDate + ", To Date = " + toDate,
+                "Both date fields hold the entered values",
+                "From Date = " + listFromSet + ", To Date = " + listToSet,
+                listDatesOk ? "PASS" : "FAIL");
+
+        int listRowCount = ril.clickListSearch();
+        step(page, "Click Search (list screen)", "Click Search (fnFetchRecalledItemGrid)",
+                "Records are displayed in the table",
+                listRowCount > 0 ? listRowCount + " row(s) displayed in the table" : "No rows displayed for " + fromDate + " - " + toDate,
+                listRowCount > 0 ? "PASS" : "FAIL");
+
+        // 3) Select a record from the table (list screen) before Print
+        String listRowPicked = ril.selectFirstListRow();
+        boolean listRowOk = !listRowPicked.isEmpty() && !listRowPicked.startsWith("NO_");
+        step(page, "Select a record from the table", "Tick the first row's checkbox in the list screen's table",
+                "A row is selected",
+                listRowOk ? "Selected: " + listRowPicked : "FAILED — " + listRowPicked,
+                listRowOk ? "PASS" : "FAIL");
+
+        // 4) Print -> a real file download (NOT a new tab - confirmed live, see page object class javadoc)
+        java.nio.file.Path downloadDir = reportDir.getParent() != null
+                ? reportDir.getParent().resolve("downloads").resolve("RecalledItemList") : java.nio.file.Paths.get("downloads", "RecalledItemList");
+        com.kpj.pages.AncillaryServices_page.CSSD_page.RecalledItemList.PrintResult printed = ril.printList(downloadDir, 30000);
+        boolean printOk = printed.downloaded && printed.problem.isEmpty() && printed.bytes > 1000;
+        String printActual = printed.downloaded
+                ? "\"" + printed.fileName + "\", " + printed.bytes + " bytes" + (printed.problem.isEmpty() ? "" : " — " + printed.problem) + ". Saved to " + printed.savedTo
+                : printed.problem;
+        if (printed.png != null && printed.png.length > 0) {
+            step(printed.png, "Click Print", "Click Print (fnPrintRecalledItem) — builds the PDF client-side and downloads it",
+                    "A report PDF is generated/downloaded", printActual, printOk ? "PASS" : "FAIL");
+        } else {
+            step(page, "Click Print", "Click Print (fnPrintRecalledItem) — builds the PDF client-side and downloads it",
+                    "A report PDF is generated/downloaded", printActual, printOk ? "PASS" : "FAIL");
+        }
+
+        // 5) New
         boolean formOpen = ril.clickNew();
         step(page, "Click New", "Click New (fnAddRecalledItem)",
                 "The Recall form opens (From Date / To Date / Search visible)",
@@ -81,7 +130,7 @@ public class RecalledItemList extends DevHisBase {
             return;
         }
 
-        // 3) From Date / To Date
+        // 6) From Date / To Date
         String fromSet = ril.setFromDate(fromDate);
         String toSet = ril.setToDate(toDate);
         boolean datesOk = fromDate.equals(fromSet) && toDate.equals(toSet);
@@ -90,7 +139,7 @@ public class RecalledItemList extends DevHisBase {
                 "From Date = " + fromSet + ", To Date = " + toSet,
                 datesOk ? "PASS" : "FAIL");
 
-        // 4) Search
+        // 7) Search (no Requesting Store selected - not part of the requested flow)
         int rowCount = ril.clickSearch();
         List<String> transferRows = ril.transferListRows();
         step(page, "Click Search", "Click Search (fnFetchHeaderList), Issuing Store = CSSD",
@@ -100,7 +149,7 @@ public class RecalledItemList extends DevHisBase {
                 rowCount > 0 ? "PASS" : "FAIL");
         if (rowCount == 0) { addSummary("Result", "FAILED — no transfer available to select (From " + fromDate + " To " + toDate + ")"); return; }
 
-        // 5) Transfer List -> select row -> verify Item List populates
+        // 8) Transfer List -> select row -> verify Item List populates
         String transferRow = ril.selectFirstTransferRow();
         List<String> itemRows = ril.itemListRows();
         boolean itemListOk = !itemRows.isEmpty();
@@ -112,7 +161,7 @@ public class RecalledItemList extends DevHisBase {
                 itemListOk ? "PASS" : "FAIL");
         if (!itemListOk) { addSummary("Selected transfer", transferRow); addSummary("Result", "FAILED — Item List did not populate"); return; }
 
-        // 6) Item List -> tick checkbox
+        // 9) Item List -> tick checkbox
         String itemRow = ril.tickFirstItemRow();
         step(page, "Item List · tick checkbox to select the item", "Tick the checkbox on the first Item List row",
                 "The item is marked selected; Recall Reason/Remarks become enabled",
@@ -120,7 +169,7 @@ public class RecalledItemList extends DevHisBase {
                 itemRow.isEmpty() ? "FAIL" : "PASS");
         if (itemRow.isEmpty()) { addSummary("Result", "FAILED — no Item List row to tick"); return; }
 
-        // 7) Recall Reason (required)
+        // 10) Recall Reason (required)
         String reasonPicked = ril.selectRecallReason(recallReason);
         boolean reasonOk = recallReason.equalsIgnoreCase(reasonPicked);
         step(page, "Select Recall Reason", "Recall Reason = " + recallReason + " (required field, not in the original step list)",
@@ -128,7 +177,7 @@ public class RecalledItemList extends DevHisBase {
                 "Recall Reason = " + reasonPicked,
                 reasonOk ? "PASS" : "FAIL");
 
-        // 8) Recall -> success toast
+        // 11) Recall -> success toast
         String toast = ril.clickRecallAndGetToast();
         String tl = toast == null ? "" : toast.toLowerCase();
         boolean saveOk = tl.contains("success") || tl.contains("saved");
@@ -136,6 +185,16 @@ public class RecalledItemList extends DevHisBase {
                 : (saveOk ? toast : "Recall not confirmed — server returned: \"" + toast + "\"");
         step(page, "Click Recall & verify success toast", "Click Recall (fnSaveRecall)",
                 "'Recall saved successfully. Recall Number: ...' toast", actual, saveOk ? "PASS" : "FAIL");
+
+        // 12) Verify the new Recall Number appears as a row back on the LIST screen's own table - the app
+        // navigates there itself after a successful save (fnSaveRecall -> $location.url('/RecalledItemList')).
+        if (saveOk) {
+            String gridCheck = ril.verifyInGrid(ril.lastRecallNumber);
+            boolean gridOk = gridCheck.startsWith("FOUND");
+            step(page, "Verify records displayed in the table", "Filter the list screen's Recall Number column by " + ril.lastRecallNumber,
+                    "A row with the new Recall Number appears in the table",
+                    gridCheck, gridOk ? "PASS" : "FAIL");
+        }
 
         addSummary("Transfer selected", transferRow);
         addSummary("Item", itemRow);

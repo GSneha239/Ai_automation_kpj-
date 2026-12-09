@@ -1,6 +1,7 @@
 package com.kpj.pages.AncillaryServices_page.CSSD_page;
 
 import com.kpj.pages.BasePage;
+import com.kpj.pages.PdfReport;
 import com.microsoft.playwright.Page;
 
 import java.util.ArrayList;
@@ -39,11 +40,28 @@ import java.util.List;
  * {@code CalculateTransferQuantity(Row)} reads {@code Row.unitqty} — so the input to fill is whichever one
  * carries {@code ng-model} containing {@code unitqty}, not the one under the "Link Quantity" label.</p>
  *
- * <p><b>No hash route.</b> Unlike most other Ancillary Services screens, Transfer/Store Indent never set
- * {@code window.location.hash} in this environment (confirmed live — it stayed {@code "#"} throughout).
- * There is therefore no direct-route fallback here; navigation must go through the menu, and
- * {@code document.title} (reliably "Transfer" once this screen loads) is used to confirm arrival instead
- * of a URL check.</p>
+ * <p><b>Hash routes exist ({@code #/IssueToStoreListCSSD}, {@code #/add-IssueToStore}) but are not used for
+ * navigation here</b> — confirmed live 2026-12-09 these routes are now set (an earlier note in this file said
+ * there was no hash route at all; that was true in an older build). Direct navigation to them still triggers
+ * this app's "Reload page... you will be logged out" confirm dialog, so navigation still goes through the
+ * menu, with {@code document.title} / structural checks (the {@code New} / {@code Get Indent} buttons) used
+ * to confirm arrival rather than a URL check.</p>
+ *
+ * <p><b>Store-pairing "swap" on the Get Indent modal, confirmed live 2026-12-09.</b> The modal's own
+ * "Requesting Store" / "Issuing Store" selects are disabled and auto-populate from the ADD FORM's own fields
+ * in SWAPPED fashion: modal "Requesting Store" = form "Issuing Store"; modal "Issuing Store" = form
+ * "Requesting Store". The real search ({@code SearchIndentItem()}) reads
+ * {@code fromstoreid = modal Requesting Store} and {@code tostoreid = modal Issuing Store}. So to search for
+ * real pending indents FROM store A TO store B, the ADD FORM's own fields must be set to <b>Issuing Store =
+ * A, Requesting Store = B</b> — the opposite of what seems semantically intuitive. Confirmed working pair at
+ * the time of writing: Issuing Store = "Pharmacy (Central)", Requesting Store = "Pharmacy Main Store" (33 real
+ * pending indents via direct {@code IdentItemSearchFactory.FetchData} probing).</p>
+ *
+ * <p><b>Save's report doesn't land the same way every run</b> — confirmed live 2026-12-09: a successful Save
+ * navigates the main form to the list screen ({@code #/IssueToStoreList}) and separately opens the printed
+ * report, but whether that report lands in a genuinely NEW tab or replaces the CURRENT tab's own document
+ * varies run to run. See {@link #saveAndCaptureReport()}, which waits a short grace period for a new tab
+ * before falling back to judging the current tab ({@link com.kpj.pages.PdfReport#captureCurrentTab}).</p>
  *
  * <p><b>Login note.</b> Needs a session with a navigation menu. The default {@code tieba}/devhis account can
  * intermittently reject login ("Invalid username or password") — {@code LoginPage}'s built-in fallback
@@ -214,6 +232,124 @@ public class Transfer extends BasePage {
         return Boolean.TRUE.equals(r);
     }
 
+    // ---- list screen: date range, search, double-click row, Print -----------------
+
+    /**
+     * Enter the list screen's own <b>From Date</b> / <b>To Date</b> (dd/MM/yyyy). Mirrors the proven pattern
+     * from the sibling {@code Inventory_page.Transfer_page.Transfer} page object: type into the field and,
+     * if the typed keystrokes don't stick, fall back to setting the value through its own Angular model —
+     * then {@link #dismissDatePicker()}, since the calendar overlay a date entry leaves open otherwise
+     * intercepts the NEXT field's click (confirmed live — this is what broke the naive first version).
+     */
+    public boolean enterListDateRange(String fromDate, String toDate) {
+        String r1 = typeListDate(true, fromDate);
+        String r2 = typeListDate(false, toDate);
+        System.out.println("CSSD.Transfer: list From Date = " + r1 + ", To Date = " + r2);
+        return fromDate.equals(r1) && toDate.equals(r2);
+    }
+
+    private String typeListDate(boolean from, String value) {
+        String re = from ? "from\\s*date|fromdate" : "to\\s*date|todate";
+        Object found = page.evaluate("(r) => {" + JS
+                + " const boxes=[...document.querySelectorAll('input')].filter(vis).filter(e=>e.type!=='hidden'&&e.type!=='checkbox'&&e.type!=='radio');"
+                + " const e=boxes.find(x=>new RegExp(r,'i').test((x.getAttribute('ng-model')||'')+' '+(x.name||'')+' '+(x.placeholder||'')));"
+                + " if(!e) return ''; if(!e.id) e.id='__xferList'+(r.startsWith('from')?'From':'To'); return e.id; }", re);
+        String id = found == null ? "" : found.toString();
+        if (id.isEmpty()) return "(no-field)";
+        String typingError = "";
+        try {
+            com.microsoft.playwright.Locator box = page.locator("#" + id).first();
+            box.click();
+            box.press("Control+a");
+            box.press("Delete");
+            box.type(value, new com.microsoft.playwright.Locator.TypeOptions().setDelay(90));
+            page.evaluate("() => { const e=document.activeElement; if(e && e.blur) e.blur(); }");
+        } catch (Exception e) { typingError = e.getMessage().split("\n")[0]; }
+        waitForAngular(400);
+        Object back = page.evaluate("(i) => { const e=document.getElementById(i); return e? (e.value||'') : '(gone)'; }", id);
+        String got = back == null ? "" : back.toString();
+        if (!value.equals(got)) {
+            Object set = page.evaluate("(a) => { const e=document.getElementById(a.id); if(!e) return '(gone)';"
+                    + " e.value=a.v; try{ const c=angular.element(e).controller('ngModel'); if(c){ c.$setViewValue(a.v); c.$render(); } }catch(x){}"
+                    + " e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); e.dispatchEvent(new Event('blur',{bubbles:true}));"
+                    + " return e.value||''; }", java.util.Map.of("id", id, "v", value));
+            waitForAngular(400);
+            got = set == null ? "" : set.toString();
+            if (!value.equals(got) && !typingError.isEmpty()) return "(typing failed: " + typingError + ")";
+        }
+        dismissDatePicker();
+        return got;
+    }
+
+    /** Click the list screen's own <b>Search</b> button and wait for the results table to (re)render. */
+    public boolean clickListSearch() {
+        Object tagged = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
+                + " const b=[...document.querySelectorAll('button')].find(x=>/^search$/i.test(norm(x.textContent)) && x.offsetParent!==null); if(!b) return false; b.id='__xferListSearch'; return true; }");
+        if (!Boolean.TRUE.equals(tagged)) { System.out.println("CSSD.Transfer.clickListSearch: Search button not found"); return false; }
+        try { page.locator("#__xferListSearch").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(6000)); }
+        catch (Exception e) { System.out.println("CSSD.Transfer.clickListSearch: click failed - " + e.getMessage()); return false; }
+        page.evaluate("() => { const e=document.getElementById('__xferListSearch'); if(e) e.removeAttribute('id'); }");
+        waitForAngular(900);
+        // Poll for the grid to actually populate instead of trusting the fixed wait above — confirmed live
+        // 2026-12-10 that a date range with real data can still read back as "no records" when the server's
+        // response renders slower than 900ms (seen 4 times in a row right after this same screen had been
+        // used repeatedly to Save), a false negative rather than a genuine empty result.
+        for (int i = 0; i < 12 && listRows().isEmpty(); i++) page.waitForTimeout(500);
+        return true;
+    }
+
+    /**
+     * The list screen's main results grid rows (one normalized text line per row).
+     *
+     * <p>Confirmed live 2026-12-09: this grid is a <b>ui-grid</b> (div-based, virtualized), not a plain
+     * HTML {@code <table>} — a {@code document.querySelectorAll('table')} search finds nothing at all here,
+     * which is why an earlier version of this method always reported zero rows. The main grid is always the
+     * FIRST {@code .ui-grid} in DOM order; the inline detail grid {@link #doubleClickFirstRow()} expands
+     * is a second, separate {@code .ui-grid} that appears later and starts out with no rows.</p>
+     */
+    public List<String> listRows() {
+        Object r = page.evaluate("() => {" + JS
+                + " const g=[...document.querySelectorAll('.ui-grid')][0]; if(!g) return [];"
+                + " return [...g.querySelectorAll('.ui-grid-render-container-body .ui-grid-row')].map(row=>"
+                + "   norm([...row.querySelectorAll('.ui-grid-cell')].map(c=>c.textContent).join(' | '))); }");
+        return toList(r);
+    }
+
+    /**
+     * Double-click the list's first row. Confirmed live: this does NOT navigate or open a modal — it
+     * expands an INLINE detail grid below the main one (the record's line item(s)), with New/Print/Patient
+     * Print buttons appearing below that detail grid.
+     *
+     * @return true once a <b>Print</b> button becomes visible below the row
+     */
+    public boolean doubleClickFirstRow() {
+        Object tagged = page.evaluate("() => {" + JS
+                + " const g=[...document.querySelectorAll('.ui-grid')][0]; const row=g?g.querySelector('.ui-grid-render-container-body .ui-grid-row'):null;"
+                + " if(!row) return false; row.id='__xferListRow'; row.scrollIntoView({block:'center'}); return true; }");
+        if (!Boolean.TRUE.equals(tagged)) { System.out.println("CSSD.Transfer.doubleClickFirstRow: no row found"); return false; }
+        try { page.locator("#__xferListRow").dblclick(new com.microsoft.playwright.Locator.DblclickOptions().setTimeout(6000)); }
+        catch (Exception e) { System.out.println("CSSD.Transfer.doubleClickFirstRow: dblclick failed - " + e.getMessage()); return false; }
+        page.evaluate("() => { const e=document.getElementById('__xferListRow'); if(e) e.removeAttribute('id'); }");
+        waitForAngular(600);
+        try {
+            page.waitForFunction("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
+                    + " return [...document.querySelectorAll('button')].some(b=>/^print$/i.test(norm(b.textContent)) && b.offsetParent!==null); }",
+                    null, new Page.WaitForFunctionOptions().setTimeout(8000));
+            return true;
+        } catch (Exception e) { System.out.println("CSSD.Transfer.doubleClickFirstRow: Print button never appeared"); return false; }
+    }
+
+    /** Click the inline detail grid's <b>Print</b> button, which opens the printed report. */
+    public boolean clickListPrint() {
+        Object tagged = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
+                + " const b=[...document.querySelectorAll('button')].find(x=>/^print$/i.test(norm(x.textContent)) && x.offsetParent!==null); if(!b) return false; b.id='__xferListPrint'; return true; }");
+        if (!Boolean.TRUE.equals(tagged)) { System.out.println("CSSD.Transfer.clickListPrint: Print button not found"); return false; }
+        try { page.locator("#__xferListPrint").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(6000)); }
+        catch (Exception e) { System.out.println("CSSD.Transfer.clickListPrint: click failed - " + e.getMessage()); return false; }
+        page.evaluate("() => { const e=document.getElementById('__xferListPrint'); if(e) e.removeAttribute('id'); }");
+        return true;
+    }
+
     /** True on the add-Transfer form — detected via the {@code Get Indent} button (id {@code GetIndent}). */
     public boolean onTransferForm() {
         Object r = page.evaluate("() => { const e=document.getElementById('GetIndent'); return !!(e && e.offsetParent!==null); }");
@@ -235,7 +371,25 @@ public class Transfer extends BasePage {
         return onTransferForm();
     }
 
+    /** Click the add-transfer form's own <b>Back</b> button and wait for the list screen — confirmed live
+     *  2026-12-09 to give a genuinely fresh Get Indent modal session on a subsequent {@link #clickNew()},
+     *  unlike {@link #navigateViaMenu()} called a second time (the nav menu may already be expanded from an
+     *  earlier call in the same run, so re-clicking it collapses it instead of opening it). */
+    public boolean clickBack() {
+        Object clicked = page.evaluate("() => {" + JS
+                + " const b=[...document.querySelectorAll('button')].find(x=>/^back$/i.test(norm(x.textContent)) && x.offsetParent!==null);"
+                + " if(!b) return false; b.click(); return true; }");
+        if (!Boolean.TRUE.equals(clicked)) { System.out.println("CSSD.Transfer.clickBack: Back button not found"); return false; }
+        for (int i = 0; i < 12; i++) { waitForAngular(500); if (onListScreen()) return true; }
+        System.out.println("CSSD.Transfer.clickBack: list screen not reached after Back");
+        return false;
+    }
+
     // ---- Get Indent -> Item Search modal --------------------------------------
+
+    /** Set by {@link #clickGetIndent()} when the modal never opens because of a toast (e.g. a frozen store)
+     *  instead of a plain timeout — empty when no such toast was seen. */
+    public String lastGetIndentRejection = "";
 
     /**
      * Click <b>Get Indent</b> ({@code OpenIndentdetailsList()}) and wait for the Item Search modal.
@@ -243,16 +397,32 @@ public class Transfer extends BasePage {
      * <p>Detected via the modal's own <b>Issuing Store</b> select ({@code ng-model="IdentItemSearch.ToStore"})
      * becoming visible, not the "Item Search" title text — that title sits in an {@code <h4>} alongside a
      * close button, so it never satisfies a "no child elements" text match.</p>
+     *
+     * <p>Confirmed live 2026-12-09: the modal can instead fail to open at all because the chosen Issuing
+     * Store is itself frozen (toast "You can not issue a items ! Store Freezed!") — a real, intermittent
+     * store-level condition (consistent with [[inventory_writeoff_store_frozen]]), not a script defect or a
+     * slow-loading modal. Toasts are armed before the click so this is reported via
+     * {@link #lastGetIndentRejection} instead of a bare, misleading timeout.</p>
      */
     public boolean clickGetIndent() {
+        lastGetIndentRejection = "";
+        page.evaluate("() => {" + JS + ARM_TOASTS + "}");
         try { page.locator("#GetIndent").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(6000)); }
         catch (Exception e) { System.out.println("CSSD.Transfer.clickGetIndent: click failed - " + e.getMessage()); return false; }
         try {
-            page.waitForFunction("() => !![...document.querySelectorAll(\"[ng-model='IdentItemSearch.ToStore']\")].find(e=>e.offsetParent!==null)",
+            page.waitForFunction("() => !![...document.querySelectorAll(\"[ng-model='IdentItemSearch.ToStore']\")].find(e=>e.offsetParent!==null)"
+                            + " || (window.__xferToasts||[]).length>0",
                     null, new Page.WaitForFunctionOptions().setTimeout(15000));
-        } catch (Exception ignore) { System.out.println("CSSD.Transfer.clickGetIndent: Item Search modal did not open"); return false; }
-        waitForAngular(600);
-        return true;
+        } catch (Exception ignore) { /* fall through to final check below */ }
+        boolean modalOpen = Boolean.TRUE.equals(page.evaluate(
+                "() => !![...document.querySelectorAll(\"[ng-model='IdentItemSearch.ToStore']\")].find(e=>e.offsetParent!==null)"));
+        if (modalOpen) { waitForAngular(600); return true; }
+        Object toast = page.evaluate("() => { const a=window.__xferToasts||[]; return a[0] || ''; }");
+        lastGetIndentRejection = toast == null ? "" : toast.toString();
+        System.out.println(lastGetIndentRejection.isEmpty()
+                ? "CSSD.Transfer.clickGetIndent: Item Search modal did not open"
+                : "CSSD.Transfer.clickGetIndent: Item Search modal did not open — toast: \"" + lastGetIndentRejection + "\"");
+        return false;
     }
 
     /** Select the modal's <b>Issuing Store</b> ({@code IdentItemSearch.ToStore}). */
@@ -387,9 +557,29 @@ public class Transfer extends BasePage {
      *
      * @return the text of the item that has stock, or {@code ""} when no item in any indent has a batch
      */
-    public String tickIndentItemWithStock() {
+    public String tickIndentItemWithStock() { return tickIndentItemWithStock(java.util.Set.of()); }
+
+    /**
+     * The item code (e.g. {@code PH90000097}) out of an Indent Item List row's text — its 2nd
+     * whitespace-separated token, after the leading indent number. Used to recognize the same item/batch
+     * recurring as the first item of a different indent, so it can be excluded on retry regardless of which
+     * indent it showed up under.
+     */
+    public static String itemCode(String rowText) {
+        if (rowText == null) return "";
+        String[] parts = rowText.trim().split("\\s+");
+        return parts.length > 1 ? parts[1] : "";
+    }
+
+    /**
+     * Same walk as {@link #tickIndentItemWithStock()}, but SKIPS any item whose row text is in
+     * {@code exclude} — used to retry with a genuinely different item/batch after a given one was accepted
+     * here (has stock) but then rejected at Save for a reason only discoverable there (e.g. a batch marked
+     * Freeze &amp; Recall, confirmed live 2026-12-09).
+     */
+    public String tickIndentItemWithStock(java.util.Set<String> exclude) {
         int indents = selectedIndentRows().size();
-        for (int i = 0; i < Math.min(indents, 10); i++) {
+        for (int i = 0; i < Math.min(indents, 40); i++) {
             if (i > 0) {
                 clickRowCheckbox("Selected Item", i - 1);   // un-tick the previous indent
                 if (clickRowCheckbox("Selected Item", i).isEmpty()) continue;
@@ -399,8 +589,16 @@ public class Transfer extends BasePage {
                 } catch (Exception ignore) { }
                 waitForAngular(400);
             }
-            int items = indentItemListRows().size();
+            // Read row text up front, WITHOUT clicking, so an excluded item (the same item/batch can recur
+            // as the first item of many different indents, each with its own indent-number prefix in the row
+            // text, so matching by item code rather than full text catches all of them) is never ticked at
+            // all — confirmed live 2026-12-09 that even a tick-then-immediately-untick on one item can leave
+            // this screen's underlying service pointing the bottom Selected Item grid at that item's batch,
+            // contaminating the NEXT item ticked in the same modal session.
+            List<String> preview = indentItemListRows();
+            int items = preview.size();
             for (int j = 0; j < Math.min(items, 10); j++) {
+                if (!exclude.isEmpty() && exclude.contains(itemCode(preview.get(j)))) continue;
                 String text = clickRowCheckbox("Indent Item List", j);
                 if (text.isEmpty()) continue;
                 triedItems.add(text.length() > 90 ? text.substring(0, 90) + "…" : text);
@@ -639,7 +837,7 @@ public class Transfer extends BasePage {
         return bottom.isEmpty() ? "" : bottom.get(0);
     }
 
-    // ---- main form: Unit Quantity + Save ------------------------------------------
+    // ---- main form: item rows, Unit Quantity, Remarks, Save -----------------------
 
     /**
      * Enter the <b>Unit Quantity</b> on the item row the modal just added to the main form's grid.
@@ -659,6 +857,106 @@ public class Transfer extends BasePage {
         waitForAngular(500);
         System.out.println("CSSD.Transfer: Unit Quantity = " + lastUnitQty);
         return lastUnitQty;
+    }
+
+    /**
+     * The main form's item rows, by HEADER (confirmed live 2026-12-09 — current column set): Indent Number,
+     * Item Code, Item Name, Batch Code, Expiry Date, UOM, Indent Qty, Previously Transferred Qty, Current
+     * Transfer Qty (the box's own value), Pending Transfer Qty, Issuing Store Available Stock.
+     *
+     * <p>Confirmed live 2026-12-09: Current Transfer Qty must also be capped by <b>Issuing Store Available
+     * Stock</b> (the batch's real on-hand quantity), not just by Pending Transfer Qty — entering a quantity
+     * within the indent's pending amount but above the batch's available stock is rejected client-side with
+     * "Please enter issue quantity less than or equal to available quantity!" and silently leaves Save unable
+     * to do anything (no toast, no navigation).</p>
+     */
+    public List<String[]> mainItems() {
+        Object r = page.evaluate("() => {" + JS
+                + " const tbl=[...document.querySelectorAll('table')].find(t=>t.offsetParent!==null"
+                + "   && [...t.querySelectorAll('th')].some(h=>/current\\s*transfer\\s*qty/i.test(norm(h.textContent))));"
+                + " if(!tbl) return '[]';"
+                + " const heads=[...tbl.querySelectorAll('thead th, thead td')].map(h=>norm(h.textContent));"
+                // Confirmed live 2026-12-09: these regexes were missing the 'i' flag, so against the real
+                // Title-Case header text ("Indent Number", "Issuing Store Available Stock", ...) every lookup
+                // silently fell through to its hardcoded fallback index — which, for Available Stock, was off
+                // by one (it read "Re-Order Qty" instead), letting a quantity exceeding real stock through.
+                + " const idx=(re,def)=>{ const i=heads.findIndex(h=>re.test(h)); return i>=0? i : def; };"
+                + " const in_=idx(/^indent\\s*number/i,1), ic=idx(/item\\s*code/i,2), inm=idx(/item\\s*name/i,3), bc=idx(/batch\\s*code/i,4),"
+                + "   ex=idx(/expiry/i,5), uom=idx(/^uom/i,6), iq=idx(/^indent\\s*qty/i,7), pt=idx(/previously\\s*transferred/i,8),"
+                + "   ctq=idx(/^current\\s*transfer\\s*qty/i,9), pq=idx(/pending\\s*transfer/i,10), av=idx(/issuing\\s*store\\s*available\\s*stock/i,17);"
+                + " const rows=[...tbl.querySelectorAll('tbody tr')];"
+                + " return JSON.stringify(rows.map(r=>{ const c=[...r.querySelectorAll('td')].map(x=>norm(x.textContent));"
+                + "   const q=r.querySelector('input'); let ctqv=q? q.value : (c[ctq]||'');"
+                + "   return [c[in_]||'', c[ic]||'', c[inm]||'', c[bc]||'', c[ex]||'', c[uom]||'', c[iq]||'', c[pt]||'', ctqv, c[pq]||'', c[av]||'']; })); }");
+        List<String[]> out = new ArrayList<>();
+        if (r == null) return out;
+        com.google.gson.JsonArray arr = com.google.gson.JsonParser.parseString(r.toString()).getAsJsonArray();
+        for (com.google.gson.JsonElement e : arr) {
+            com.google.gson.JsonArray row = e.getAsJsonArray();
+            String[] cells = new String[row.size()];
+            for (int i = 0; i < row.size(); i++) cells[i] = row.get(i).getAsString();
+            out.add(cells);
+        }
+        return out;
+    }
+
+    /**
+     * Click the main form item table's own <b>Delete</b> button on row {@code index} (0-based) — used to
+     * retry with a different item/batch after one is rejected at Save (e.g. a batch marked Freeze & Recall).
+     */
+    public boolean deleteMainItemRow(int index) {
+        Object clicked = page.evaluate("(i) => {" + JS
+                + " const tbl=[...document.querySelectorAll('table')].find(t=>t.offsetParent!==null"
+                + "   && [...t.querySelectorAll('th')].some(h=>/current\\s*transfer\\s*qty/i.test(norm(h.textContent))));"
+                + " if(!tbl) return false; const rows=[...tbl.querySelectorAll('tbody tr')]; const row=rows[i]; if(!row) return false;"
+                + " const b=[...row.querySelectorAll('button')].find(x=>/delete/i.test(norm(x.textContent)||x.title||'')); if(!b) return false;"
+                + " b.click(); return true; }", index);
+        waitForAngular(400);
+        return Boolean.TRUE.equals(clicked);
+    }
+
+    /**
+     * Enter the <b>Current Transfer Qty</b> on the main form's item row {@code index} (0-based) — located by
+     * HEADER rather than {@code unitqty}'s {@code ng-model}, since this is the column the user actually types
+     * into and the real field backing it can vary by column-set version (see {@link #mainItems()}).
+     */
+    public String enterCurrentTransferQty(int index, String qty) {
+        Object tagged = page.evaluate("(a) => {" + JS
+                + " const tbl=[...document.querySelectorAll('table')].find(t=>t.offsetParent!==null"
+                + "   && [...t.querySelectorAll('th')].some(h=>/current\\s*transfer\\s*qty/i.test(norm(h.textContent))));"
+                + " if(!tbl) return false;"
+                + " const heads=[...tbl.querySelectorAll('thead th, thead td')].map(h=>norm(h.textContent));"
+                + " const ctq=heads.findIndex(h=>/^current\\s*transfer\\s*qty/i.test(h)); if(ctq<0) return false;"
+                + " const rows=[...tbl.querySelectorAll('tbody tr')]; const row=rows[a[0]]; if(!row) return false;"
+                + " const cell=row.children[ctq]; const inp=cell?cell.querySelector('input'):null; if(!inp) return false;"
+                + " inp.id='__xferCtq'; return true; }", java.util.Arrays.asList(index, qty));
+        if (!Boolean.TRUE.equals(tagged)) { System.out.println("CSSD.Transfer.enterCurrentTransferQty: input not found for row " + index); return ""; }
+        String out = "";
+        try {
+            page.locator("#__xferCtq").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(5000));
+            page.locator("#__xferCtq").press("Control+a");
+            page.locator("#__xferCtq").type(qty);
+            page.locator("#__xferCtq").press("Tab");
+            out = qty;
+        } catch (Exception e) { System.out.println("CSSD.Transfer.enterCurrentTransferQty: typing failed - " + e.getMessage()); }
+        page.evaluate("() => { const e=document.getElementById('__xferCtq'); if(e) e.removeAttribute('id'); }");
+        waitForAngular(500);
+        System.out.println("CSSD.Transfer: Current Transfer Qty (row " + index + ") = " + out);
+        return out;
+    }
+
+    /** Enter free text into the main form's <b>Remarks</b> box. */
+    public boolean enterRemarks(String text) {
+        Object tagged = page.evaluate("() => {" + JS + " const e=[...document.querySelectorAll('textarea')].find(vis); if(!e) return false; e.id='__xferRemarks'; return true; }");
+        if (!Boolean.TRUE.equals(tagged)) { System.out.println("CSSD.Transfer.enterRemarks: Remarks box not found"); return false; }
+        boolean ok = true;
+        try {
+            page.locator("#__xferRemarks").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(5000));
+            page.locator("#__xferRemarks").type(text);
+        } catch (Exception e) { System.out.println("CSSD.Transfer.enterRemarks: typing failed - " + e.getMessage()); ok = false; }
+        page.evaluate("() => { const e=document.getElementById('__xferRemarks'); if(e) e.removeAttribute('id'); }");
+        waitForAngular(300);
+        return ok;
     }
 
     /** Click <b>Save</b> ({@code IUDSave($event)}) and return the toast ("" if none). */
@@ -693,6 +991,84 @@ public class Transfer extends BasePage {
                 + " return a.find(x=>/saved\\s*success|success/i.test(x)) || a.find(x=>x) || ''; }");
         waitForAngular(400);
         return r == null ? "" : r.toString().trim().replaceFirst("^[^A-Za-z0-9]*KPJ\\s*Portal\\s*", "");
+    }
+
+    /** What {@link #saveAndCaptureReport()} found. */
+    public static final class SaveOutcome {
+        public String toast = "";
+        public PdfReport.Result report = new PdfReport.Result();
+        public boolean navigatedAway = false;
+    }
+
+    /**
+     * Click <b>Save</b> ({@code IUDSave($event)}) and capture the outcome.
+     *
+     * <p>Confirmed live 2026-12-09: on a successful save this screen navigates the main form away (Angular
+     * route change to {@code #/IssueToStoreList}, the list screen) AND separately opens the printed report —
+     * sometimes in a genuinely NEW tab, sometimes by replacing the current tab's own document, observed both
+     * ways on different runs — which also means any toast that flashed up is wiped by the navigation before
+     * it can reliably be read. So success here is judged primarily by the report appearing (a validation
+     * rejection leaves the form in place with a toast/alert instead and nothing navigates): once ANY
+     * navigation or new tab is seen, a short grace period checks whether a NEW tab ALSO shows up — since the
+     * list-screen route change and the report's own tab don't always land in the same instant — preferring
+     * that tab's report over judging whatever the main tab's own URL changed to (which can just be the list
+     * screen's plain HTML, not a report at all).
+     */
+    public SaveOutcome saveAndCaptureReport() {
+        waitForToastsToClear();
+        String urlBefore = page.url();
+        int tabsBefore = page.context().pages().size();
+
+        Object tagged = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
+                + ARM_TOASTS
+                + " const c=[...document.querySelectorAll('button')].filter(x=>x.offsetParent!==null);"
+                + " const b=c.find(x=>/IUDSave/i.test(x.getAttribute('ng-click')||''));"
+                + " if(!b) return false; b.id='__xferSave'; return true; }");
+        SaveOutcome out = new SaveOutcome();
+        if (!Boolean.TRUE.equals(tagged)) { System.out.println("CSSD.Transfer.save: Save button not found"); out.report.diagnostics = "Save button not found"; return out; }
+
+        try { page.locator("#__xferSave").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(6000)); }
+        catch (Exception e) { System.out.println("CSSD.Transfer.save: Save click failed - " + e.getMessage()); }
+        try { page.evaluate("() => { const e=document.getElementById('__xferSave'); if(e) e.removeAttribute('id'); }"); } catch (Exception ignore) { /* a navigation may already have replaced the document */ }
+        // A confirmation dialog ("Are you sure...?", its own red Save button) can take a moment to render —
+        // calling acceptSaveDialog() before it appears misses it entirely and leaves the real save stuck
+        // behind it (confirmed live: a run with no wait here saw neither a toast nor any navigation for the
+        // full poll below, because the click never actually reached the real Save).
+        waitForAngular(700);
+        acceptSaveDialog();
+
+        long deadline = System.currentTimeMillis() + 20000;
+        while (System.currentTimeMillis() < deadline) {
+            boolean navigated;
+            try { navigated = !urlBefore.equals(page.url()); } catch (Exception e) { navigated = true; }
+            boolean newTab = page.context().pages().size() > tabsBefore;
+            if (navigated || newTab) { out.navigatedAway = true; break; }
+            try {
+                // Confirmed live 2026-12-09: a rejection toast's wording varies a lot (e.g. "Batch ... is
+                // marked Freeze & Recall and cannot be transferred!" has none of the old keyword list) — any
+                // toast appearing in this short window right after Save is caused by the click, so grab the
+                // first one rather than filtering by a guessed keyword set.
+                Object t = page.evaluate("() => { const a=window.__xferToasts||[]; return a[0] || ''; }");
+                if (t != null && !t.toString().isEmpty()) { out.toast = t.toString(); break; }
+            } catch (Exception ignore) { out.navigatedAway = true; break; }
+            page.waitForTimeout(300);
+        }
+
+        if (out.navigatedAway) {
+            // Give a NEW tab a few extra seconds to show up even though the main tab already navigated —
+            // confirmed live: the list-screen route change and the report's own tab don't always land in
+            // the same instant, and whichever the poll above saw first should not decide this.
+            long graceDeadline = System.currentTimeMillis() + 5000;
+            while (page.context().pages().size() <= tabsBefore && System.currentTimeMillis() < graceDeadline) {
+                page.waitForTimeout(300);
+            }
+            boolean newTab = page.context().pages().size() > tabsBefore;
+            out.report = newTab ? PdfReport.capture(page, tabsBefore, 15000) : PdfReport.captureCurrentTab(page, urlBefore, 15000);
+        }
+        waitForAngular(300);
+        System.out.println("CSSD.Transfer.save: toast=\"" + out.toast + "\", navigatedAway=" + out.navigatedAway
+                + (out.navigatedAway ? ", report=" + out.report.diagnostics : ""));
+        return out;
     }
 
     private void waitForToastsToClear() {

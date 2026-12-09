@@ -65,6 +65,40 @@ public final class PdfReport {
             return r;
         }
 
+        judge(tab, r);
+        return r;
+    }
+
+    /**
+     * Same judging as {@link #capture}, for a report that replaces the CURRENT tab's own document instead of
+     * opening a new one — confirmed live on CSSD Transfer's Save, which navigates the tab itself straight to
+     * the printed report rather than using {@code window.open}.
+     *
+     * @param urlBefore the page's URL right before the action that is expected to trigger the report
+     * @param waitMs    how long to wait for the URL to actually change
+     */
+    public static Result captureCurrentTab(Page page, String urlBefore, int waitMs) {
+        Result r = new Result();
+        long deadline = System.currentTimeMillis() + waitMs;
+        String u = "";
+        while (System.currentTimeMillis() < deadline) {
+            u = page.url() == null ? "" : page.url();
+            if (!u.isEmpty() && !u.equals(urlBefore) && !u.startsWith("about:")) break;
+            page.waitForTimeout(300);
+        }
+        if (u.isEmpty() || u.equals(urlBefore)) {
+            r.diagnostics = "the page never navigated away from " + urlBefore;
+            return r;
+        }
+        r.url = u;
+        try { page.waitForLoadState(com.microsoft.playwright.options.LoadState.LOAD,
+                new Page.WaitForLoadStateOptions().setTimeout(8000)); }
+        catch (Exception ignore) { }
+        judge(page, r);
+        return r;
+    }
+
+    private static void judge(Page tab, Result r) {
         try {
             Object o = tab.evaluate("async () => {"
                     + " const res = await fetch(location.href, {credentials:'include'});"
@@ -126,6 +160,5 @@ public final class PdfReport {
             r.diagnostics = "a tab opened at " + r.url + " but its content could not be read: "
                     + e.getMessage().split("\n")[0];
         }
-        return r;
     }
 }

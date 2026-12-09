@@ -1,10 +1,15 @@
 package com.kpj.pages.AncillaryServices_page.CSSD_page;
 
 import com.kpj.pages.BasePage;
+import com.microsoft.playwright.Download;
+import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * Ancillary Services &gt; CSSD &gt; <b>Recalled Item List</b> — Page Object.
@@ -47,6 +52,49 @@ import java.util.List;
  * (non-"success") toast back from {@code fnSaveRecall()} — that is real server behavior, not a script
  * defect. Prefer a wide {@code From Date}/{@code To Date} range so an unrecalled transfer is more likely to
  * sort first, or pass a specific transfer-number match to {@link #selectFirstTransferRow()}'s overload.</p>
+ *
+ * <h2>The LIST screen itself (confirmed live 2026-12-09)</h2>
+ * <p>The list screen ({@code #/RecalledItemList}) has its own From Date/To Date/Search ({@code
+ * fnFetchRecalledItemGrid()}) and its own data grid (a ui-grid — same two-viewport split as the
+ * AdviseMaster/DiscardReasonMaster family) — separate from the add-form's Transfer List. Its <b>Print</b>
+ * ({@code fnPrintRecalledItem()}) does <b>not</b> open a report in a new tab like most DevHIS screens — it
+ * builds the PDF client-side with pdfmake and calls {@code .download('RecalledItemList.pdf')}, a real
+ * browser file download, judged with {@link Download} the way {@code TrackingListCreditAdmin.exportToExcel}
+ * judges its own.</p>
+ *
+ * <p><b>Requesting Store is REQUIRED for the add-form's own Search to return anything</b> — confirmed live
+ * that {@code fnFetchHeaderList()} returns ZERO transfers whenever {@code RecalledItem.requestingstoreid} is
+ * left at its "Select" placeholder, no matter how wide the From Date/To Date range is (even a full year).
+ * {@link #chooseRequestingStore(String)} must be called before Search or the Transfer List stays empty —
+ * this, not a lack of data, is why an earlier run with no Requesting Store chosen found 0 transfers.</p>
+ *
+ * <p><b>A single Requesting Store is not a durable choice across repeated runs</b> — confirmed live
+ * 2026-12-09: "Operation Theatres" had exactly ONE eligible transfer, and a single real Recall against it
+ * (this same screen's own write flow) left it with zero; the store itself still appears in the dropdown, it
+ * is just out of stock to recall. {@link #pickRequestingStoreWithTransfers(List)} tries a short candidate
+ * list in order and keeps whichever one still has transfers, the same "skip the exhausted one" shape as
+ * {@code StandardDataCodeManagement}'s master walk.</p>
+ *
+ * <h2>GENUINE APP DEFECT, confirmed live 2026-12-09: the Requesting Store filter never matches anything</h2>
+ * <p>Picking ANY Requesting Store (even with {@link #chooseRequestingStore(String)}'s correct binding — see
+ * its own javadoc for the separate client-side binding bug this is NOT) and clicking Search returns ZERO
+ * transfers, for every store tried, regardless of From Date/To Date width. Confirmed this is not a lack of
+ * data: calling the screen's own {@code RecalledItemFactory.fetchIssueToStore()} directly with
+ * {@code tostoreid: 0} (bypassing the Requesting Store filter the UI sends) returned 24 eligible transfers
+ * on a fresh probe, spread across exactly the stores the dropdown offers — e.g. 10 for "Operation Theatres",
+ * 7 for "Pharmacy Main Store", 5 for "Emergency Department", 2 for "Pharmacy (Central)" — yet searching with
+ * any ONE of those same stores' real {@code tostoreid} through the normal UI flow returned 0 every time, on
+ * repeated fresh attempts (a fresh login, a fresh add-form load). The server-side search appears unable to
+ * match a transfer to the Requesting Store that is plainly recorded against it. This blocks the entire "New
+ * Recall" write flow from reaching a Transfer List row at all right now — {@link #pickRequestingStoreWithTransfers(List)}
+ * trying more candidates cannot work around it, since NO store works. Left as a confirmed-live app defect,
+ * not a script defect; re-check whether this has been fixed before assuming the write flow is broken for a
+ * script reason.</p>
+ *
+ * <p><b>A successful Recall navigates back to the list screen on its own</b> — {@code fnSaveRecall()} ends
+ * with {@code $location.url('/RecalledItemList')}, and that screen's controller re-inits with the default
+ * From/To = TODAY and auto-fetches, so the just-recalled row (its {@code recalldate} is {@code new Date()})
+ * appears with no extra Search click — confirmed live immediately after a real Recall.</p>
  */
 public class RecalledItemList extends BasePage {
 
@@ -171,6 +219,153 @@ public class RecalledItemList extends BasePage {
         System.out.println("CSSD.RecalledItemList controls: " + r);
     }
 
+    // ---- list screen: date range + Search + the main grid + Print ----------
+
+    /**
+     * Read the <b>list screen's own data grid</b> (a ui-grid: Recall Number, Transfer Number, Indent Number,
+     * Received Quantity Status, Transfer Date &amp; Time, Issuing Store Name, Requesting Store/MRN, Transfer
+     * Quantity, Transferred By, Item Code, …). Confirmed live: this grid splits into TWO
+     * {@code .ui-grid-viewport}s exactly like the AdviseMaster/DiscardReasonMaster family — one is just the
+     * row-selection checkbox column (1 cell/row), the other holds the real cells (&gt;1 cell/row) — so the
+     * viewport with more than 1 cell in its first row is the one actually read.
+     */
+    private List<List<String>> readMainGridRows() {
+        Object r = page.evaluate("() => {" + JS
+                + " const grid=[...document.querySelectorAll('.ui-grid')].find(g=>vis(g)); if(!grid) return [];"
+                + " const viewports=[...grid.querySelectorAll('.ui-grid-viewport')].filter(vis);"
+                + " const grouped=viewports.map(v=>[...v.querySelectorAll('.ui-grid-row')].map(row=>[...row.querySelectorAll('.ui-grid-cell')].map(c=>norm(c.textContent))));"
+                + " return grouped.find(rs=>rs.length && rs[0].length>1) || []; }");
+        List<List<String>> out = new ArrayList<>();
+        if (r instanceof List) for (Object row : (List<?>) r) {
+            List<String> cells = new ArrayList<>();
+            if (row instanceof List) for (Object c : (List<?>) row) cells.add(c == null ? "" : c.toString());
+            out.add(cells);
+        }
+        return out;
+    }
+
+    /** Click <b>Search</b> on the LIST screen ({@code fnFetchRecalledItemGrid()}) and return the main grid's row count. */
+    public int clickListSearch() {
+        Object tagged = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
+                + " const b=[...document.querySelectorAll('button')].find(x=>/^search$/i.test(norm(x.textContent)) && x.offsetParent!==null); if(!b) return false; b.id='__ril_lsearch'; return true; }");
+        if (!Boolean.TRUE.equals(tagged)) { System.out.println("CSSD.RecalledItemList.clickListSearch: Search button not found"); return 0; }
+        try { page.locator("#__ril_lsearch").click(new Locator.ClickOptions().setTimeout(6000)); }
+        catch (Exception e) { System.out.println("CSSD.RecalledItemList.clickListSearch: click failed - " + e.getMessage()); }
+        page.evaluate("() => { const e=document.getElementById('__ril_lsearch'); if(e) e.removeAttribute('id'); }");
+        waitForAngular(1200);
+        int rows = readMainGridRows().size();
+        System.out.println("CSSD.RecalledItemList: list Search -> " + rows + " row(s)");
+        return rows;
+    }
+
+    /**
+     * Tick/select the <b>first row</b> of the list screen's own data grid (the "Sel" checkbox column), the
+     * same two-viewport split {@link #readMainGridRows()} reads — the checkbox viewport has 1 cell/row, the
+     * data viewport has &gt;1. Returns the selected row's own cell text for the report, or a diagnostic
+     * string if no row was there to select.
+     */
+    public String selectFirstListRow() {
+        Object r = page.evaluate("() => {" + JS
+                + " const grid=[...document.querySelectorAll('.ui-grid')].find(g=>vis(g)); if(!grid) return 'NO_GRID';"
+                + " const viewports=[...grid.querySelectorAll('.ui-grid-viewport')].filter(vis);"
+                + " const grouped=viewports.map(v=>[...v.querySelectorAll('.ui-grid-row')]);"
+                + " const cellCounts=grouped.map(rows=>rows.length? [...rows[0].querySelectorAll('.ui-grid-cell')].length : 0);"
+                + " const ckIdx=cellCounts.findIndex(c=>c===1); const dataIdx=cellCounts.findIndex((c,i)=>i!==ckIdx && c>1);"
+                + " if (ckIdx<0 || !grouped[ckIdx].length) return 'NO_ROW';"
+                + " const ckRow=grouped[ckIdx][0]; const cb=ckRow.querySelector('input[type=checkbox]');"
+                + " if (cb) { cb.click(); } else { ckRow.click(); }"
+                + " const dataRow = dataIdx>=0 ? grouped[dataIdx][0] : null;"
+                + " const cells = dataRow ? [...dataRow.querySelectorAll('.ui-grid-cell')].map(c=>norm(c.textContent)) : [];"
+                + " return cells.join(' | ') || 'selected (no data row matched)'; }");
+        String picked = r == null ? "" : r.toString();
+        waitForAngular(300);
+        System.out.println("CSSD.RecalledItemList: selected list row -> " + picked);
+        return picked;
+    }
+
+    public static final class PrintResult {
+        public boolean downloaded;
+        public String fileName = "", savedTo = "", problem = "";
+        public long bytes;
+        /** The downloaded PDF's first page rendered to PNG (null when it could not be rendered). */
+        public byte[] png;
+    }
+
+    /**
+     * Click <b>Print</b> ({@code fnPrintRecalledItem()}). Confirmed live: unlike most DevHIS report buttons,
+     * this one does NOT open a new tab with a server-generated report — it builds the PDF client-side with
+     * pdfmake and calls {@code .download('RecalledItemList.pdf')}, which is a real browser file download.
+     * Judged the same way {@code TrackingListCreditAdmin.exportToExcel} judges its own download: wait for the
+     * {@link Download}, save it, and check the bytes actually are a PDF.
+     */
+    public PrintResult printList(Path dir, int waitMs) {
+        PrintResult r = new PrintResult();
+        try {
+            Locator print = page.locator("button:visible").filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*Print\\s*$"))).first();
+            Download d = page.waitForDownload(new Page.WaitForDownloadOptions().setTimeout(waitMs),
+                    () -> print.click(new Locator.ClickOptions().setTimeout(8000)));
+            r.downloaded = true;
+            r.fileName = d.suggestedFilename() == null ? "" : d.suggestedFilename();
+            Files.createDirectories(dir);
+            Path target = dir.resolve((r.fileName.isEmpty() ? "RecalledItemList.pdf" : r.fileName));
+            d.saveAs(target);
+            r.savedTo = target.toAbsolutePath().toString();
+            r.bytes = Files.size(target);
+            byte[] bytes = Files.readAllBytes(target);
+            boolean isPdf = bytes.length > 4 && bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D' && bytes[3] == 'F';
+            if (isPdf) r.png = com.kpj.core.PdfUtil.firstPageToPng(bytes);
+            else r.problem = "downloaded file does not start with %PDF";
+        } catch (Exception e) {
+            r.problem = "Print did not trigger a download: " + e.getMessage();
+        }
+        return r;
+    }
+
+    /**
+     * After a successful Recall, the app navigates to {@code #/RecalledItemList} itself
+     * ({@code $location.url('/RecalledItemList')} inside {@code fnSaveRecall()}) and the list controller
+     * re-inits with the default From/To = TODAY and auto-fetches — confirmed live the just-recalled row
+     * (its {@code recalldate} is {@code new Date()}, i.e. today) shows up with no extra Search click needed.
+     * This filters the list screen's own Recall Number column (the first {@code .ui-grid-header-cell input} —
+     * confirmed live it is the Recall Number filter, the "Sel" checkbox column has none) to confirm the new
+     * row is really there, the same filter-the-grid technique as {@code AdviseMaster.verifyInGrid} /
+     * {@code DiscardReasonMaster.verifyInGrid}.
+     *
+     * @return a string starting with {@code "FOUND"} when a row with the Recall Number is seen, otherwise a
+     *         description of what the grid showed instead.
+     */
+    public String verifyInGrid(String recallNumber) {
+        for (int i = 0; i < 20 && !onListScreen(); i++) page.waitForTimeout(300);
+        if (!onListScreen()) return "NOT FOUND - the app did not return to the Recalled Item List screen (" + page.url() + ")";
+        waitForAngular(1500);
+
+        Object filtered = page.evaluate("(a) => { const grid=[...document.querySelectorAll('.ui-grid')].find(g=>g.offsetParent!==null);"
+                + " if(!grid) return 'NO_GRID';"
+                + " const inp=[...grid.querySelectorAll('.ui-grid-header-cell input')][0]; if(!inp) return 'NO_FILTER';"
+                + " const A=window.angular; const c=A.element(inp).controller('ngModel');"
+                + " inp.value=a.rn; if(c){c.$setViewValue(a.rn);c.$render();} inp.dispatchEvent(new Event('input',{bubbles:true}));"
+                + " return 'ok'; }",
+                java.util.Map.of("rn", recallNumber));
+        if (!"ok".equals(String.valueOf(filtered))) return "Could not filter the grid (" + filtered + ")";
+        waitForAngular(1200);
+
+        List<List<String>> rows = readMainGridRows();
+        // leave the grid as found — clear the filter back to empty
+        page.evaluate("() => { const grid=[...document.querySelectorAll('.ui-grid')].find(g=>g.offsetParent!==null); if(!grid) return;"
+                + " const inp=[...grid.querySelectorAll('.ui-grid-header-cell input')][0]; if(!inp) return;"
+                + " const A=window.angular; const c=A.element(inp).controller('ngModel');"
+                + " inp.value=''; if(c){c.$setViewValue('');c.$render();} inp.dispatchEvent(new Event('input',{bubbles:true})); }");
+        waitForAngular(500);
+
+        if (rows.isEmpty()) return "NOT FOUND - grid shows no row for Recall Number=" + recallNumber;
+        for (List<String> cells : rows) {
+            if (!cells.isEmpty() && cells.get(0).trim().equalsIgnoreCase(recallNumber.trim())) {
+                return "FOUND row: " + String.join(" | ", cells);
+            }
+        }
+        return "NOT FOUND - grid rows for filter: " + rows;
+    }
+
     // ---- New -> Recall form ------------------------------------------------
 
     /** Source text of the app's {@code fnAddRecalledItem()} handler (the New link), recorded for the report. */
@@ -247,6 +442,60 @@ public class RecalledItemList extends BasePage {
         waitForAngular(300);
         System.out.println("CSSD.RecalledItemList: To Date = " + lastToDate);
         return lastToDate;
+    }
+
+    /**
+     * Select the <b>Requesting Store</b> ({@code #ddlRequestingStore}, {@code RecalledItem.requestingstoreid}) by
+     * visible option text. <b>Required</b> — confirmed live that {@code fnFetchHeaderList()} (Search, on the add
+     * form) returns ZERO transfers whenever Requesting Store is left at its "Select" placeholder, REGARDLESS of
+     * how wide the From Date/To Date range is; it is not a data-availability issue, the server-side search
+     * genuinely needs a {@code tostoreid}.
+     *
+     * <p><b>This select is bound via {@code ng-options="item.value as item.text for item in
+     * drpRequestingStoreList"}</b> — confirmed live 2026-12-09 that its native {@code <option value>} is Angular's
+     * own internal hash-key encoding (e.g. {@code "number:48"}), NOT the real store id (e.g. {@code 48}); passing
+     * that encoded string to {@code ngModelController.$setViewValue()} (the same technique that works for every
+     * plain-text field on this screen) leaves {@code RecalledItem.requestingstoreid} as {@code null} — the select
+     * LOOKS selected on screen, but Search then runs with no store at all. The fix is to read the real value out
+     * of {@code drpRequestingStoreList} itself (by matching {@code item.text}) and set
+     * {@code RecalledItem.requestingstoreid} on the scope directly.</p>
+     */
+    public String chooseRequestingStore(String optionText) {
+        Object r = page.evaluate("(txt) => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
+                + " const b=[...document.querySelectorAll('button')].find(x=>/^search$/i.test(norm(x.textContent)) && x.offsetParent!==null); if(!b) return '(no-form)';"
+                + " const s=angular.element(b).scope(); const list=s.drpRequestingStoreList||[];"
+                + " const item=list.find(i=>norm(i.text).toLowerCase()===String(txt).toLowerCase()); if(!item) return '(no-option)';"
+                + " s.$apply(() => { s.RecalledItem.requestingstoreid = item.value; });"
+                + " return item.text; }",
+                optionText);
+        String picked = r == null ? "" : r.toString();
+        waitForAngular(400);
+        System.out.println("CSSD.RecalledItemList: Requesting Store = " + picked);
+        return picked;
+    }
+
+    /** The candidates tried by {@link #pickRequestingStoreWithTransfers(List)}, most recent call, each with its row count. */
+    public List<String> lastTriedStores = new ArrayList<>();
+
+    /**
+     * Try each {@code candidates} Requesting Store IN ORDER (sets it, runs the add form's own Search) until one
+     * returns a non-empty Transfer List, and leaves that store/search result in place. Confirmed live 2026-12-09:
+     * a store with only a HANDFUL of eligible transfers (e.g. "Operation Theatres", 1 transfer) gets exhausted by
+     * a single prior run — the store itself is NOT filtered out of the dropdown, its eligible-transfer COUNT is
+     * just data that depletes as recalls consume it — so a fixed single store is not durable across repeated runs.
+     *
+     * @return the store name that worked, or {@code ""} if none of {@code candidates} had any transfer (see {@link #lastTriedStores})
+     */
+    public String pickRequestingStoreWithTransfers(List<String> candidates) {
+        lastTriedStores = new ArrayList<>();
+        for (String candidate : candidates) {
+            String picked = chooseRequestingStore(candidate);
+            if (!candidate.equalsIgnoreCase(picked)) { lastTriedStores.add(candidate + " (not offered)"); continue; }
+            int rows = clickSearch();
+            lastTriedStores.add(candidate + " (" + rows + " transfer(s))");
+            if (rows > 0) return candidate;
+        }
+        return "";
     }
 
     private Object setNgField(String ngModel, String value) {

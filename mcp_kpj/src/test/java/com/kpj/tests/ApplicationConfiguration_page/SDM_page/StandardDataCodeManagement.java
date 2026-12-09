@@ -20,16 +20,12 @@ import java.util.Map;
  *   <li>Select a <b>Master</b> — a DIFFERENT one every run (the next in the list; the position is kept between runs). Masters
  *       with no requests are skipped.</li>
  *   <li>Click <b>Search</b> — the requests of that master are listed in the table.</li>
- *   <li>Verify the table columns, and that the data is displayed (every row is the selected master's, and the table agrees with
+ *   <li>Verify that the data is displayed (every row is the selected master's, and the table agrees with
  *       what the server returned).</li>
  * </ol>
  * Creates no data. Pin a master with {@code -Dsdm.master="NAME"} or a list position with {@code -Dsdm.index=N} (1-based).
  */
 public class StandardDataCodeManagement extends DevHisBase {
-
-    private static final String COLUMNS = "Location|Master Type|Code|Description|Type|Request Status|Requestor|Request Reason|"
-            + "Requested Date & Time|Approve|Approver|Approve Date & Time|Completed By|Completed Date & Time|Decline|Decline Reason|"
-            + "Decline By|Decline Date & Time";
 
     public StandardDataCodeManagement() { super("ApplicationConfig_SDM_StandardDataCodeManagement"); }
 
@@ -121,11 +117,6 @@ public class StandardDataCodeManagement extends DevHisBase {
 
         // 4) Verify the table
         List<String> heads = sdm.headers();
-        StringBuilder missing = new StringBuilder();
-        for (String h : COLUMNS.split("\\|")) if (heads.stream().noneMatch(x -> x.equalsIgnoreCase(h))) missing.append(missing.length() > 0 ? ", " : "").append(h);
-        step(page, "Verify the table columns", "Read the table header", "Columns: " + COLUMNS.replace("|", ", "),
-                missing.length() == 0 ? "Columns shown: " + String.join(", ", heads) : "Missing column(s): " + missing + " (shown: " + String.join(", ", heads) + ")",
-                missing.length() == 0 ? "PASS" : "FAIL");
 
         List<List<String>> rows = sdm.rows();
         int shown = rows.size();

@@ -178,4 +178,54 @@ public class DiscardReasonMaster extends BasePage {
         }
         return last;
     }
+
+    // ---- grid verification -------------------------------------------------
+
+    /**
+     * After Submit, verify the Code/Remark actually appear as a ROW in the screen's own data grid (a
+     * ui-grid) — not just that a success toast appeared. Same technique as {@code AdviseMaster.verifyInGrid}:
+     * the grid splits into TWO {@code .ui-grid-viewport}s (one is just the row-selection checkbox column, the
+     * other holds the real Code/Description/Status/Edit cells), and the grid's own column filter (the first
+     * {@code .ui-grid-header-cell input}, the Code filter) narrows to the submitted Code rather than scrolling
+     * the virtualized row list.
+     *
+     * @return a string starting with {@code "FOUND"} when a row with the matching Code AND Remark is seen,
+     *         otherwise a description of what the grid showed instead.
+     */
+    public String verifyInGrid(String code, String remark) {
+        waitForAngular(500);
+        Object filtered = page.evaluate("(a) => { const grid=[...document.querySelectorAll('.ui-grid')].find(g=>g.offsetParent!==null);"
+                + " if(!grid) return 'NO_GRID';"
+                + " const inp=[...grid.querySelectorAll('.ui-grid-header-cell input')][0]; if(!inp) return 'NO_FILTER';"
+                + " const A=window.angular; const c=A.element(inp).controller('ngModel');"
+                + " inp.value=a.code; if(c){c.$setViewValue(a.code);c.$render();} inp.dispatchEvent(new Event('input',{bubbles:true}));"
+                + " return 'ok'; }",
+                java.util.Map.of("code", code));
+        if (!"ok".equals(String.valueOf(filtered))) return "Could not filter grid (" + filtered + ")";
+        waitForAngular(1200);
+        Object rowsObj = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
+                + " const viewports=[...document.querySelectorAll('.ui-grid-viewport')].filter(v=>v.offsetParent!==null);"
+                + " const grouped=viewports.map(v=>[...v.querySelectorAll('.ui-grid-row')].map(r=>[...r.querySelectorAll('.ui-grid-cell')].map(c=>norm(c.textContent))));"
+                + " const data=grouped.find(rs=>rs.length && rs[0].length>1) || [];"
+                + " return data.map(r=>r.join('|')).join(';;'); }");
+        // leave the grid as found — clear the filter back to empty
+        page.evaluate("() => { const grid=[...document.querySelectorAll('.ui-grid')].find(g=>g.offsetParent!==null); if(!grid) return;"
+                + " const inp=[...grid.querySelectorAll('.ui-grid-header-cell input')][0]; if(!inp) return;"
+                + " const A=window.angular; const c=A.element(inp).controller('ngModel');"
+                + " inp.value=''; if(c){c.$setViewValue('');c.$render();} inp.dispatchEvent(new Event('input',{bubbles:true})); }");
+        waitForAngular(500);
+
+        String data = rowsObj == null ? "" : rowsObj.toString();
+        if (data.isEmpty()) return "NOT FOUND - grid shows no row for Code=" + code;
+        for (String line : data.split(";;")) {
+            String[] cells = line.split("\\|", -1);
+            if (cells.length >= 2 && cells[0].trim().equalsIgnoreCase(code.trim())) {
+                boolean remarkOk = remark == null || remark.isEmpty() || cells[1].trim().equalsIgnoreCase(remark.trim());
+                return remarkOk
+                        ? "FOUND row: Code=" + cells[0] + " | Remark=" + cells[1] + (cells.length > 2 ? " | Status=" + cells[2] : "")
+                        : "Code matched but Remark differs - row: " + line + " (expected Remark=" + remark + ")";
+            }
+        }
+        return "NOT FOUND - grid rows for filter: " + data;
+    }
 }

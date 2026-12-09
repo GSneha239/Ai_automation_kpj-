@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.kpj.core.DevHisBase;
 import com.kpj.tests.Op_Page.Appointment.MultipleAppointmentBookingTest;
+import com.kpj.tests.Op_Page.OutPatientQueueManagementTest;
 import com.kpj.tests.Op_Page.RegistrationTest;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
@@ -38,7 +39,8 @@ public class RunAll {
 
         List<DevHisBase> tests = List.of(
                 new MultipleAppointmentBookingTest(),
-                new RegistrationTest());
+                new RegistrationTest(),
+                new OutPatientQueueManagementTest());
 
         System.out.println("RunAll mode: " + (shared ? "SHARED browser (one window)" : "ISOLATED (one browser per test)"));
         int passed = shared ? runShared(tests) : runIsolated(tests);

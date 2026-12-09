@@ -13,6 +13,8 @@ import com.kpj.pages.LoginPage;
  *   <li>Open <b>Application Configuration</b> → <b>MRD</b> → <b>Request Reason Master</b>.</li>
  *   <li>Enter <b>Code*</b> and <b>Remark*</b>.</li>
  *   <li>Click <b>Submit</b>; the toast must be a SUCCESS message — any other message fails the step.</li>
+ *   <li>Verify the submitted Code/Remark appear as a row in the screen's own data grid (filters the grid's
+ *       Code column rather than scrolling its virtualized row list).</li>
  * </ol>
  */
 public class RequestReasonMaster extends DevHisBase {
@@ -85,6 +87,17 @@ public class RequestReasonMaster extends DevHisBase {
         } else {
             step(page, "Click Submit & success toast", "Click Submit; wait for the success toast",
                     "A '... saved successfully' success toast is shown", actual, ok ? "PASS" : "FAIL");
+        }
+
+        // Verify the submitted Code/Remark actually appear as a row in the screen's own data grid (the grid
+        // auto-refreshes right after save) - not just that a toast appeared.
+        if (ok) {
+            String gridCheck = rr.verifyInGrid(rr.lastCode, rr.lastRemark);
+            boolean gridOk = gridCheck.startsWith("FOUND");
+            step(page, "Verify entered data in the grid",
+                    "Filter the grid's Code column by the submitted Code and confirm the row's Remark matches",
+                    "A row with the submitted Code and Remark appears in the grid",
+                    gridCheck, gridOk ? "PASS" : "FAIL");
         }
 
         addSummary("Code", rr.lastCode);

@@ -14,10 +14,12 @@ import com.microsoft.playwright.Page;
  * so Code and Remark are located <b>by their labels</b> and the discovered ng-model is echoed back in the step
  * text. {@link #clickAddIfPresent()} opens the entry form on list-style screens and is a no-op on inline-add ones.</p>
  *
- * <p><b>Duplicates:</b> the Code carries a generated unique value, but the Remark comes from a realistic pool that
- * may already exist. On "Code/Description already exists" the submit retries with the NEXT name from the pool.
- * If every name in the pool is taken, it stops and says so — it will NOT invent a junk name just to force a save,
- * because a duplicate-looking referral category is worse than a reported gap.</p>
+ * <p><b>Duplicates:</b> the Remark is a realistic pool name stamped with the Code's own last 4 digits, so it is
+ * unique whenever the (8-digit, generated) Code is — fixed 2026-12-08 after a real run exhausted the OLD scheme
+ * (pool name + cycling " 2".." 4" suffix, 40 combinations) against this long-lived environment. On
+ * "Code/Description already exists" (now expected to be rare) the submit still retries with the next pool name;
+ * if every attempt in the retry budget is somehow still taken, it stops and says so rather than inventing a junk
+ * name just to force a save.</p>
  */
 public class ReferralsCategory extends BasePage {
 
@@ -134,13 +136,21 @@ public class ReferralsCategory extends BasePage {
         return fillDetails((int) (Math.abs(System.nanoTime()) % REMARKS.length));
     }
 
-    /** Fill with a SPECIFIC name from the pool (used when retrying after "already exists"). Once every pool
-     *  entry has been tried once, a short numeric suffix keeps the name realistic-looking while guaranteeing a
-     *  genuinely new value, so retries do not just cycle back to an already-rejected exact string. */
+    /**
+     * Fill with a SPECIFIC name from the pool (used when retrying after "already exists").
+     *
+     * <p>Confirmed live 2026-12-08: this screen's 10-name pool with a cycling " 2"/" 3"/" 4" suffix (40
+     * combinations total) is FULLY exhausted against this long-lived shared environment — a run burned all
+     * 40 attempts over 5 minutes before failing outright. Same bug class as
+     * room_description_fixed_pool_exhausted_fix et al. Fixed: the Remark is now stamped with the Code's own
+     * last 4 digits on every call (not a small cycling suffix), so it is unique whenever the Code is — and
+     * the Code's own space was widened 5→8 digits (same fix as advise_master_grid_verify_and_uniqueness_fix)
+     * since a 5-digit Code can itself collide against this environment's accumulated data.</p>
+     */
     private String fillDetails(int remarkIdx) {
-        lastCode = "RC" + String.format("%05d", Math.abs(System.nanoTime() % 100000));
-        int cycle = remarkIdx / REMARKS.length;
-        lastRemark = REMARKS[remarkIdx % REMARKS.length] + (cycle > 0 ? " " + (cycle + 1) : "");
+        lastCode = "RC" + String.format("%08d", Math.abs(System.nanoTime() % 100000000L));
+        String base = REMARKS[((remarkIdx % REMARKS.length) + REMARKS.length) % REMARKS.length];
+        lastRemark = base + " " + lastCode.substring(lastCode.length() - 4);
         Object r = page.evaluate("(a) => { const A=window.angular; " + BY_LABEL
                 + " const fill=(e,v)=>{ if(!e) return '(no field)'; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); return v+' [ng='+(e.getAttribute('ng-model')||'?')+']'; };"
                 + " const cd=fill(byLabel(/^code/i), a.code); const rm=fill(byLabel(/remark/i), a.remark);"
