@@ -5,7 +5,9 @@ import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.SelectOption;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -49,6 +51,12 @@ public class NursingConsole extends BasePage {
     public boolean navigateViaMenu() {
         try { page.waitForFunction("() => window.angular", null, new Page.WaitForFunctionOptions().setTimeout(15000)); } catch (Exception ignore) { }
         boolean toggled = false;
+        // the side menu can start collapsed (build 2026.12.09): open it with the menu button first, as the recording did
+        if (!onConsole() && Boolean.TRUE.equals(page.evaluate("() => /sidenav-collapsed|sidebar-collapse/.test(document.body.className)"))) {
+            try { page.locator("a.sidenav-menu-btn, a.sidebar-toggle").first().click(new Locator.ClickOptions().setTimeout(4000)); } catch (Exception ignore) { }
+            toggled = true;
+            waitForAngular(1200);
+        }
         for (int i = 0; i < 5 && !onConsole(); i++) {
             Object r = page.evaluate("() => {" + JS
                     + " const link=[...document.querySelectorAll('a[href]')].filter(vis).find(x=>/^#\\/nursingconsole$/i.test(x.getAttribute('href')||''));"
@@ -373,6 +381,134 @@ public class NursingConsole extends BasePage {
             waitForAngular(2500);
             return true;
         } catch (Exception e) { lastProblem = "the saved report did not load its values within 20 s"; return false; }
+    }
+
+    // ---- the report list (View Nurse Care Report) and its pop-ups ------------------------------------------------------
+
+    private static final String LIST_JS = JS
+            + "const listTable=()=>[...document.querySelectorAll('table')].filter(vis).find(t=>[...t.querySelectorAll('thead th')].some(h=>/added date/i.test(h.textContent)));"
+            + "const listRows=()=>{ const t=listTable(); return t?[...t.querySelectorAll('tbody tr')]:[]; };";
+
+    /** What a pop-up (modal) shows. */
+    public static final class Modal {
+        public boolean open;
+        public String title = "";
+        public List<String> headers = new ArrayList<>(), buttons = new ArrayList<>();
+        public List<List<String>> rows = new ArrayList<>();
+        public int checkboxes, ticked;
+    }
+
+    @SuppressWarnings("unchecked")
+    private java.util.List<String> texts(String js) {
+        Object r = page.evaluate(js);
+        java.util.List<String> out = new ArrayList<>();
+        if (r instanceof java.util.List) for (Object o : (java.util.List<Object>) r) out.add(String.valueOf(o));
+        return out;
+    }
+
+    /** The column headers of the report list. */
+    public java.util.List<String> listHeaders() {
+        return texts("() => {" + LIST_JS + " const t=listTable(); return t?[...t.querySelectorAll('thead th')].map(h=>norm(h.textContent)):[]; }");
+    }
+
+    /** The visible buttons of the report list screen. */
+    public java.util.List<String> listButtons() {
+        return texts("() => {" + LIST_JS + " return [...document.querySelectorAll('button')].filter(vis).map(b=>norm(b.textContent)).filter(Boolean); }");
+    }
+
+    public int listRowCount() {
+        Object n = page.evaluate("() => {" + LIST_JS + " return listRows().length; }");
+        return n instanceof Number ? ((Number) n).intValue() : 0;
+    }
+
+    /** The paging text, e.g. "Showing 1 to 10 of 19 entries"; "" when there is none. */
+    public String listEntriesText() {
+        Object t = page.evaluate("() => {" + JS + " const e=[...document.querySelectorAll('*')].find(x=>x.children.length===0 && vis(x) && /showing [0-9]+ to [0-9]+ of [0-9]+/i.test(x.textContent||'')); return e?norm(e.textContent):''; }");
+        return t == null ? "" : t.toString();
+    }
+
+    /** Clicks the icon of report row {@code row} whose handler starts with {@code handler} (fnShowLinkedForms / fnShowViewLog) and reads the pop-up it opens. */
+    public Modal openRowModal(int row, String handler) {
+        Object ok = page.evaluate("(a) => {" + LIST_JS + " const r=listRows()[a.row]; if(!r) return false; const el=[...r.querySelectorAll('[ng-click]')].find(x=>(x.getAttribute('ng-click')||'').indexOf(a.h)>=0); if(!el) return false; el.id='__ncModalOpener'; el.scrollIntoView({block:'center'}); return true; }",
+                java.util.Map.of("row", row, "h", handler));
+        if (!Boolean.TRUE.equals(ok)) { lastProblem = "row " + (row + 1) + " has no " + handler + " icon"; return new Modal(); }
+        try { page.locator("#__ncModalOpener").click(new Locator.ClickOptions().setTimeout(6000)); }
+        catch (Exception e) { lastProblem = "the icon could not be clicked: " + first(e); }
+        page.evaluate("() => { const e=document.getElementById('__ncModalOpener'); if(e) e.removeAttribute('id'); }");
+        try { page.waitForFunction("() => [...document.querySelectorAll('.modal.in, .modal.show, .modal[style*=\"display: block\"]')].some(m => m.offsetWidth > 0)", null, new Page.WaitForFunctionOptions().setTimeout(8000)); }
+        catch (Exception ignore) { }
+        waitForAngular(1200);
+        return readModal();
+    }
+
+    @SuppressWarnings("unchecked")
+    public Modal readModal() {
+        Modal m = new Modal();
+        Object r = page.evaluate("() => {" + JS + " const m=[...document.querySelectorAll('.modal.in, .modal.show, .modal[style*=\"display: block\"]')].filter(vis)[0]; if(!m) return null;"
+                + " const t=m.querySelector('table'); const cb=[...m.querySelectorAll('input[type=checkbox]')];"
+                + " return { title:norm((m.querySelector('.modal-title,h4,h3')||{}).textContent), headers:t?[...t.querySelectorAll('thead th')].map(h=>norm(h.textContent)):[],"
+                + "  rows:t?[...t.querySelectorAll('tbody tr')].map(tr=>[...tr.children].map(c=>norm(c.textContent))):[], buttons:[...m.querySelectorAll('button')].filter(vis).map(b=>norm(b.textContent)),"
+                + "  checkboxes:cb.length, ticked:cb.filter(c=>c.checked).length }; }");
+        if (!(r instanceof java.util.Map)) return m;
+        java.util.Map<String, Object> o = (java.util.Map<String, Object>) r;
+        m.open = true;
+        m.title = String.valueOf(o.get("title"));
+        for (Object h : (java.util.List<Object>) o.get("headers")) m.headers.add(String.valueOf(h));
+        for (Object b : (java.util.List<Object>) o.get("buttons")) m.buttons.add(String.valueOf(b));
+        for (Object row : (java.util.List<Object>) o.get("rows")) { List<String> cells = new ArrayList<>(); for (Object c : (java.util.List<Object>) row) cells.add(String.valueOf(c)); m.rows.add(cells); }
+        m.checkboxes = ((Number) o.get("checkboxes")).intValue();
+        m.ticked = ((Number) o.get("ticked")).intValue();
+        return m;
+    }
+
+    /** Ticks the first checkbox of the open pop-up (a real click). */
+    public boolean tickModalCheckbox() {
+        try {
+            Locator box = page.locator(".modal input[type=checkbox]:visible").first();
+            if (!box.isChecked()) box.click(new Locator.ClickOptions().setTimeout(6000));
+            waitForAngular(700);
+            return box.isChecked();
+        } catch (Exception e) { lastProblem = "the checkbox could not be ticked: " + first(e); return false; }
+    }
+
+    /** Clicks Close in the open pop-up and returns whether it is gone. */
+    public boolean closeModal() {
+        try { page.locator(".modal button:visible").getByText("Close", new Locator.GetByTextOptions().setExact(true)).first().click(new Locator.ClickOptions().setTimeout(6000)); }
+        catch (Exception e) { lastProblem = "Close could not be clicked: " + first(e); }
+        waitForAngular(1200);
+        return !readModal().open;
+    }
+
+    /** What the Print button's window showed. */
+    public static final class PrintWindow {
+        public boolean opened;
+        public String url = "", title = "", text = "", problem = "";
+        public byte[] picture;
+    }
+
+    /** Clicks Print ({@code fnPrint()}), reads the window it opens (a printable page), photographs it and closes it again. */
+    public PrintWindow clickPrint() {
+        PrintWindow w = new PrintWindow();
+        try {
+            Page popup = page.waitForPopup(new Page.WaitForPopupOptions().setTimeout(20000), () -> page.locator("button[ng-click^='fnPrint']:visible").first().click(new Locator.ClickOptions().setTimeout(8000)));
+            w.opened = true;
+            try { popup.waitForLoadState(); } catch (Exception ignore) { }
+            popup.waitForTimeout(2500);
+            w.url = popup.url();
+            w.title = popup.title();
+            Object t = popup.evaluate("() => document.body ? document.body.innerText : ''");
+            w.text = t == null ? "" : t.toString().replaceAll("\\s+", " ").trim();
+            try { w.picture = popup.screenshot(new Page.ScreenshotOptions().setFullPage(true).setTimeout(30000)); } catch (Exception e) { w.problem = "no picture of the window: " + first(e); }
+            popup.close();
+        } catch (Exception e) { w.problem = "no window opened: " + first(e); }
+        try { page.bringToFront(); } catch (Exception ignore) { }
+        return w;
+    }
+
+    /** The signed-in user's name as the page header shows it ("Welcome: Employee 1207:(...)"), "" when not found. */
+    public String signedInName() {
+        Object t = page.evaluate("() => { const m=(document.body.innerText||'').match(/Welcome:\\s*([^:(\\n]+)/); return m?m[1].trim():''; }");
+        return t == null ? "" : t.toString();
     }
 
     /** Leaves the console (to the Patient Dashboard) and opens it again through the menu, so the list is read from the server. */
