@@ -22,13 +22,16 @@ import java.util.regex.Pattern;
  *       <b>Outcomes</b>, <b>Interventions</b>, <b>Rationales</b> and <b>Evaluation</b> (search and pick a suggestion; when nothing is suggested a new entry is typed and Added); <b>Recommendation</b>; link an <b>Assessment Form</b>;
  *       <b>Save</b> without a Status Tag must be refused with "Please select Status Tag!"; pick the <b>Status Tag</b>, <b>Save</b>; the message "Nurse Care Report saved successfully." must appear. Afterwards the newest
  *       report is opened with View and must hold everything that was entered. (The older {@code AddNurseCareReport} script is a separate, simpler flow.)</li>
+ *   <li><b>View Nurse Care Report</b> (key {@code viewnursecarereport}), recorded 2026-12-09: tick a patient, <b>View Nurse Care Report</b> (the patient's report list); <b>Linked Assessment Forms</b> pop-up of the first report (tick its box, Close);
+ *       the <b>eye icon</b> opens that report read-only; <b>Print</b> opens a window with the printable report; <b>Back</b>; the <b>View Log</b> pop-up of the first report must list the access just made;
+ *       <b>Back</b> to the Nursing Console. Nothing is saved - only the report's access log grows by one line per run (Edit and Delete are never clicked).</li>
  * </ol>
  *
  * <p>&#9888; This test CHANGES a patient's record on every run (submit: resident doctor, nurse, movement location and remark of one row; addnursecarereport: one more nurse care report). It uses the patient of the recording when listed; when that patient is not
  * in the list it takes another one and carries on (a test-looking name first, then a row with nothing assigned yet, then the first row), and says so in the report. {@code -Dnc.mrn=} or {@code -Dnc.row=}
  * choose a patient. The Remark is new on every run, which is what proves that THIS run's Submit was saved.</p>
  *
- * <p>Options: {@code -Dnc.only=submit|addnursecarereport} (run one section; its own report {@code NursingStation_NursingConsole_<Section>.html}, no option = every section =
+ * <p>Options: {@code -Dnc.only=submit|addnursecarereport|viewnursecarereport} (run one section; its own report {@code NursingStation_NursingConsole_<Section>.html}, no option = every section =
  * {@code NursingStation_NursingConsole.html}), {@code -Dnc.station=} (CICU), {@code -Dnc.row=} (1-based row), {@code -Dnc.mrn=}, {@code -Dnc.testname=} (regex a patient name must match to be picked automatically),
  * {@code -Dnc.resident=}, {@code -Dnc.nurse=}, {@code -Dnc.location=}, {@code -Dnc.remark=}, {@code -Dnc.subjective=}, {@code -Dnc.objective=}, {@code -Dnc.recommendation=}.</p>
  */
@@ -38,6 +41,7 @@ public class NursingConsole extends DevHisBase {
     public static final String[][] SECTIONS = {
             {"submit", "Submit", "Nursing Console - Submit"},
             {"addnursecarereport", "AddNurseCareReport", "Nursing Console - Add Nurse Care Report"},
+            {"viewnursecarereport", "ViewNurseCareReport", "Nursing Console - View Nurse Care Report"},
     };
 
     // the values picked in the recording
@@ -81,6 +85,7 @@ public class NursingConsole extends DevHisBase {
         com.kpj.pages.NursingStation_page.NursingConsole nc = new com.kpj.pages.NursingStation_page.NursingConsole(page);
         if (only.isEmpty() || only.equals("submit")) submit(nc);
         if (only.isEmpty() || only.equals("addnursecarereport")) addNurseCareReport(nc);
+        if (only.isEmpty() || only.equals("viewnursecarereport")) viewNurseCareReport(nc);
     }
 
     // =====================================================================================================================================================
@@ -292,6 +297,108 @@ public class NursingConsole extends DevHisBase {
                 ticked ? "Ticked " + chosen : (chosen.isEmpty() ? "No patient chosen: " : "The tick did not hold: ") + nc.lastProblem, ticked ? "PASS" : "FAIL");
         if (!ticked) addSummary("Result", "FAILED - no patient selected");
         return ticked;
+    }
+
+    // =====================================================================================================================================================
+    //  View Nurse Care Report: list, linked assessment forms, read-only report, Print window, View Log, Back
+    // =====================================================================================================================================================
+
+    private static final String[] LIST_COLUMNS = {"Added Date and Time", "Added By", "Evaluation Date and Time", "Linked Assessment Forms", "Action", "Status Tag", "Status", "Delivered", "View Log"};
+
+    private void viewNurseCareReport(com.kpj.pages.NursingStation_page.NursingConsole nc) {
+        final String station = System.getProperty("nc.station", STATION);
+        if (!openAndSelect(nc, station, System.getProperty("nc.mrn", CARE_MRN).trim())) return;
+
+        // 1) View Nurse Care Report: the patient's report list
+        com.kpj.pages.NursingStation_page.ViewNurseCareReport view = new com.kpj.pages.NursingStation_page.ViewNurseCareReport(page);
+        String why = view.clickViewNurseCareReport();
+        boolean onList = why.isEmpty() && view.onList();
+        page.waitForTimeout(3500);
+        List<String> headers = onList ? nc.listHeaders() : new ArrayList<>();
+        List<String> buttons = onList ? nc.listButtons() : new ArrayList<>();
+        int rows = onList ? nc.listRowCount() : 0;
+        List<String> missingColumns = new ArrayList<>(), missingButtons = new ArrayList<>();
+        for (String c : LIST_COLUMNS) if (!headers.contains(c)) missingColumns.add(c);
+        for (String b : new String[]{"Add New", "Print", "Back"}) if (!buttons.contains(b)) missingButtons.add(b);
+        boolean listed = onList && missingColumns.isEmpty() && missingButtons.isEmpty();
+        evidence(nc.picture(), "Click View Nurse Care Report", "Click View Nurse Care Report (fnViewNurseCareReport)", "The patient's report list opens with its columns and Add New / Print / Back",
+                !onList ? "The list did not open: " + (why.isEmpty() ? nc.lastProblem : why)
+                        : (listed ? "The list opened: " + rows + " report(s) on this page" + (nc.listEntriesText().isEmpty() ? "" : " (" + nc.listEntriesText() + ")") + "; columns " + headers
+                                : "MISSING columns " + missingColumns + " / buttons " + missingButtons), listed ? "PASS" : "FAIL");
+        if (!listed) { addSummary("Result", "FAILED - the report list did not open as expected"); return; }
+        if (rows == 0) {
+            step(page, "Check the patient has a report", "Look for a first report row", "At least one report is listed", "This patient has no nurse care report, so the report steps are skipped", "SKIP");
+            addSummary("Result", "The list opened but the patient has no report to open");
+            return;
+        }
+
+        // 2) Linked Assessment Forms of the first report
+        com.kpj.pages.NursingStation_page.NursingConsole.Modal forms = nc.openRowModal(0, "fnShowLinkedForms");
+        boolean formsOk = forms.open && forms.title.toLowerCase().contains("linked assessment forms") && forms.headers.contains("Assessment Form") && forms.headers.contains("Date and Time");
+        boolean ticked = formsOk && !forms.rows.isEmpty() && nc.tickModalCheckbox();
+        String formsText = forms.open ? "Pop-up \"" + forms.title + "\" with " + forms.rows.size() + " form(s)" + (forms.rows.isEmpty() ? "" : ": " + forms.rows.get(0).get(forms.rows.get(0).size() - 2) + " (" + forms.rows.get(0).get(forms.rows.get(0).size() - 1) + ")")
+                : "No pop-up opened. " + nc.lastProblem;
+        evidence(nc.picture(), "Open the Linked Assessment Forms of the first report", "Click View under Linked Assessment Forms" + (forms.rows.isEmpty() ? "" : ", tick the form's box"), "A pop-up lists the linked assessment forms",
+                formsText + (forms.rows.isEmpty() ? "" : ticked ? "; its tick box is ticked" : "; the tick box could not be ticked"), formsOk && (forms.rows.isEmpty() || ticked) ? "PASS" : "FAIL");
+        boolean closed = forms.open && nc.closeModal();
+        step(page, "Close the Linked Assessment Forms pop-up", "Click Close", "The pop-up closes", closed ? "The pop-up closed" : "The pop-up is still open", closed ? "PASS" : "FAIL");
+        if (!closed) { addSummary("Result", "FAILED - the pop-up did not close"); return; }
+
+        // 3) the eye icon: the report, read-only
+        String opened = view.clickRowAction(0, "view");
+        boolean loaded = opened.isEmpty() && nc.waitForStoredReport();
+        boolean readOnly = loaded && view.formReadOnly();
+        String subjective = loaded ? view.field("Report.subjectivedata") : "";
+        List<String> entries = loaded ? nc.formEntries() : new ArrayList<>();
+        boolean shown = loaded && readOnly && !subjective.isEmpty();
+        evidence(nc.fullPicture(), "Open the first report with the eye icon", "Click the eye (View) icon of the first report", "The report opens read-only with its saved values",
+                !loaded ? "The report did not open: " + (opened.isEmpty() ? nc.lastProblem : opened)
+                        : (shown ? "Read-only (" + view.formState() + "); Status Tag \"" + view.field("Report.statustagid") + "\"; Subjective Data and " + entries.size() + " entries are shown" : "Not as expected: " + view.formState() + "; Subjective Data " + (subjective.isEmpty() ? "EMPTY" : "shown")),
+                shown ? "PASS" : "FAIL");
+        if (!shown) { addSummary("Result", "FAILED - the report could not be opened read-only"); return; }
+
+        // 4) Print: a window with the printable report
+        com.kpj.pages.NursingStation_page.NursingConsole.PrintWindow print = nc.clickPrint();
+        String lead = subjective.length() > 25 ? subjective.substring(0, 25) : subjective;
+        boolean printed = print.opened && print.text.toLowerCase().contains("nurse care") && print.text.contains(lead);
+        evidence(print.picture, "Click Print and check the printable report", "Click Print (fnPrint) on the report", "A window opens with the printable report",
+                !print.opened ? "No window opened: " + print.problem : (printed ? "A window opened (" + print.text.length() + " characters) with the report's title and its Subjective Data" : "A window opened but it does not show the report (" + print.text.length() + " characters)" ), printed ? "PASS" : "FAIL");
+
+        // 5) Back to the list
+        String back = view.clickBack();
+        boolean onListAgain = view.onList();
+        page.waitForTimeout(3000);
+        step(page, "Click Back on the report", "Click Back (fnBack)", "The report list is shown again", onListAgain ? "Back on the list (" + back + ")" : "Still on " + page.url(), onListAgain ? "PASS" : "FAIL");
+        if (!onListAgain) { addSummary("Result", "FAILED - Back did not return to the list"); return; }
+
+        // 6) View Log: it must list the access just made
+        java.time.LocalDateTime before = java.time.LocalDateTime.now();
+        com.kpj.pages.NursingStation_page.NursingConsole.Modal log = nc.openRowModal(0, "fnShowViewLog");
+        boolean logOk = log.open && log.title.toLowerCase().contains("view log") && log.headers.contains("User Name") && log.headers.contains("Date and Time Accessed") && !log.rows.isEmpty();
+        String user = nc.signedInName();
+        String newestUser = logOk ? log.rows.get(0).get(0) : "", newestTime = logOk ? log.rows.get(0).get(1) : "";
+        boolean recent = false;
+        try {
+            java.time.LocalDateTime t = java.time.LocalDateTime.parse(newestTime, java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy hh:mm:ss a", java.util.Locale.ENGLISH));
+            recent = !t.isBefore(before.minusMinutes(15)) && !t.isAfter(before.plusMinutes(2));
+        } catch (Exception ignore) { }
+        boolean mine = !user.isEmpty() && newestUser.equalsIgnoreCase(user);
+        evidence(nc.picture(), "Open the View Log of the first report", "Click View under View Log", "A pop-up lists who opened the report, newest first, including the view just made",
+                !log.open ? "No pop-up opened. " + nc.lastProblem : !logOk ? "Pop-up \"" + log.title + "\" has headers " + log.headers + " and " + log.rows.size() + " line(s)"
+                        : log.rows.size() + " access line(s); the newest is by \"" + newestUser + "\" at " + newestTime + (mine && recent ? " - the view made a moment ago (signed in as \"" + user + "\")"
+                                : " - NOT the view just made (signed in as \"" + user + "\", now " + before.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy hh:mm a", java.util.Locale.ENGLISH)) + ")"),
+                logOk && mine && recent ? "PASS" : "FAIL");
+        boolean logClosed = log.open && nc.closeModal();
+        step(page, "Close the View Log pop-up", "Click Close", "The pop-up closes", logClosed ? "The pop-up closed" : "The pop-up is still open", logClosed ? "PASS" : "FAIL");
+
+        // 7) Back to the Nursing Console
+        String backToConsole = view.clickBack();
+        boolean onConsole = nc.onConsole();
+        evidence(nc.picture(), "Click Back on the report list", "Click Back (fnBack)", "The Nursing Console is shown again", onConsole ? "Back on the Nursing Console (" + backToConsole + ")" : "Still on " + page.url(), onConsole ? "PASS" : "FAIL");
+
+        addSummary("Patient", "list row " + nc.chosenRow + ", MRN ending " + nc.maskedMrn());
+        addSummary("Reports listed", rows + " on the page" + (nc.listEntriesText().isEmpty() ? "" : " - " + nc.listEntriesText()));
+        addSummary("Result", listed && formsOk && shown && printed && logOk && mine && recent && onConsole ? "The report list, its pop-ups, the read-only report, Print and View Log all work" : "See the failed step(s)");
     }
 
     private static String shown(com.kpj.pages.NursingStation_page.NursingConsole nc) {

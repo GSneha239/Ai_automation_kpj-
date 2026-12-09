@@ -106,14 +106,18 @@ public class LaboratoryWorkOrder extends ReadOnlyScreen {
 
     public String chooseTestStatus(String text) { return pickOption(M_STATUS, text); }
 
-    /** Type a date into a date box with real key presses (select all, type, Tab), then close the calendar. */
+    /**
+     * Pick a date in the box's calendar (click the box, Prev / Next to the month, click the day) - the screen blocks typed dates
+     * (live check 09/12/2026). Retries once if the box does not show the date.
+     */
     public void typeDate(String ngModel, String ddMMyyyy) {
-        Locator box = page.locator("input[ng-model='" + ngModel + "']").first();
-        box.focus();
-        page.keyboard().press("Control+A");
-        page.keyboard().type(ddMMyyyy, new com.microsoft.playwright.Keyboard.TypeOptions().setDelay(30));
-        page.keyboard().press("Tab");
-        waitForAngular(300);
+        Locator box = page.locator("input[ng-model='" + ngModel + "']:visible");
+        for (int attempt = 0; attempt < 2; attempt++) {
+            String shown = com.kpj.pages.Calendar720.pick(page, box, ddMMyyyy);
+            waitForAngular(300);
+            if (ddMMyyyy.equals(shown)) break;
+            waitForAngular(1500);
+        }
         dismissDatePicker();
     }
 
@@ -393,8 +397,32 @@ public class LaboratoryWorkOrder extends ReadOnlyScreen {
     }
 
     /** In the open Reschedule dialog type {@code date} (real keys) and {@code remark}, click Save. WRITES a real reschedule. */
+    /**
+     * Reschedule Date in the dialog: pick the day in the box's calendar (click the box, Prev / Next to the month, click the day).
+     * Live check 09/12/2026: the box blocks typed dates, so a typed date left today's date in place and the save sent today. Then
+     * close any calendar still open by clicking the dialog's "Reschedule Date" label. Retries once if the box does not show the date.
+     */
+    public String typeRescheduleDate(String ddMMyyyy) {
+        Locator box = page.locator("#ResheduleModal input[ng-model='PathologyWorkOrder.Resheduledatetime']").first();
+        String shown = "";
+        for (int attempt = 0; attempt < 2 && !ddMMyyyy.equals(shown); attempt++) {
+            try { box.waitFor(new Locator.WaitForOptions().setState(com.microsoft.playwright.options.WaitForSelectorState.VISIBLE).setTimeout(10000)); }
+            catch (Exception ignore) { }
+            page.waitForTimeout(800);                  // let the dialog finish fading in
+            com.kpj.pages.Calendar720.pick(page, box, ddMMyyyy);
+            waitForAngular(300);
+            try {
+                page.locator("#ResheduleModal label").filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*Reschedule Date\\s*$")))
+                        .first().click(new Locator.ClickOptions().setTimeout(5000));
+            } catch (Exception ignore) { }
+            waitForAngular(300);
+            shown = model("PathologyWorkOrder.Resheduledatetime");
+        }
+        return shown;
+    }
+
     public Outcome saveReschedule(String date, String remark) {
-        typeDate("PathologyWorkOrder.Resheduledatetime", date);
+        typeRescheduleDate(date);
         Locator rem = page.locator("#ResheduleModal textarea[ng-model='PathologyWorkOrder.RescheduleRemark']").first();
         rem.fill(remark == null ? "" : remark);
         return write(() -> page.locator("#ResheduleModal button[ng-click='Reshedule();']").first().click(new Locator.ClickOptions().setTimeout(10000)), null);
