@@ -19,7 +19,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Billing &gt; Payment Settlement &gt; <b>Payment Export Import Settlement</b> ({@code #/PaymentExportImport}) - Page Object for a
+ * Billing &gt; <b>Payment Export Import Settlement</b> ({@code #/PaymentExportImport}) - Page Object for a
  * FULL (writing) test: its {@link #save()} settles real payor bills.
  *
  * <p>Uses the AngularJS helpers of {@link ReadOnlyScreen} but NOT its write guard; {@link #installMonitors()} records API calls,
@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
  *
  * <p>Confirmed live on devhis v2026.12.07.637 (08/12/2026):</p>
  * <ul>
- *   <li>Sidebar Billing &gt; Payment Settlement &gt; {@code a[href='#/PaymentExportImport']}; header "PAYMENT EXPORT IMPORT SETTLEMENT".</li>
+ *   <li>Sidebar Billing &gt; {@code a[href='#/PaymentExportImport']}; header "PAYMENT EXPORT IMPORT SETTLEMENT".</li>
  *   <li>select2 drop-downs: Payor {@code PatientData.sponsorid} (489 payors), Pay Mode {@code PatientData.paymode} (an object model:
  *       AMEX - HSBC, Company Advance Consume, MBB EZYPAY-6Months, Patient Advance Consume, Write - off), Cash Counter
  *       {@code PatientData.cashcounterid} (default CASHIER).</li>
@@ -84,9 +84,9 @@ public class PaymentExportImport extends ReadOnlyScreen {
 
     // ---- navigation ----------------------------------------------------------------------------------------------------
 
-    /** Billing &gt; Payment Settlement &gt; Payment Export Import Settlement (an in-app hash change - a reload logs nHIS out). */
+    /** Billing &gt; Payment Export Import Settlement (an in-app hash change - a reload logs nHIS out). */
     public boolean open() {
-        boolean ok = openViaMenuPath(ROUTE, READY, "^\\s*Billing\\s*$", "^\\s*Payment Settlement\\s*$");
+        boolean ok = openViaMenuPath(ROUTE, READY, "^\\s*Billing\\s*$");
         hookAlerts();
         return ok;
     }

@@ -118,14 +118,44 @@ public class PathologyReportUploadE2E extends ReadOnlyScreen {
         return r == null ? "" : r.toString();
     }
 
-    /** Type a date with real key presses (select all, type, Tab), then close the calendar. */
+    /**
+     * Pick a date in the box's calendar (click the box, Prev / Next to the month, click the day) - typed dates are blocked by the
+     * screen (live check 09/12/2026). Then make sure no calendar is left open over the Search button. Retries once.
+     */
     public void typeDate(String css, String ddMMyyyy) {
-        page.locator(css).first().focus();
-        page.keyboard().press("Control+A");
-        page.keyboard().type(ddMMyyyy, new com.microsoft.playwright.Keyboard.TypeOptions().setDelay(30));
-        page.keyboard().press("Tab");
+        for (int attempt = 0; attempt < 2; attempt++) {
+            String shown = com.kpj.pages.Calendar720.pick(page, page.locator(css), ddMMyyyy);
+            waitForAngular(300);
+            if (css.startsWith("#Reportupload")) closeCalendarIn("#Reportupload"); else closeCalendar();
+            if (ddMMyyyy.equals(shown)) return;
+            waitForAngular(1500);                       // the screen may still be setting its default dates - pick again
+        }
+    }
+
+    /** Closes an open 720kb calendar inside a dialog by clicking the dialog title (or its first label). */
+    public void closeCalendarIn(String dialogCss) {
+        boolean open = Boolean.TRUE.equals(page.evaluate("() => [...document.querySelectorAll('._720kb-datepicker-open')].some(e => e.offsetWidth || e.offsetHeight)"));
+        if (!open) return;
+        try {
+            Locator t = page.locator(dialogCss + " .modal-title, " + dialogCss + " .modal-header h4, " + dialogCss + " label");
+            t.first().click(new Locator.ClickOptions().setTimeout(5000));
+        } catch (Exception e) {
+            page.keyboard().press("Escape");
+        }
         waitForAngular(300);
-        dismissDatePicker();
+    }
+
+    /** Closes an open 720kb calendar by clicking the Reg. Type label (a neutral spot of the filter form). */
+    public void closeCalendar() {
+        boolean open = Boolean.TRUE.equals(page.evaluate("() => [...document.querySelectorAll('._720kb-datepicker-open')].some(e => e.offsetWidth || e.offsetHeight)"));
+        if (!open) return;
+        try {
+            page.locator("label").filter(new Locator.FilterOptions().setHasText(java.util.regex.Pattern.compile("^\\s*Reg\\. Type\\s*$"))).first()
+                    .click(new Locator.ClickOptions().setTimeout(5000));
+        } catch (Exception e) {
+            page.keyboard().press("Escape");
+        }
+        waitForAngular(300);
     }
 
     public void typeFilterDate(String ngModel, String ddMMyyyy) { typeDate("input[ng-model='" + ngModel + "']", ddMMyyyy); }
@@ -151,6 +181,7 @@ public class PathologyReportUploadE2E extends ReadOnlyScreen {
      * sent, e.g. blocked by a validation).
      */
     public int search() {
+        closeCalendar();                               // an open calendar covers the Search button
         clearCaptured();
         Response r = null;
         try {
@@ -487,10 +518,13 @@ public class PathologyReportUploadE2E extends ReadOnlyScreen {
     }
 
     /** Open Preview on the first uploaded test (row action). Returns "" when no test is uploaded, else whether the viewer opened. */
-    public String previewFirstUploaded() {
-        Object tagged = page.evaluate("() => { const g = document.querySelector('[ui-grid=\"gridOptions1\"]'); const sc = angular.element(g).scope();"
-                + " const ent = (sc.gridOptions1.data || []).find(x => x.isreportuploaded); if (!ent) return ''; sc.gridApi.core.scrollTo(ent); window.__pruUp = ent;"
-                + " return String(ent.orderno) + ' ' + ent.testname; }");
+    public String previewFirstUploaded() { return previewUploaded(""); }
+
+    /** Open Preview on the uploaded test of order {@code orderNo} ("" = the first uploaded test). Returns "" when there is none, else whether the viewer opened. */
+    public String previewUploaded(String orderNo) {
+        Object tagged = page.evaluate("(o) => { const g = document.querySelector('[ui-grid=\"gridOptions1\"]'); const sc = angular.element(g).scope();"
+                + " const ent = (sc.gridOptions1.data || []).find(x => x.isreportuploaded && (!o || String(x.orderno) === o)); if (!ent) return ''; sc.gridApi.core.scrollTo(ent); window.__pruUp = ent;"
+                + " return String(ent.orderno) + ' ' + ent.testname; }", orderNo);
         String row = tagged == null ? "" : tagged.toString();
         if (row.isEmpty()) return "";
         page.waitForTimeout(800);
