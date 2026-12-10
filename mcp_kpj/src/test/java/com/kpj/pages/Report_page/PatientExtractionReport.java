@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
  *   <li><b>Patient Extraction List</b>: <b>From</b> ({@code PatientDataAnalysis.EnquiryFromDate}) and <b>To</b> ({@code .EnquiryToDate}), both {@code dd/MM/yyyy} boxes of a 720kb date picker (typed text is
  *       discarded: the day is clicked in the calendar, whose {@code prevMonth()} / {@code nextMonth()} links move between months; both boxes start at today) and <b>Search</b>
  *       ({@code fnSeachExtraction()}, {@code POST /api/PatientAnalysisReport/GetExtractionList} with {@code ExecFlag GRID} and the two dates in dd/MM/yyyy). Today alone usually holds nothing.</li>
- *   <li><b>List Of Item Enquiry</b> ({@code ui-grid #grid1}, 10 per page): Sel (a tick on every row) | Date/Time | Extracted By | Motive Of Extraction | Consent Given | <b>Attachment</b> (a link button,
+ *   <li><b>List Of Item Enquiry</b> ({@code ui-grid #patientExtractionGrid}, 10 per page): Sel (a tick on every row) | Date/Time | Extracted By | Motive Of Extraction | Consent Given | <b>Attachment</b> (a link button,
  *       {@code OpenExtractionDocument(row)}) | <b>Print</b> (a printer button, {@code PrintExtraction(row)}). "Attachment" and "Print" are COLUMNS of the grid, not tabs.</li>
  *   <li>The Attachment symbol opens the <b>Extraction Details</b> popup ({@code #Extractiondtls}): a <b>Document List</b> (File Name | View | Remove), <b>Attach File</b> = a read-only name box
  *       ({@code ExtractionDocument.DocumentName}) beside <b>Choose File</b> ({@code triggerFileInputClick()}, which clicks a hidden {@code input[type=file]} whose change runs {@code ExtractionfileChanged(files)}),
@@ -254,12 +254,13 @@ public class PatientExtractionReport extends BasePage {
         } catch (Exception e) { problems.add("Search did not reach the server: " + e.getMessage().split("\n")[0]); }
         finally { page.evaluate("() => { const e=document.getElementById('__peSearch'); if(e) e.removeAttribute('id'); }"); }
         waitForAngular(1500);
+        if (lastSearchRows > 0) for (int i = 0; i < 12 && rows().isEmpty(); i++) page.waitForTimeout(500);
         return ok();
     }
 
     /** The rows the list shows, each as {Date/Time, Extracted By, Motive Of Extraction, Consent Given}. */
     public List<String[]> rows() {
-        Object r = page.evaluate("() => {" + JS + " return [...document.querySelectorAll('#grid1 .ui-grid-canvas .ui-grid-row')].filter(r=>r.textContent.trim().length>0)"
+        Object r = page.evaluate("() => {" + JS + " return [...document.querySelectorAll('#patientExtractionGrid .ui-grid-canvas .ui-grid-row')].filter(r=>r.textContent.trim().length>0)"
                 + ".map(r=>[...r.querySelectorAll('.ui-grid-cell')].slice(0,4).map(c=>norm(c.textContent))); }");
         List<String[]> out = new ArrayList<>();
         if (r instanceof List) for (Object row : (List<?>) r) {
@@ -279,7 +280,7 @@ public class PatientExtractionReport extends BasePage {
 
     /** The column headings of the list. */
     public List<String> headings() {
-        Object r = page.evaluate("() => {" + JS + " return [...document.querySelectorAll('#grid1 .ui-grid-header-cell')].map(h=>norm(h.textContent).replace(/\\s*\\d+$/,'')).filter(Boolean); }");
+        Object r = page.evaluate("() => {" + JS + " return [...document.querySelectorAll('#patientExtractionGrid .ui-grid-header-cell')].map(h=>norm(h.textContent).replace(/\\s*\\d+$/,'')).filter(Boolean); }");
         List<String> out = new ArrayList<>();
         if (r instanceof List) for (Object o : (List<?>) r) out.add(String.valueOf(o));
         return out;
@@ -303,7 +304,7 @@ public class PatientExtractionReport extends BasePage {
     /** Click the row (0-based among the rows shown) on its Extracted By cell; its text is left in {@link #lastRow}, what the screen's own row state says in {@link #lastSelection}. */
     public boolean clickRow(int index) {
         problems.clear();
-        Object tagged = page.evaluate("(i) => {" + JS + " const rows=[...document.querySelectorAll('#grid1 .ui-grid-canvas .ui-grid-row')].filter(r=>r.textContent.trim().length>0); const r=rows[i]; if(!r) return '';"
+        Object tagged = page.evaluate("(i) => {" + JS + " const rows=[...document.querySelectorAll('#patientExtractionGrid .ui-grid-canvas .ui-grid-row')].filter(r=>r.textContent.trim().length>0); const r=rows[i]; if(!r) return '';"
                 + " const c=r.querySelectorAll('.ui-grid-cell')[1]; c.id='__peCell'; c.scrollIntoView({block:'center'}); return [...r.querySelectorAll('.ui-grid-cell')].slice(0,4).map(x=>norm(x.textContent)).join(' | '); }", index);
         String text = tagged == null ? "" : tagged.toString();
         if (text.isEmpty()) { problems.add("row " + (index + 1) + " is not on screen"); return false; }
@@ -334,7 +335,7 @@ public class PatientExtractionReport extends BasePage {
     }
 
     private boolean clickRowButton(int index, String ngPart, String id) {
-        Object tagged = page.evaluate("(a) => {" + JS + " const rows=[...document.querySelectorAll('#grid1 .ui-grid-canvas .ui-grid-row')].filter(r=>r.textContent.trim().length>0); const r=rows[a[0]]; if(!r) return false;"
+        Object tagged = page.evaluate("(a) => {" + JS + " const rows=[...document.querySelectorAll('#patientExtractionGrid .ui-grid-canvas .ui-grid-row')].filter(r=>r.textContent.trim().length>0); const r=rows[a[0]]; if(!r) return false;"
                 + " const b=r.querySelector('button[ng-click*=\"'+a[1]+'\"]'); if(!b) return false; b.id=a[2]; b.scrollIntoView({block:'center'}); return true; }", java.util.Arrays.asList(String.valueOf(index), ngPart, id));
         if (!Boolean.TRUE.equals(tagged)) return false;
         try { page.locator("#" + id).click(new Locator.ClickOptions().setTimeout(6000)); return true; }

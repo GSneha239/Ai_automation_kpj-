@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.kpj.pages.BasePage;
+import com.kpj.pages.PdfReport;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Response;
@@ -22,18 +23,25 @@ import java.util.regex.Pattern;
 /**
  * Ancillary Services &gt; CSSD &gt; <b>Receive Issue Item</b> — Page Object (list {@code #/ReceiveIssueItemList}, form {@code #/add-ReceiveIssueItem}).
  *
- * <p>Confirmed live (devhis build v2026.11.15.469). The same list screen also hangs under Inventory &gt; Transfer; this page object opens the CSSD entry (the link is looked up inside the CSSD group).
- * The list screen (Issued From Store / Received To Store / Status / dates, Search, a received-transfers grid) has <b>New</b> ({@code AddReceiveIssueItem()}), which opens the form:</p>
+ * <p>Confirmed live 2026-12-10 (devhis build v2026.12.10.655) — the add form was substantially redesigned since the last confirmed build (v2026.11.15.469):</p>
  * <ul>
- *   <li><b>Received Date</b> ({@code ReceiveIssueItem.ReceivedDate}, a 720kb date picker, today at first - typed text is discarded, the day has to be clicked in the calendar) is only the START of the search
- *       range; <b>Search</b> ({@code IssuedFrom()}) posts {@code GetIssuedItemSearchForReceiveIssueItem} with {fromdate = Received Date, todate = today, fromstoreid / tostoreid when chosen} and lists the transfers
- *       still waiting to be received (ui-grid {@code #grid1}: Transfer Number | Transfer DateTime | From Store Name | To Store Name | Net Amt | Remarks) - the two stores need NOT be chosen to search.</li>
- *   <li>Clicking a row fetches that transfer's items ({@code ExecFlag ReceiveIssueItemList, issueid}) into the table below (Sr. No. | Item Name | UOM | Batch Code | Expiry Date | Transfer Quantity | Transit
- *       Quantity | <b>Received Quantity</b> (an input, filled with the transit quantity) | Conversion | Unit WAC | Net Amt). The stores are NOT filled by the click: <b>Transferred From</b>
- *       ({@code ReceiveIssueItem.SearchStoreID}) and <b>Received To</b> ({@code ReceiveIssueItem.FromStore}) must be selected, to the transfer's own From / To store, or Save refuses.</li>
- *   <li><b>Save</b> ({@code IUDSave()}): both stores, at least one item, every Received Quantity above 0; a Received Quantity that differs from the quantity in transit first asks "The Received Quantity differs
- *       from the Transferred Quantity. Do you want to continue?" (Yes / No). Then {@code ExecFlag ReceiveIssueItem}: ResultStatus 1 -&gt; toast "Receive Issue to store added successfully", the report
- *       {@code frmInvReceiveIssueReport.aspx} opens at once in another tab, and the screen returns to the list.</li>
+ *   <li>The single <b>Received Date</b> box is gone; the form now opens with <b>Transfer From Date</b> / <b>Transfer To Date</b> ({@code ReceiveIssueItem.FromDate} / {@code .ToDate}, both 720kb date pickers,
+ *       today at first) PLUS <b>Transferred From Store*</b> / <b>Received To Store*</b> ({@code ReceiveIssueItem.SearchStoreID} / {@code .FromStore} - the SAME ng-models as before, just offered earlier)
+ *       and new optional filters (Item Group, Item Sub-Category, Generic Name, Proprietary, Transfer No., Indent No.) — confirmed live none of these (dates, stores, or the new filters) are required to
+ *       <b>Search</b> ({@code IssuedFrom()}, {@code POST /api/IssueToStore/Fetch}); it still lists every transfer waiting to be received.</li>
+ *   <li>The transfer grid ({@code ui-grid #grid1}: a radio "Select" column | Transfer Number | Transfer Date Time | <b>Indent Number</b> (new) | From Store Name | To Store Name | Total Amount |
+ *       Transferred By | Remarks) replaces the row click with a RADIO BUTTON per row ({@code aria-label="Select transfer <number>"}, {@code POST /api/IssueToStore/Fetch} again) — clicking it (not the row)
+ *       fetches that transfer's items into a NEW item table.</li>
+ *   <li>The item table ({@code <table id="ReceiveItemGrid">}, still a real table, columns found by their {@code data-column} attribute, NOT a ui-grid): Sr. No. | Indent Number | Item Code | Item Name |
+ *       Batch Code | Expiry Date | UOM | Transfer Qty | Previously Received Qty | <b>Current Received Qty</b> ({@code Itm.receivedquantity}, the SAME ng-model as before, but now starts BLANK instead of
+ *       prefilled with the transit quantity) | Pending Transit Qty | Total Received Qty | Conversion Factor | WAC | Total Amount | four more "... After Conversion" columns | Delete. Confirmed live the
+ *       "Pending Transit Qty" column itself does not reliably reflect the remaining amount before a quantity is typed — the remaining amount is computed here as Transfer Qty minus Previously Received Qty
+ *       instead, which stayed reliable in every row observed.</li>
+ *   <li>A stray "Special Order" LABEL (no checkbox attached) and three new selects — <b>Received By</b> / <b>Verified By</b> / <b>Witnessed By</b> — sit below the item table, all three defaulting to the
+ *       logged-in employee; confirmed live Save succeeds leaving them at that default, so this page object does not touch them.</li>
+ *   <li><b>Save</b> ({@code button[ng-click^='IUDSave']}, {@code POST /api/IssueToStore/IUD}) is UNCHANGED in shape: both stores, at least one item, every Current Received Qty above 0; a mismatch against
+ *       the transit quantity may still ask a Yes/No confirmation (not re-triggered live this run, kept defensively). On success: toast "Receive Issue to store added successfully", the report
+ *       ({@code frmInvReceiveIssueReport.aspx}) opens in another tab, and the screen returns to the list.</li>
  * </ul>
  *
  * <p>Saving is REAL: the transfer is received into the store and stops being listed as pending.</p>
@@ -48,13 +56,13 @@ public class ReceiveIssueItem extends BasePage {
     private final Consumer<Response> listener = r -> {
         try {
             String u = r.url(), low = u.toLowerCase();
-            if (!low.contains("/api/")) return;
-            String post = r.request().postData() == null ? "" : r.request().postData();
-            boolean write = "POST".equalsIgnoreCase(r.request().method()) && post.contains("\"ExecFlag\":\"ReceiveIssueItem\"");
+            if (!low.contains("/api/issuetostore/iud")) { if (r.status() < 400 || !low.contains("/api/")) return; }
+            boolean write = "POST".equalsIgnoreCase(r.request().method()) && low.contains("/api/issuetostore/iud");
             boolean bad = r.status() >= 400;
             if (!write && !bad) return;
             String body = "";
             try { body = r.text(); } catch (Exception ignore) { }
+            String post = r.request().postData() == null ? "" : r.request().postData();
             String[] rec = {String.valueOf(r.status()), r.request().method(), URLDecoder.decode(u, StandardCharsets.UTF_8), body.length() > 1200 ? body.substring(0, 1200) : body, post};
             synchronized (saveCalls) { if (write) saveCalls.add(rec); if (bad) failedCalls.add(rec); }
         } catch (Exception ignore) { }
@@ -69,15 +77,15 @@ public class ReceiveIssueItem extends BasePage {
     public final List<String> problems = new ArrayList<>();
     public boolean ok() { return problems.isEmpty(); }
 
-    public String lastToast = "", lastSaveMessage = "", lastResponseId = "", lastConfirm = "", lastSearchRequest = "", lastItemsRequest = "";
+    public String lastToast = "", lastSaveMessage = "", lastResponseId = "", lastConfirm = "";
     public int lastSaveStatus = -1;
 
     private static final String JS =
             "const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
           + "const vis=e=>!!e && !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);"
-          + "const bodyRows=()=>[...document.querySelectorAll('#grid1 .ui-grid-render-container-body .ui-grid-canvas .ui-grid-row')];"
-          + "const itemTbl=()=>[...document.querySelectorAll('table')].find(x=>vis(x) && /Transit\\s+Quantity/.test(x.textContent));"
-          + "const scp=()=>{ const e=document.querySelector(\"select[ng-model='ReceiveIssueItem.SearchStoreID']\"); return e? angular.element(e).scope() : null; };";
+          + "const gridRows=()=>[...document.querySelectorAll('#grid1 .ui-grid-canvas .ui-grid-row')].filter(r=>r.textContent.trim().length>0);"
+          + "const itemTbl=()=>document.getElementById('ReceiveItemGrid');"
+          + "const itemRows=()=>{ const t=itemTbl(); return t? [...t.querySelectorAll('tbody tr')].filter(r=>r.querySelector('input[ng-model=\"Itm.receivedquantity\"]')) : []; };";
 
     private static final String PARENT = "Ancillary Services", GROUP = "CSSD";
 
@@ -161,8 +169,107 @@ public class ReceiveIssueItem extends BasePage {
 
     public boolean onScreen() { return page.url().toLowerCase().matches(".*#/receiveissueitemlist/?$") && newButtonShown(); }
 
+    // ---- the list screen's own Print flow (confirmed live 2026-12-10: Search, select a row, Print — all BEFORE New) -----------------------------------------
+
+    /** One row of the list screen's history grid: Transfer Number | Received Date Time | From Store Name | To Store Name | Total Items | Total Amount |
+     *  Last Received Date Time | Last Received By | Remarks. */
+    public static final class Received {
+        public final String number, dateTime, from, to, totalItems, amount, lastDateTime, lastBy, remarks;
+        Received(String number, String dateTime, String from, String to, String totalItems, String amount, String lastDateTime, String lastBy, String remarks) {
+            this.number = number; this.dateTime = dateTime; this.from = from; this.to = to; this.totalItems = totalItems; this.amount = amount;
+            this.lastDateTime = lastDateTime; this.lastBy = lastBy; this.remarks = remarks;
+        }
+        @Override public String toString() { return number + " (" + from + " -> " + to + ", " + totalItems + " item(s), " + amount + ")"; }
+    }
+
+    /** Click the list screen's own Search ({@code getReceiveIssueItemlistSearch()}, the SAME {@code #grid1} and {@code POST /api/IssueToStore/Fetch} the add
+     *  form's own Search uses, just a different grid shape) and wait for the rows. Returns how many are listed. */
+    public int clickListSearch() {
+        problems.clear();
+        try {
+            page.waitForResponse(x -> x.url().toLowerCase().contains("/issuetostore/fetch"), new Page.WaitForResponseOptions().setTimeout(40000),
+                    () -> page.locator("button[ng-click^='getReceiveIssueItemlistSearch']").first().click(new Locator.ClickOptions().setTimeout(6000)));
+        } catch (Exception e) { problems.add("Search did not reach the server: " + e.getMessage().split("\n")[0]); }
+        waitForAngular(1500);
+        for (int i = 0; i < 40 && listRows().isEmpty(); i++) page.waitForTimeout(250);
+        return listRows().size();
+    }
+
+    /** The transfers already received, read from the list screen's own {@code #grid1}. */
+    public List<Received> listRows() {
+        Object r = page.evaluate("() => {" + JS + " return JSON.stringify(gridRows().map(r=>[...r.querySelectorAll('.ui-grid-cell')].map(c=>norm(c.textContent)))); }");
+        List<Received> out = new ArrayList<>();
+        try {
+            for (JsonElement e : JsonParser.parseString(String.valueOf(r)).getAsJsonArray()) {
+                JsonArray c = e.getAsJsonArray();
+                if (c.size() < 10) continue;
+                out.add(new Received(c.get(1).getAsString(), c.get(2).getAsString(), c.get(3).getAsString(), c.get(4).getAsString(), c.get(5).getAsString(),
+                        c.get(6).getAsString(), c.get(7).getAsString(), c.get(8).getAsString(), c.get(9).getAsString()));
+            }
+        } catch (Exception ignore) { }
+        return out;
+    }
+
+    /** Click the list screen's row-select button (one per row, {@code button.rii-select}) with this index and wait for its items in the mini grid {@code #grid2}
+     *  below. Returns the item rows shown (empty when the row has none — some rows list Total Items 0). */
+    public List<String[]> selectListRow(int index) {
+        problems.clear();
+        Object tagged = page.evaluate("(i) => {" + JS + " const r=gridRows()[i]; if(!r) return false; const b=r.querySelector('button.rii-select'); if(!b) return false; b.id='__riListRow'; r.scrollIntoView({block:'center'}); return true; }", index);
+        if (!Boolean.TRUE.equals(tagged)) { problems.add("row " + (index + 1) + " is not on screen"); return List.of(); }
+        try {
+            page.waitForResponse(x -> x.url().toLowerCase().contains("/issuetostore/fetch"), new Page.WaitForResponseOptions().setTimeout(25000),
+                    () -> page.locator("#__riListRow").click(new Locator.ClickOptions().setTimeout(6000)));
+        } catch (Exception e) { problems.add("selecting row " + (index + 1) + " fetched no items: " + e.getMessage().split("\n")[0]); }
+        finally { page.evaluate("() => { const e=document.getElementById('__riListRow'); if(e) e.removeAttribute('id'); }"); }
+        waitForAngular(1000);
+        for (int i = 0; i < 20 && listItems().isEmpty(); i++) page.waitForTimeout(250);
+        return listItems();
+    }
+
+    /** The selected row's items, read from the list screen's mini grid {@code #grid2}: Sr. No. | Indent Number | Item Code | Item Name | Batch Code | Expiry Date. */
+    public List<String[]> listItems() {
+        Object r = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim(); const rows=[...document.querySelectorAll('#grid2 .ui-grid-canvas .ui-grid-row')].filter(x=>x.textContent.trim().length>0);"
+                + " return JSON.stringify(rows.map(r=>[...r.querySelectorAll('.ui-grid-cell')].map(c=>norm(c.textContent)))); }");
+        List<String[]> out = new ArrayList<>();
+        try {
+            for (JsonElement e : JsonParser.parseString(String.valueOf(r)).getAsJsonArray()) {
+                JsonArray c = e.getAsJsonArray();
+                String[] v = new String[c.size()];
+                for (int i = 0; i < c.size(); i++) v[i] = c.get(i).getAsString();
+                out.add(v);
+            }
+        } catch (Exception ignore) { }
+        return out;
+    }
+
+    /** Closes the real report tab Print opens and brings the app's own tab back to front (same convention as the Inventory Transfer Flow's own
+     *  {@code closeExtraTabs()}), so the step that runs next (Click New) finds the app in front, not the report. */
+    private void closeExtraTabs() {
+        try {
+            for (Page pg : new ArrayList<>(page.context().pages())) if (pg != page && !pg.isClosed()) pg.close();
+            page.bringToFront();
+        } catch (Exception ignore) { }
+    }
+
+    /** Click the list screen's Print ({@code printReport()}) with a row selected; the report opens in another tab, judged with {@link PdfReport} — the same
+     *  real-tab, fetch-from-inside-the-tab technique Save's own report uses, confirmed live to sidestep the known {@code report_server_certificate_error} TLS
+     *  mismatch that a Java-side fetch of the report URL would hit. */
+    public PdfReport.Result printSelected(int maxWaitMs) {
+        int tabsBefore = page.context().pages().size();
+        Locator print = page.locator("button[ng-click^='printReport']").first();
+        try { print.click(new Locator.ClickOptions().setTimeout(10000)); }
+        catch (Exception e) {
+            PdfReport.Result r = new PdfReport.Result();
+            r.diagnostics = "Print could not be clicked: " + e.getMessage().split("\n")[0];
+            return r;
+        }
+        PdfReport.Result r = PdfReport.capture(page, tabsBefore, maxWaitMs);
+        closeExtraTabs();
+        return r;
+    }
+
     public boolean formOpen() {
-        Object r = page.evaluate("() => {" + JS + " const e=document.querySelector(\"input[ng-model='ReceiveIssueItem.ReceivedDate']\"); return !!e && vis(e); }");
+        Object r = page.evaluate("() => {" + JS + " const e=document.querySelector(\"select[ng-model='ReceiveIssueItem.SearchStoreID']\"); return !!e && vis(e) && e.options.length>1 && !!document.querySelector(\"input[ng-model='ReceiveIssueItem.FromDate']\"); }");
         return Boolean.TRUE.equals(r) && page.url().toLowerCase().contains("#/add-receiveissueitem");
     }
 
@@ -177,22 +284,22 @@ public class ReceiveIssueItem extends BasePage {
         return ok();
     }
 
-    // ---- Received Date (720kb date picker) -----------------------------------------------------------------------------
+    // ---- Transfer From Date (720kb date picker) -----------------------------------------------------------------------------
 
     private String model(String sel, String expr) {
         Object r = page.evaluate("(a) => { try { const e=document.querySelector(a[0]); const sc=angular.element(e).scope(); const v=sc.$eval(a[1]); return v==null? '' : String(v); } catch(x) { return ''; } }", Arrays.asList(sel, expr));
         return r == null ? "" : r.toString();
     }
 
-    /** What the Received Date box shows. */
-    public String receivedDateBox() {
-        Object r = page.evaluate("() => { const e=document.querySelector(\"input[ng-model='ReceiveIssueItem.ReceivedDate']\"); return e? e.value : ''; }");
+    /** What the Transfer From Date box shows. */
+    public String fromDateBox() {
+        Object r = page.evaluate("() => { const e=document.querySelector(\"input[ng-model='ReceiveIssueItem.FromDate']\"); return e? e.value : ''; }");
         return r == null ? "" : r.toString();
     }
 
-    /** The date the Received Date box holds at first (today on the application's clock); today on the browser's clock when it cannot be read. */
-    public LocalDate defaultDate() {
-        try { return LocalDate.parse(receivedDateBox(), DMY); } catch (Exception e) { return LocalDate.now(); }
+    /** The date the Transfer From Date box holds at first (today on the application's clock); today on the browser's clock when it cannot be read. */
+    public LocalDate defaultFromDate() {
+        try { return LocalDate.parse(fromDateBox(), DMY); } catch (Exception e) { return LocalDate.now(); }
     }
 
     private boolean calendarOpen(String sel) {
@@ -209,15 +316,15 @@ public class ReceiveIssueItem extends BasePage {
         return null;
     }
 
-    /** Enter the Received Date through its calendar (Prev / Next links to the month, then the day) and check the box and the model hold it. */
-    public boolean enterReceivedDate(LocalDate target) {
+    /** Enter the Transfer From Date through its calendar (Prev / Next links to the month, then the day) and check the box and the model hold it. */
+    public boolean enterFromDate(LocalDate target) {
         problems.clear();
-        String ng = "ReceiveIssueItem.ReceivedDate";
+        String ng = "ReceiveIssueItem.FromDate";
         String sel = "input[ng-model='" + ng + "']";
         try { page.locator(sel).first().click(new Locator.ClickOptions().setTimeout(5000)); }
-        catch (Exception e) { problems.add("the Received Date box could not be clicked"); return false; }
+        catch (Exception e) { problems.add("the Transfer From Date box could not be clicked"); return false; }
         for (int i = 0; i < 20 && !calendarOpen(sel); i++) page.waitForTimeout(250);
-        if (!calendarOpen(sel)) { problems.add("the Received Date calendar did not open"); return false; }
+        if (!calendarOpen(sel)) { problems.add("the Transfer From Date calendar did not open"); return false; }
         for (int step = 0; step < 36; step++) {
             int[] my = shownMonth(sel);
             if (my == null) { problems.add("the month of the calendar could not be read"); return false; }
@@ -242,28 +349,29 @@ public class ReceiveIssueItem extends BasePage {
         catch (Exception e) { problems.add("the day " + target.getDayOfMonth() + " could not be clicked"); return false; }
         finally { page.evaluate("() => { const e=document.getElementById('__riDay'); if(e) e.removeAttribute('id'); }"); }
         waitForAngular(600);
-        String want = target.format(DMY), box = receivedDateBox(), mod = model(sel, ng);
-        if (!want.equals(box)) problems.add("the Received Date box shows \"" + box + "\" instead of \"" + want + "\"");
-        else if (!want.equals(mod)) problems.add("the Received Date is not held by the model (\"" + mod + "\")");
+        String want = target.format(DMY), box = fromDateBox(), mod = model(sel, ng);
+        if (!want.equals(box)) problems.add("the Transfer From Date box shows \"" + box + "\" instead of \"" + want + "\"");
+        else if (!want.equals(mod)) problems.add("the Transfer From Date is not held by the model (\"" + mod + "\")");
         if (calendarOpen(sel)) dismissDatePicker();
         return ok();
     }
 
     // ---- Search and the transfer grid -----------------------------------------------------------------------------------------
 
-    /** One transfer of the grid. */
+    /** One transfer of the grid (confirmed live 2026-12-10: gained an Indent Number column and a radio "Select" column ahead of Transfer Number). */
     public static final class Transfer {
-        public final String number, dateTime, from, to, amount, remarks;
-        Transfer(String number, String dateTime, String from, String to, String amount, String remarks) { this.number = number; this.dateTime = dateTime; this.from = from; this.to = to; this.amount = amount; this.remarks = remarks; }
+        public final String number, dateTime, indentNumber, from, to, amount, transferredBy, remarks;
+        Transfer(String number, String dateTime, String indentNumber, String from, String to, String amount, String transferredBy, String remarks) {
+            this.number = number; this.dateTime = dateTime; this.indentNumber = indentNumber; this.from = from; this.to = to; this.amount = amount; this.transferredBy = transferredBy; this.remarks = remarks;
+        }
         @Override public String toString() { return number + " (" + dateTime + ", " + from + " -> " + to + ", " + amount + (remarks.isEmpty() ? "" : ", \"" + remarks + "\"") + ")"; }
     }
 
     /** Click Search and wait for the server's answer and the rows. Returns the number of transfers listed. */
     public int clickSearch() {
         problems.clear();
-        lastSearchRequest = "";
         try {
-            page.waitForResponse(x -> x.url().contains("/IssueToStore/Fetch") && String.valueOf(x.request().postData()).contains("GetIssuedItemSearchForReceiveIssueItem"), new Page.WaitForResponseOptions().setTimeout(40000),
+            page.waitForResponse(x -> x.url().toLowerCase().contains("/issuetostore/fetch"), new Page.WaitForResponseOptions().setTimeout(40000),
                     () -> page.locator("button[ng-click^='IssuedFrom']").first().click(new Locator.ClickOptions().setTimeout(6000)));
         } catch (Exception e) { problems.add("Search did not reach the server: " + e.getMessage().split("\n")[0]); }
         waitForAngular(1500);
@@ -271,47 +379,86 @@ public class ReceiveIssueItem extends BasePage {
         return transfers().size();
     }
 
-    /** The transfers the grid holds (from the screen's own data, in the grid's order). */
+    /** The transfers the grid holds (read from the DOM, in the grid's own order): Select | Transfer Number | Transfer Date Time | Indent Number | From Store Name | To Store Name | Total Amount | Transferred By | Remarks. */
     public List<Transfer> transfers() {
-        Object r = page.evaluate("() => {" + JS + " const sc=scp(); const d=(sc&&sc.gridlst)||[]; return JSON.stringify(d.map(r=>[String(r.issuenumber||''), String(r.issuedatetime||''), String(r.FromStoreName||''), String(r.ToStoreName||''), String(r.totalamount==null?'':r.totalamount), String(r.remarks||r.remark||'')])); }");
+        Object r = page.evaluate("() => {" + JS + " return JSON.stringify(gridRows().map(r=>[...r.querySelectorAll('.ui-grid-cell')].map(c=>norm(c.textContent)))); }");
         List<Transfer> out = new ArrayList<>();
-        try { for (JsonElement e : JsonParser.parseString(String.valueOf(r)).getAsJsonArray()) { JsonArray c = e.getAsJsonArray(); out.add(new Transfer(c.get(0).getAsString(), c.get(1).getAsString(), c.get(2).getAsString(), c.get(3).getAsString(), c.get(4).getAsString(), c.get(5).getAsString())); } }
-        catch (Exception ignore) { }
+        try {
+            for (JsonElement e : JsonParser.parseString(String.valueOf(r)).getAsJsonArray()) {
+                JsonArray c = e.getAsJsonArray();
+                if (c.size() < 9) continue;
+                out.add(new Transfer(c.get(1).getAsString(), c.get(2).getAsString(), c.get(3).getAsString(), c.get(4).getAsString(), c.get(5).getAsString(), c.get(6).getAsString(), c.get(7).getAsString(), c.get(8).getAsString()));
+            }
+        } catch (Exception ignore) { }
         return out;
     }
 
-    /** The grid's rows as the user sees them (the body of the grid): the first cell texts joined, "" for rows not rendered. */
-    public List<String> visibleRowTexts() {
-        Object r = page.evaluate("() => {" + JS + " return JSON.stringify(bodyRows().map(r=>[...r.querySelectorAll('.ui-grid-cell')].map(x=>norm(x.textContent)).join(' | '))); }");
-        List<String> out = new ArrayList<>();
-        try { for (JsonElement e : JsonParser.parseString(String.valueOf(r)).getAsJsonArray()) out.add(e.getAsString()); } catch (Exception ignore) { }
-        return out;
-    }
-
-    /** One row of the item table: Item Name, UOM, Batch Code, Expiry Date, Transfer Quantity, Transit Quantity, Received Quantity, Conversion, Unit WAC, Net Amt. */
+    /**
+     * One row of the item table ({@code <table id="ReceiveItemGrid">}, columns found by their {@code data-column} attribute): Item Code, Item Name, Batch Code, Expiry Date, Transfer Qty,
+     * Previously Received Qty, the Current Received Qty box's value, the remaining amount still receivable (Transfer Qty minus Previously Received Qty — more reliable live than the table's own
+     * "Pending Transit Qty" column, which does not update before a quantity is typed), WAC, Total Amount.
+     */
     public List<String[]> items() {
-        Object r = page.evaluate("() => {" + JS + " const t=itemTbl(); if(!t) return '[]'; return JSON.stringify([...t.querySelectorAll('tbody tr')].filter(r=>r.querySelector('td') && r.querySelector('input[ng-model=\"Itm.receivedquantity\"]')).map(r=>{ const c=[...r.querySelectorAll('td')];"
-                + " const q=r.querySelector('input[ng-model=\"Itm.receivedquantity\"]'); return [norm(c[1].textContent), norm(c[2].textContent), norm(c[3].textContent), norm(c[4].textContent), norm(c[5].textContent), norm(c[6].textContent), q.value, norm(c[8].textContent), norm(c[9].textContent), norm(c[10].textContent)]; })); }");
+        Object r = page.evaluate("() => {" + JS
+                + " const t=itemTbl(); if(!t) return '[]';"
+                + " const heads=[...t.querySelectorAll('thead th')].map(h=>h.getAttribute('data-column'));"
+                + " const idx=(k)=>heads.indexOf(k);"
+                + " const ic=idx('itemcode'), inn=idx('itemname'), bc=idx('batchcode'), ex=idx('expirydate'), tq=idx('transferqty'), pq=idx('prevqty'), wac=idx('wac'), ta=idx('totalamount');"
+                + " return JSON.stringify(itemRows().map(r=>{ const c=[...r.querySelectorAll('td')]; const q=r.querySelector('input[ng-model=\"Itm.receivedquantity\"]');"
+                + " return [norm(c[ic].textContent), norm(c[inn].textContent), norm(c[bc].textContent), norm(c[ex].textContent), norm(c[tq].textContent), norm(c[pq].textContent), q.value, norm(c[wac].textContent), norm(c[ta].textContent)]; })); }");
         List<String[]> out = new ArrayList<>();
-        try { for (JsonElement e : JsonParser.parseString(String.valueOf(r)).getAsJsonArray()) { JsonArray c = e.getAsJsonArray(); String[] v = new String[c.size()]; for (int i = 0; i < v.length; i++) v[i] = c.get(i).getAsString(); out.add(v); } }
-        catch (Exception ignore) { }
+        try {
+            for (JsonElement e : JsonParser.parseString(String.valueOf(r)).getAsJsonArray()) {
+                JsonArray c = e.getAsJsonArray();
+                String[] v = new String[c.size() + 1];
+                for (int i = 0; i < c.size(); i++) v[i] = c.get(i).getAsString();
+                double tq = parseNum(v[4]), pq = parseNum(v[5]);
+                double pending = Double.isNaN(tq) || Double.isNaN(pq) ? Double.NaN : tq - pq;
+                v[v.length - 1] = Double.isNaN(pending) ? "" : (pending == Math.rint(pending) ? String.valueOf((long) pending) : String.valueOf(pending));
+                out.add(v);
+            }
+        } catch (Exception ignore) { }
         return out;
     }
 
-    /** Click the grid row with this index (a real click on its Transfer Number cell) and wait for the transfer's items. Returns the items shown (empty when none came). */
+    private static double parseNum(String s) {
+        try { return Double.parseDouble(s.replace(",", "").trim()); } catch (Exception e) { return Double.NaN; }
+    }
+
+    /** Click the grid row's radio (its "Select" column) with this index and wait for the transfer's items. Returns the items shown (empty when none came). */
     public List<String[]> clickRow(int index) {
         problems.clear();
-        lastItemsRequest = "";
-        Object tagged = page.evaluate("(i) => {" + JS + " const r=bodyRows()[i]; if(!r) return false; const c=[...r.querySelectorAll('.ui-grid-cell')].find(x=>/^ITS|^[A-Z]{2,}\\d/.test(norm(x.textContent))) || r.querySelector('.ui-grid-cell'); if(!c) return false; c.id='__riRow'; r.scrollIntoView({block:'center'}); return true; }", index);
+        Object tagged = page.evaluate("(i) => {" + JS + " const r=gridRows()[i]; if(!r) return false; const c=r.querySelector('input[type=radio]'); if(!c) return false; c.id='__riRow'; r.scrollIntoView({block:'center'}); return true; }", index);
         if (!Boolean.TRUE.equals(tagged)) { problems.add("row " + (index + 1) + " is not on screen"); return List.of(); }
         try {
-            page.waitForResponse(x -> x.url().contains("/IssueToStore/Fetch") && String.valueOf(x.request().postData()).contains("\"ReceiveIssueItemList\""), new Page.WaitForResponseOptions().setTimeout(25000),
+            page.waitForResponse(x -> x.url().toLowerCase().contains("/issuetostore/fetch"), new Page.WaitForResponseOptions().setTimeout(25000),
                     () -> page.locator("#__riRow").click(new Locator.ClickOptions().setTimeout(6000)));
         } catch (Exception e) { problems.add("clicking row " + (index + 1) + " fetched no items: " + e.getMessage().split("\n")[0]); }
         finally { page.evaluate("() => { const e=document.getElementById('__riRow'); if(e) e.removeAttribute('id'); }"); }
         waitForAngular(1200);
         for (int i = 0; i < 20 && items().isEmpty(); i++) page.waitForTimeout(250);
         return items();
+    }
+
+    /** Type the Current Received Qty of the item row (a real fill, which fires the screen's own row calculation) and check the box and the row's data hold it. */
+    public boolean enterReceivedQuantity(int index, String qty) {
+        problems.clear();
+        Object tagged = page.evaluate("(i) => {" + JS + " const r=itemRows()[i]; if(!r) return false; const b=r.querySelector('input[ng-model=\"Itm.receivedquantity\"]'); if(b.disabled) return 'disabled'; b.id='__riQty'; r.scrollIntoView({block:'center'}); return true; }", index);
+        if ("disabled".equals(String.valueOf(tagged))) { problems.add("the Current Received Qty of row " + (index + 1) + " is disabled"); return false; }
+        if (!Boolean.TRUE.equals(tagged)) { problems.add("row " + (index + 1) + " has no Current Received Qty box"); return false; }
+        armToasts();
+        try {
+            Locator q = page.locator("#__riQty");
+            q.click(new Locator.ClickOptions().setTimeout(5000));
+            q.fill(qty, new Locator.FillOptions().setTimeout(5000));
+            q.press("Tab", new Locator.PressOptions().setTimeout(5000));
+        } catch (Exception e) { problems.add("the Current Received Qty could not be typed: " + e.getMessage().split("\n")[0]); }
+        waitForAngular(900);
+        Object mv = page.evaluate("() => { const e=document.getElementById('__riQty'); let m=''; try{ m=String(angular.element(e).scope().Itm.receivedquantity); }catch(x){} const r=(e? e.value : '')+'|'+m; if(e) e.removeAttribute('id'); return r; }");
+        String[] bm = String.valueOf(mv).split("\\|", -1);
+        if (bm.length < 2 || !qty.equals(bm[0])) problems.add("the Current Received Qty box shows \"" + (bm.length > 0 ? bm[0] : "") + "\" instead of " + qty + (toasts().isEmpty() ? "" : " (the screen said: " + toasts() + ")"));
+        else if (!qty.equals(bm[1])) problems.add("the row's data holds \"" + bm[1] + "\" instead of " + qty);
+        return ok();
     }
 
     // ---- stores, remarks -------------------------------------------------------------------------------------------------------------

@@ -91,7 +91,7 @@ public abstract class PackageFlow extends DevHisBase {
                 empty.isEmpty() ? "No message" : empty, empty.toLowerCase().contains("code") ? "PASS" : "FAIL");
 
         String taken = pk.scopeJson("fnIUDPackage", "(s.servicename||[])[0].text").replaceAll("^\"|\"$", "");
-        java.util.List<String> free = pk.freeServiceNames(3);
+        java.util.List<String> free = pk.freeServiceNames(10);
         if (!free.isEmpty() && taken.equals(free.get(0))) taken = "";
         if (!taken.isEmpty()) {
             String said = pk.chooseServiceName(taken);

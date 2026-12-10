@@ -17,8 +17,10 @@ import java.util.List;
  *       displayed → click <b>Print</b> → verify a report is generated (a real file download, not a new
  *       tab — see the page object's class javadoc).</li>
  *   <li>Click <b>New</b> → the Recall form opens.</li>
- *   <li>Enter <b>From Date</b> / <b>To Date</b> (1 year) → click <b>Search</b> (Requesting Store is left
- *       unselected — see the page object's class javadoc for the confirmed-live defect this runs into).</li>
+ *   <li>Enter <b>From Date</b> / <b>To Date</b> (1 year) → select a <b>Requesting Store</b> (required for Search
+ *       to return anything; several candidates are tried in order, the same store-walk shape used for CSSD
+ *       Transfer/Receive Issue Item) → click <b>Search</b> — currently FAILS for every candidate: see the page
+ *       object's class javadoc for the confirmed-live server-side defect this runs into (re-confirmed 2026-12-10).</li>
  *   <li>In <b>List of Transfer</b>: click a row (the "Select" column) → verify it populates <b>List of
  *       Transferred Item Details</b>.</li>
  *   <li>In <b>List of Transferred Item Details</b>: tick the row's checkbox to select the item.</li>
@@ -139,15 +141,30 @@ public class RecalledItemList extends DevHisBase {
                 "From Date = " + fromSet + ", To Date = " + toSet,
                 datesOk ? "PASS" : "FAIL");
 
-        // 7) Search (no Requesting Store selected - not part of the requested flow)
+        // 7a) Requesting Store (required for Search to return anything at all - see page object javadoc).
+        // Pharmacy Main Store / Pharmacy (Central) are tried in order, the same "skip the exhausted one" shape
+        // used for CSSD Transfer/Receive Issue Item's own store walks, since a store's eligible-transfer count
+        // depletes as recalls consume it.
+        List<String> storeCandidates = List.of("Pharmacy Main Store", "Pharmacy (Central)");
+        String storePicked = ril.pickRequestingStoreWithTransfers(storeCandidates);
+        boolean storeOk = !storePicked.isEmpty();
+        step(page, "Select Requesting Store", "Select a Requesting Store (tried in order: " + storeCandidates + ")",
+                "A Requesting Store with at least one eligible transfer is found",
+                storeOk ? "Requesting Store \"" + storePicked + "\" selected (" + ril.lastTriedStores + ")"
+                        : "Problem — none of " + ril.lastTriedStores + " had any transfer in " + fromDate + " - " + toDate,
+                storeOk ? "PASS" : "FAIL");
+
+        // 7b) Search (re-reads the current state left by the store walk above)
         int rowCount = ril.clickSearch();
         List<String> transferRows = ril.transferListRows();
-        step(page, "Click Search", "Click Search (fnFetchHeaderList), Issuing Store = CSSD",
+        step(page, "Click Search", "Click Search (fnFetchHeaderList), Issuing Store = CSSD, Requesting Store = " + (storeOk ? storePicked : "(none worked)"),
                 "The Transfer List shows matching transfer(s) in the date range",
                 rowCount > 0 ? rowCount + " transfer(s) found: " + transferRows
-                        : "Search ran, but no transfer was issued from CSSD in " + fromDate + " - " + toDate,
+                        : (storeOk ? "Search ran, but no transfer was issued from CSSD in " + fromDate + " - " + toDate
+                                   : "FAILS because the add form's Search returns 0 for EVERY Requesting Store tried (" + ril.lastTriedStores + "), regardless of date range — "
+                                           + "a genuine server-side defect confirmed live 2026-12-09 and re-confirmed 2026-12-10 (not a script issue; see memory recalled_item_requesting_store_filter_defect)"),
                 rowCount > 0 ? "PASS" : "FAIL");
-        if (rowCount == 0) { addSummary("Result", "FAILED — no transfer available to select (From " + fromDate + " To " + toDate + ")"); return; }
+        if (rowCount == 0) { addSummary("Result", "FAILED — no transfer available to select (From " + fromDate + " To " + toDate + ", stores tried: " + ril.lastTriedStores + ")"); return; }
 
         // 8) Transfer List -> select row -> verify Item List populates
         String transferRow = ril.selectFirstTransferRow();
