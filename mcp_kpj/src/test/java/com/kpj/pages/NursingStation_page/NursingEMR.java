@@ -1,0 +1,538 @@
+package com.kpj.pages.NursingStation_page;
+
+import com.kpj.pages.BasePage;
+import com.kpj.pages.Op_page.OutPatientQueueManagementPage;
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.options.SelectOption;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Nursing Station &gt; <b>EMR</b> ({@code #/NursingEMR}) - Page Object, reached the way it was recorded on 2026-12-10 (build v2026.12.10.655):
+ * <b>OP &gt; Outpatient Queue Management</b>, select the patient's row, <b>Action</b> (&#9776;) &gt; <b>EMR</b>.
+ *
+ * <ul>
+ *   <li><b>The Action menu</b> ({@code opOpenActionMenu}) is built on the fly and appended to {@code <body>}. Its View entries (EMR, Bill, ...) are disabled
+ *       while the row's {@code printstatus} is set - selecting the row clears it, which is why the recording clicked the row first.</li>
+ *   <li><b>EMR</b> ({@code ShowEMR}) first asks the server whether the visit has a <b>Fall Risk Assessment</b>. Without one it says "Fall Risk Assessment is mandatory before
+ *       opening EMR..." and opens the <b>ASSESSMENT OF FALL FOR OUTPATIENT</b> pop-up (YES/NO per question, {@code setQuestionAnswer(q, true|false)}; Apply = {@code fnApply()},
+ *       "Fall Risk Assessment saved successfully."). Once it is saved - or when it already exists - EMR opens in a <b>new browser window</b> ({@code window.open('#/NursingEMR')}).</li>
+ *   <li><b>EMR Tag</b> ({@code EMRTagID}, change = {@code ChangeEMRTag()}): a visit without a tag shows "Please Select Tag!"; choosing one asks "Do you want to save new tag for this case?"
+ *       and answers "Tag Saved Successfully.".</li>
+ *   <li><b>No Known Drug Allergy</b> ({@code EMRAllergyNKDA}) is saved with the Allergy header's save icon ({@code SaveEMRAllergy()}): "Allergy Saved Successfully.". The app refuses the tick
+ *       when an active allergy is recorded.</li>
+ *   <li><b>Vitals</b>: the header ({@code SetFlagToExecuteSectionCode('Vitals')}) opens a table, one row per vital ({@code VitalsDetailsMaster}): Select ({@code list.IsSelect}),
+ *       Value ({@code list.defaultvalue}; typing a value ticks Select by itself), Min, Max, Unit, Remarks ({@code list.vdremark}), Date - Time and Added By of the last reading.
+ *       Mandatory vitals carry a red <b>*</b>. The save icon ({@code addselectedvitalsdetails()}) answers "Patient Vital Details added successfully." and the header then lists the
+ *       newest reading ("Systolic BP - 96 -, ..."). A missing mandatory vital is refused with "Kindly enter the following vital sign(s): ...".</li>
+ * </ul>
+ */
+public class NursingEMR extends BasePage {
+
+    public NursingEMR(Page page) {
+        super(page);
+        // toasts of every page opened from now on (the EMR window says "Please Select Tag!" / "Kindly enter ..." while it loads)
+        try {
+            page.context().addInitScript("(() => { if (window.__emrAll) return; window.__emrAll = []; const grab = () => { document.querySelectorAll('.toast-message').forEach(el => {"
+                    + " const t = (el.textContent || '').replace(/\\s+/g, ' ').trim(); if (t && !window.__emrAll.includes(t)) window.__emrAll.push(t); }); };"
+                    + " const go = () => { try { new MutationObserver(grab).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) { } };"
+                    + " if (document.documentElement) go(); else document.addEventListener('DOMContentLoaded', go); })();");
+        } catch (Exception ignore) { }
+    }
+
+    /** The EMR window, once it is open. */
+    public Page emr;
+    public String lastProblem = "", lastToast = "", lastAllToasts = "", lastConfirm = "", lastToastTiming = "";
+    public byte[] toastShot;
+    public boolean toastOnScreen;
+    /** The chosen queue row. */
+    public String mrn = "", patientName = "", visitId = "";
+
+    private final OutPatientQueueManagementPage queue = new OutPatientQueueManagementPage(page);
+
+    private static final String JS =
+            "const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
+          + "const vis=e=>!!e && !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);"
+          + "const gridScope=()=>{ let g=null; document.querySelectorAll('.ui-grid, .ui-grid *').forEach(el=>{ if(g) return; try{ const s=angular.element(el).scope();"
+          + "  if(s&&s.grid&&s.grid.api&&s.grid.options&&s.grid.options.data&&s.grid.options.data.length) g=s; }catch(e){} }); return g; };"
+          + "const fallModal=()=>[...document.querySelectorAll('.modal,[role=dialog]')].find(m=>m.getBoundingClientRect().width>0 && /assessment of fall/i.test(m.textContent||''));";
+
+    private static final String TOAST_SHOWING = "() => [...document.querySelectorAll('.toast, #toast-container > *')].some(t => !t.closest('[data-emrold]') && !t.querySelector('[data-emrold]') && t.offsetWidth > 0 && parseFloat(getComputedStyle(t).opacity) >= 0.3)";
+
+    // =========================================================================================================
+    //  OP > Outpatient Queue Management
+    // =========================================================================================================
+
+    /** OP &gt; Outpatient Queue Management through the side menu (the existing queue page object), as recorded. */
+    public boolean openQueue(String baseUrl) {
+        try { page.waitForFunction("() => window.angular", null, new Page.WaitForFunctionOptions().setTimeout(15000)); } catch (Exception ignore) { }
+        if (Boolean.TRUE.equals(page.evaluate("() => /sidenav-collapsed|sidebar-collapse/.test(document.body.className)"))) {
+            try { page.locator("a.sidenav-menu-btn, a.sidebar-toggle").first().click(new Locator.ClickOptions().setTimeout(4000)); } catch (Exception ignore) { }
+            waitForAngular(1000);
+        }
+        queue.navigateTo(baseUrl);
+        boolean on = queue.onQueueScreen(10);
+        if (!on) lastProblem = "the queue did not open; the app shows " + queue.whereAmI();
+        return on;
+    }
+
+    /** From Date / To Date (dd/MM/yyyy, To Date may be null = leave today's) and Search, Active Patient as on screen. Returns the number of queue rows. */
+    public int search(String from, String to) {
+        try {
+            page.evaluate("() => { const r=[...document.querySelectorAll(\"input[ng-model='VisitStatusOption']\")].find(x=>x.value==='1'); if(r && !r.checked) r.click(); }");
+        } catch (Exception ignore) { }
+        queue.searchQueue(from, to);
+        return rowCount();
+    }
+
+    /** The MRN typed in the queue's MRN box and Search (used only when the preferred patient is not in the date-range list). */
+    public int searchMrn(String mrnWanted, String from) {
+        page.evaluate("(m) => { const f=document.querySelector(\"input[ng-model='queue.MRNo']\"); if(!f) return; const c=angular.element(f).controller('ngModel');"
+                + " f.value=m; if(c){ c.$setViewValue(m); c.$render(); } f.dispatchEvent(new Event('input',{bubbles:true})); f.dispatchEvent(new Event('change',{bubbles:true})); }", mrnWanted);
+        queue.searchQueue(from, null);
+        return rowCount();
+    }
+
+    public int rowCount() {
+        Object n = page.evaluate("() => { " + JS + " const g=gridScope(); return g ? g.grid.options.data.length : 0; }");
+        return n instanceof Number ? ((Number) n).intValue() : 0;
+    }
+
+    public String fromDate() { return String.valueOf(page.evaluate("() => (document.querySelector(\"input[ng-model='queue.fromdate']\")||{}).value||''")); }
+    public String toDate() { return String.valueOf(page.evaluate("() => (document.querySelector(\"input[ng-model='queue.todate']\")||{}).value||''")); }
+    public String location() {
+        return String.valueOf(page.evaluate("() => { const e=document.querySelector(\"select[ng-model='queue.locationid']\"); return e && e.selectedOptions[0] ? e.selectedOptions[0].textContent.trim() : ''; }"));
+    }
+
+    public boolean listed(String mrnWanted) {
+        return Boolean.TRUE.equals(page.evaluate("(m) => { " + JS + " const g=gridScope(); return !!g && g.grid.options.data.some(x=>String(x.MRNo)===m && !(x.visitmark==0)); }", mrnWanted));
+    }
+
+    /**
+     * A queue row to use instead of the recorded patient: one whose visit already has a Fall Risk Assessment (asked of the server the way the app asks it), else the first
+     * row with a visit. Returns its MRN, "" when the list is empty.
+     */
+    public String otherPatient(String notMrn) {
+        Object r = page.evaluate("async (not) => { " + JS + " const g=gridScope(); if(!g) return '';"
+                + " const rows=g.grid.options.data.filter(x=>String(x.MRNo)!==not && !(x.visitmark==0) && x.opd_ipd!==1 && x.opd_ipd!=='IP' && x.visitid);"
+                + " let s=angular.element(document.querySelector(\"input[ng-model='queue.fromdate']\")).scope(); while(s && typeof s.fnHasFallRiskAssessmentForVisit!=='function') s=s.$parent;"
+                + " if(s){ for(const x of rows.slice(0,15)){ try{ if(await s.fnHasFallRiskAssessmentForVisit(x.visitid)) return String(x.MRNo); }catch(e){} } }"
+                + " return rows.length ? String(rows[0].MRNo) : ''; }", notMrn);
+        return r == null ? "" : r.toString();
+    }
+
+    /** Whether the server already holds a Fall Risk Assessment for the row's visit (the same question {@code ShowEMR} asks). */
+    public String fallRiskOnFile(String mrnWanted) {
+        Object r = page.evaluate("async (m) => { " + JS + " const g=gridScope(); const x=g && g.grid.options.data.find(r=>String(r.MRNo)===m); if(!x) return 'no row';"
+                + " let s=angular.element(document.querySelector(\"input[ng-model='queue.fromdate']\")).scope(); while(s && typeof s.fnHasFallRiskAssessmentForVisit!=='function') s=s.$parent;"
+                + " if(!s) return 'unknown'; try{ return (await s.fnHasFallRiskAssessmentForVisit(x.visitid)) ? 'yes' : 'no'; }catch(e){ return 'unknown'; } }", mrnWanted);
+        return str(r);
+    }
+
+    private static String str(Object o) { return o == null ? "" : o.toString(); }
+
+    /** Selects the patient's row like a user (scrolls it into view, ticks it; clicks the row when the Action entries are still locked). True once selected and unlocked. */
+    public boolean selectPatient(String mrnWanted) {
+        Object r = page.evaluate("(m) => { " + JS + " const g=gridScope(); if(!g) return null; const x=g.grid.options.data.find(r=>String(r.MRNo)===m && !(r.visitmark==0)); if(!x) return null;"
+                + " try{ g.grid.api.core.scrollTo(x, null); }catch(e){} try{ g.grid.api.selection.clearSelectedRows(); }catch(e){} g.grid.api.selection.selectRow(x); try{ g.$apply(); }catch(e){}"
+                + " return { name: norm(x.patientname), visit: String(x.visitid), opd: String(x.OPDNO||'') }; }", mrnWanted);
+        if (!(r instanceof Map)) { lastProblem = "MRN " + mrnWanted + " is not in the queue"; return false; }
+        Map<?, ?> m = (Map<?, ?>) r;
+        mrn = mrnWanted;
+        patientName = str(m.get("name"));
+        visitId = str(m.get("visit"));
+        waitForAngular(1200);
+        if (locked()) {
+            int i = renderedRow();
+            if (i >= 0) {
+                try { page.locator(".ui-grid-render-container-body .ui-grid-row").nth(i).locator(".ui-grid-cell").nth(3).click(new Locator.ClickOptions().setTimeout(5000)); }
+                catch (Exception e) { lastProblem = "the row could not be clicked: " + first(e); }
+                waitForAngular(1000);
+            }
+        }
+        return !locked();
+    }
+
+    private boolean locked() {
+        return Boolean.TRUE.equals(page.evaluate("(m) => { " + JS + " const g=gridScope(); const x=g && g.grid.options.data.find(r=>String(r.MRNo)===m); return !x || !!x.printstatus || x.visitmark==0; }", mrn));
+    }
+
+    private int renderedRow() {
+        Object i = page.evaluate("(m) => [...document.querySelectorAll('.ui-grid-render-container-body .ui-grid-row')].findIndex(r=>(r.innerText||'').includes(m))", mrn);
+        return i instanceof Number ? ((Number) i).intValue() : -1;
+    }
+
+    /** Opens the row's Action menu (the &#9776; button). Returns the state of its EMR entry: "enabled", "disabled" or "missing". The menu stays open for the screenshot. */
+    public String openActionMenu() {
+        String state = "missing";
+        for (int attempt = 0; attempt < 4; attempt++) {
+            int i = renderedRow();
+            if (i < 0) { selectPatient(mrn); i = renderedRow(); }
+            if (i < 0) { lastProblem = "the patient's row is not on screen"; return "missing"; }
+            try { page.locator(".ui-grid-render-container-body .ui-grid-row").nth(i).locator("button.op-act-toggle").click(new Locator.ClickOptions().setTimeout(5000)); }
+            catch (Exception e) { lastProblem = "the Action button could not be clicked: " + first(e); }
+            waitForAngular(1000);
+            Object st = page.evaluate("() => { const it=[...document.querySelectorAll('.op-action-menu__item')].find(x=>/^\\s*EMR\\s*$/.test(x.textContent||'')); return it ? (it.disabled?'disabled':'enabled') : 'missing'; }");
+            state = str(st);
+            if ("enabled".equals(state)) return state;
+            page.evaluate("() => document.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))");   // close it, select again, retry
+            waitForAngular(1200);
+            selectPatient(mrn);
+        }
+        return state;
+    }
+
+    public String actionMenuEntries() {
+        return str(page.evaluate("() => [...document.querySelectorAll('.op-action-menu__item')].map(x=>x.textContent.trim()+(x.disabled?' (disabled)':'')).join(', ')"));
+    }
+
+    /**
+     * Clicks <b>EMR</b> in the open Action menu and waits for what the app does: the EMR window opens ("emr", {@link #emr} is set), or the Fall Risk Assessment pop-up
+     * is asked first ("fallrisk"). Anything else is returned as text.
+     */
+    public String clickEmr() {
+        watchToasts(page);
+        try { page.locator(".op-action-menu__item:not([disabled])").filter(new Locator.FilterOptions().setHasText(java.util.regex.Pattern.compile("^\\s*EMR\\s*$"))).first().click(new Locator.ClickOptions().setTimeout(5000)); }
+        catch (Exception e) { lastProblem = "EMR could not be clicked: " + first(e); return lastProblem; }
+        for (int i = 0; i < 60; i++) {
+            if (adoptEmrWindow()) return "emr";
+            if (fallRiskShowing()) { waitForAngular(800); return "fallrisk"; }
+            page.waitForTimeout(500);
+        }
+        return "neither the EMR window nor the Fall Risk Assessment appeared within 30 s" + (toasts(page).isEmpty() ? "" : "; the screen said: " + toasts(page));
+    }
+
+    // =========================================================================================================
+    //  Fall Risk Assessment (asked before EMR when the visit has none)
+    // =========================================================================================================
+
+    public boolean fallRiskShowing() {
+        return Boolean.TRUE.equals(page.evaluate("() => { " + JS + " return !!fallModal(); }"));
+    }
+
+    /** Number of questions in the pop-up. */
+    public int fallRiskQuestions() {
+        Object n = page.evaluate("() => { " + JS + " const m=fallModal(); return m ? [...m.querySelectorAll('button')].filter(b=>/setQuestionAnswer\\(\\s*q\\s*,\\s*false\\s*\\)/.test(b.getAttribute('ng-click')||'')).length : 0; }");
+        return n instanceof Number ? ((Number) n).intValue() : 0;
+    }
+
+    /** Answers NO to every question, as recorded (no intervention ticked). Returns how many were answered. */
+    public int fallRiskAnswerAllNo() {
+        Object n = page.evaluate("() => { " + JS + " const m=fallModal(); if(!m) return 0; let k=0;"
+                + " [...m.querySelectorAll('button')].filter(b=>/setQuestionAnswer\\(\\s*q\\s*,\\s*false\\s*\\)/.test(b.getAttribute('ng-click')||'')).forEach(b=>{ b.scrollIntoView({block:'nearest'}); b.click(); k++; });"
+                + " return k; }");
+        waitForAngular(800);
+        // show the top of the list for the screenshot
+        page.evaluate("() => { " + JS + " const m=fallModal(); if(!m) return; const b=[...m.querySelectorAll('button')].find(b=>/setQuestionAnswer/.test(b.getAttribute('ng-click')||'')); if(b) b.scrollIntoView({block:'center'}); }");
+        return n instanceof Number ? ((Number) n).intValue() : 0;
+    }
+
+    /** Clicks <b>Apply</b> and returns the message ({@link #toastShot} is taken while it shows). */
+    public String fallRiskApply() {
+        return actAndReadToast(page, "Apply", () -> page.locator(".modal:visible button[ng-click*='fnApply']").first().click(new Locator.ClickOptions().setTimeout(6000)));
+    }
+
+    /** After the assessment is saved the app opens EMR by itself; when it does not, EMR is clicked again (the gate is now satisfied). True once the EMR window is open. */
+    public boolean waitForEmrAfterFallRisk() {
+        for (int i = 0; i < 30; i++) { if (adoptEmrWindow()) return true; page.waitForTimeout(500); }
+        if (!"enabled".equals(openActionMenu())) return false;
+        return "emr".equals(clickEmr());
+    }
+
+    // =========================================================================================================
+    //  The EMR window
+    // =========================================================================================================
+
+    /** Takes the EMR window when one is open (a window other than the queue at #/NursingEMR or #/EMRGroupWise) and waits for it to load. */
+    public boolean adoptEmrWindow() {
+        if (emr != null && !emr.isClosed()) return true;
+        for (Page p : page.context().pages()) {
+            if (p == page || p.isClosed()) continue;
+            String u = p.url().toLowerCase();
+            if (u.contains("nursingemr") || u.contains("emrgroupwise")) {
+                emr = p;
+                try { emr.bringToFront(); } catch (Exception ignore) { }
+                try { com.kpj.core.DevHisBase.ensureLargeWindow(emr); } catch (Throwable ignore) { }
+                try { emr.waitForFunction("() => [...document.querySelectorAll('select')].some(s=>s.getAttribute('ng-model')==='EMRTagID')", null, new Page.WaitForFunctionOptions().setTimeout(60000)); }
+                catch (Exception e) { lastProblem = "the EMR window did not finish loading (" + emr.url() + ")"; }
+                try { emr.waitForFunction("() => /MRN\\s*:\\s*\\S/.test((document.body.innerText||''))", null, new Page.WaitForFunctionOptions().setTimeout(30000)); } catch (Exception ignore) { }
+                emr.waitForTimeout(3000);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public String emrUrl() { return emr == null ? "" : emr.url(); }
+
+    /** MRN and name of the patient banner. */
+    public String bannerMrn() {
+        return str(emr.evaluate("() => { const m=(document.body.innerText||'').match(/MRN\\s*:\\s*([^\\s]+)/); return m ? m[1] : ''; }"));
+    }
+
+    public String bannerName() {
+        return str(emr.evaluate("() => { const m=(document.body.innerText||'').match(/Name\\s*:\\s*([^\\n]+?)\\s*(?:DOB|MRN|\\n)/); return m ? m[1].trim() : ''; }"));
+    }
+
+    public String visitShown() {
+        return str(emr.evaluate("() => { const m=(document.body.innerText||'').replace(/\\s+/g,' ').match(/Visits\\/Encounters\\s*:\\s*(.*?)\\s*Cases\\s*:/); return m ? m[1] : ''; }"));
+    }
+
+    /** Messages the EMR window showed while it loaded. */
+    public String loadMessages() {
+        return emr == null ? "" : clean(str(emr.evaluate("() => (window.__emrAll||[]).join(' || ')")));
+    }
+
+    // ---- Restore Unsaved Work ---------------------------------------------------------------------------------
+
+    /**
+     * The EMR keeps an automatic draft of unsaved work per patient; the next time the patient's EMR opens it asks "Restore Unsaved Work - You have unsaved data from a previous
+     * session ... Would you like to restore the saved data and continue working, or discard it and start a new entry?". Waits up to {@code seconds} for that box and returns its
+     * text ("" = not asked).
+     */
+    public String unsavedWorkPrompt(int seconds) {
+        for (int i = 0; i <= seconds * 2; i++) {
+            Object t = emr.evaluate("() => { " + JS + " const m=[...document.querySelectorAll('.modal,[role=dialog]')].find(x=>x.getBoundingClientRect().width>0 && /restore unsaved work/i.test(x.textContent||''));"
+                    + " if(!m) return ''; const b=m.querySelector('.modal-body')||m; return norm(b.innerText); }");
+            String text = str(t);
+            if (!text.isEmpty()) return text;
+            if (i < seconds * 2) emr.waitForTimeout(500);
+        }
+        return "";
+    }
+
+    /** Answers the Restore Unsaved Work box: Discard (a new entry, the default) or Restore. True once the box is gone. */
+    public boolean answerUnsavedWork(boolean restore) {
+        String label = restore ? "Restore" : "Discard";
+        try {
+            emr.locator(".modal:visible, [role=dialog]:visible").filter(new Locator.FilterOptions().setHasText("Restore Unsaved Work")).first()
+                    .locator("button").filter(new Locator.FilterOptions().setHasText(java.util.regex.Pattern.compile("^\\s*" + label + "\\s*$"))).first()
+                    .click(new Locator.ClickOptions().setTimeout(6000));
+        } catch (Exception e) { lastProblem = label + " could not be clicked: " + first(e); return false; }
+        for (int i = 0; i < 20; i++) {
+            if (unsavedWorkPrompt(0).isEmpty()) { emr.waitForTimeout(1500); return true; }
+            emr.waitForTimeout(500);
+        }
+        lastProblem = "the Restore Unsaved Work box stayed open after " + label;
+        return false;
+    }
+
+    // ---- EMR Tag ----------------------------------------------------------------------------------------------
+
+    public String tag() {
+        return str(emr.evaluate("() => { const s=[...document.querySelectorAll('select')].find(x=>x.getAttribute('ng-model')==='EMRTagID'); const o=s&&s.selectedOptions[0]; return o ? o.textContent.trim() : ''; }"));
+    }
+
+    public static boolean realOption(String t) { return t != null && !t.isBlank() && !t.trim().matches("(?i)^-*\\s*select\\s*-*$"); }
+
+    /** Chooses the tag (as recorded "Normal EMR"), answers the "save new tag for this case?" question Yes and returns the message. */
+    public String chooseTag(String wanted) {
+        Locator sel = emr.locator("select[ng-model='EMRTagID']").first();
+        try { sel.scrollIntoViewIfNeeded(); sel.focus(); } catch (Exception ignore) { }
+        Object idx = emr.evaluate("(w) => { const s=[...document.querySelectorAll('select')].find(x=>x.getAttribute('ng-model')==='EMRTagID'); if(!s) return -1;"
+                + " const o=[...s.options]; let i=o.findIndex(x=>x.textContent.trim().toLowerCase()===w.toLowerCase()); if(i<0) i=o.findIndex(x=>/normal/i.test(x.textContent)); return i; }", wanted);
+        int i = idx instanceof Number ? ((Number) idx).intValue() : -1;
+        if (i < 0) { lastProblem = "the Tag list has no \"" + wanted + "\""; return ""; }
+        return actAndReadToast(emr, "Tag", () -> sel.selectOption(new SelectOption().setIndex(i)));
+    }
+
+    // ---- Allergy: No Known Drug Allergy -----------------------------------------------------------------------
+
+    /** "saved" (NKDA already on file), "allergy" (an allergy is recorded - NKDA must not be ticked) or "none". */
+    public String allergyState() {
+        return str(emr.evaluate("() => { const c=document.querySelector(\"input[ng-model='EMRAllergyNKDA']\"); if(!c) return 'none'; let s=angular.element(c).scope();"
+                + " while(s && s.EMRAllergyNKDASaved===undefined && s.$parent) s=s.$parent; if(!s) return 'none';"
+                + " if(s.EMRAllergyNKDASaved===true) return 'saved'; if((s.EMRAllergyList||[]).length) return 'allergy'; return 'none'; }"));
+    }
+
+    /** Ticks No Known Drug Allergy and clicks the Allergy save icon; returns the message. */
+    public String saveNoKnownDrugAllergy() {
+        try {
+            Locator cb = emr.locator("input[ng-model='EMRAllergyNKDA']").first();
+            cb.scrollIntoViewIfNeeded();
+            if (!cb.isChecked()) cb.click(new Locator.ClickOptions().setTimeout(5000));
+        } catch (Exception e) { lastProblem = "No Known Drug Allergy could not be ticked: " + first(e); return ""; }
+        waitForAngular(800);
+        if (!Boolean.TRUE.equals(emr.evaluate("() => !!(document.querySelector(\"input[ng-model='EMRAllergyNKDA']\")||{}).checked"))) {
+            lastProblem = "the tick did not stay" + (toasts(emr).isEmpty() ? "" : ": " + toasts(emr));
+            return "";
+        }
+        return actAndReadToast(emr, "Allergy Save", () -> clickIcon("SaveEMRAllergy"));
+    }
+
+    // ---- Vitals -----------------------------------------------------------------------------------------------
+
+    /** Opens the Vitals section (only when its table is not showing - a second click would close it). True once the value boxes show. */
+    public boolean openVitals() {
+        for (int attempt = 0; attempt < 3; attempt++) {
+            if (vitalsOpen()) return true;
+            emr.evaluate("() => { const h=[...document.querySelectorAll('h4.panel-title')].find(x=>/SetFlagToExecuteSectionCode\\('Vitals'\\)/.test(x.getAttribute('ng-click')||'')); if(h) h.scrollIntoView({block:'center'}); }");
+            try { emr.locator("h4.panel-title[ng-click*=\"SetFlagToExecuteSectionCode('Vitals')\"]").first().click(new Locator.ClickOptions().setTimeout(5000)); }
+            catch (Exception e) { emr.evaluate("() => { const h=[...document.querySelectorAll('h4.panel-title')].find(x=>/SetFlagToExecuteSectionCode\\('Vitals'\\)/.test(x.getAttribute('ng-click')||'')); if(h) h.click(); }"); }
+            try { emr.waitForFunction("() => [...document.querySelectorAll(\"input[ng-model='list.defaultvalue']\")].some(e=>e.offsetWidth>0)", null, new Page.WaitForFunctionOptions().setTimeout(15000)); }
+            catch (Exception ignore) { }
+            emr.waitForTimeout(1500);
+        }
+        if (!vitalsOpen()) lastProblem = "the Vitals table did not open";
+        return vitalsOpen();
+    }
+
+    public boolean vitalsOpen() {
+        return Boolean.TRUE.equals(emr.evaluate("() => [...document.querySelectorAll(\"input[ng-model='list.defaultvalue']\")].some(e=>e.offsetWidth>0)"));
+    }
+
+    public String vitalsColumns() {
+        return str(emr.evaluate("() => { const i=document.querySelector(\"input[ng-model='list.defaultvalue']\"); const t=i&&i.closest('table'); return t ? [...t.querySelectorAll('thead th')].map(h=>h.textContent.replace(/\\s+/g,' ').trim()).join(' | ') : ''; }"));
+    }
+
+    /** The rows of the Vitals table: name, mandatory (red *), min, max, unit, value, selected, readonly, when (Date - Time) and by (Added By) of the last reading. */
+    @SuppressWarnings("unchecked")
+    public List<Map<String, String>> vitalRows() {
+        Object r = emr.evaluate("() => { " + JS + " return [...document.querySelectorAll(\"tr[ng-repeat='list in VitalsDetailsMaster']\")].filter(r=>!r.classList.contains('ng-hide')).map(r=>{ const c=r.children;"
+                + " const v=r.querySelector(\"input[ng-model='list.defaultvalue']\")||{}; const s=r.querySelector(\"input[ng-model='list.IsSelect']\")||{};"
+                + " return { name: norm((r.querySelector('.vital-name-text')||{}).textContent), mandatory: String(/^\\*/.test(norm(c[1].textContent))), min: norm(c[3].textContent), max: norm(c[4].textContent),"
+                + "   unit: norm(c[5].textContent), value: String(v.value==null?'':v.value), selected: String(!!s.checked), readonly: String(!!v.readOnly), when: norm((c[7]||{}).textContent), by: norm((c[8]||{}).textContent) }; }); }");
+        List<Map<String, String>> out = new ArrayList<>();
+        if (r instanceof List) for (Object o : (List<Object>) r) {
+            Map<String, String> m = new LinkedHashMap<>();
+            for (Map.Entry<String, Object> e : ((Map<String, Object>) o).entrySet()) m.put(e.getKey(), e.getValue() == null ? "" : e.getValue().toString());
+            out.add(m);
+        }
+        return out;
+    }
+
+    public Map<String, String> vitalRow(String name) {
+        for (Map<String, String> row : vitalRows()) if (row.get("name").equalsIgnoreCase(name)) return row;
+        return new LinkedHashMap<>();
+    }
+
+    /** Types {@code value} in the vital's Value box (a user's typing; the app ticks Select by itself). Returns the box's value afterwards. */
+    public String enterVital(String name, String value) {
+        Object found = emr.evaluate("(n) => { " + JS + " document.querySelectorAll('[data-emrv]').forEach(e=>e.removeAttribute('data-emrv'));"
+                + " const r=[...document.querySelectorAll(\"tr[ng-repeat='list in VitalsDetailsMaster']\")].find(r=>!r.classList.contains('ng-hide') && norm((r.querySelector('.vital-name-text')||{}).textContent).toLowerCase()===n.toLowerCase());"
+                + " const i=r && r.querySelector(\"input[ng-model='list.defaultvalue']\"); if(!i) return false; i.setAttribute('data-emrv','1'); i.scrollIntoView({block:'center'}); return true; }", name);
+        if (!Boolean.TRUE.equals(found)) { lastProblem = "no \"" + name + "\" row in the Vitals table"; return ""; }
+        Locator box = emr.locator("input[data-emrv='1']").first();
+        try {
+            box.click(new Locator.ClickOptions().setTimeout(5000));
+            box.fill(value);
+            box.press("Tab");
+        } catch (Exception e) { lastProblem = name + " could not be typed: " + first(e); }
+        emr.waitForTimeout(400);
+        Object v = emr.evaluate("() => { const i=document.querySelector(\"input[data-emrv='1']\"); return i ? String(i.value) : ''; }");
+        emr.evaluate("() => { const i=document.querySelector(\"input[data-emrv='1']\"); if(i){ i.scrollIntoView({block:'center'}); i.removeAttribute('data-emrv'); } }");
+        return str(v);
+    }
+
+    /** The newest reading as the Vitals header lists it, e.g. "Weight BW410 Test - 55 -, Systolic BP - 96 -, ...". */
+    public String vitalsHeading() {
+        return str(emr.evaluate("() => { const a=document.querySelector('a.vitals-tooltip-anchor'); return a ? a.textContent.replace(/\\s+/g,' ').trim() : ''; }"));
+    }
+
+    /** The header line as name -&gt; value. */
+    public static Map<String, String> parseHeading(String heading) {
+        Map<String, String> m = new LinkedHashMap<>();
+        java.util.regex.Matcher x = java.util.regex.Pattern.compile("\\s*([^,]+?)\\s+-\\s+([^,]*?)\\s+-\\s*(?:,|$)").matcher(heading == null ? "" : heading);
+        while (x.find()) m.put(x.group(1).trim(), x.group(2).trim());
+        return m;
+    }
+
+    /** Clicks the Vitals save icon and returns the message. */
+    public String saveVitals() {
+        return actAndReadToast(emr, "Vitals Save", () -> clickIcon("addselectedvitalsdetails"));
+    }
+
+    /** Brings the Vitals section into view for a screenshot. */
+    public void showVitals() {
+        try {
+            emr.evaluate("() => { const h=[...document.querySelectorAll('h4.panel-title')].find(x=>/SetFlagToExecuteSectionCode\\('Vitals'\\)/.test(x.getAttribute('ng-click')||'')); if(h) h.scrollIntoView({block:'start'}); window.scrollBy(0,-170); }");
+            emr.waitForTimeout(500);
+        } catch (Exception ignore) { }
+    }
+
+    public void showTop() {
+        try { emr.evaluate("() => window.scrollTo(0,0)"); emr.waitForTimeout(400); } catch (Exception ignore) { }
+    }
+
+    private void clickIcon(String fn) {
+        emr.evaluate("(f) => { const i=[...document.querySelectorAll('i[ng-click]')].find(x=>(x.getAttribute('ng-click')||'').indexOf(f)===0 && x.offsetWidth>0); if(i){ i.scrollIntoView({block:'center'}); i.setAttribute('data-emri','1'); } }", fn);
+        emr.waitForTimeout(300);
+        try { emr.locator("i[data-emri='1']").first().click(new Locator.ClickOptions().setTimeout(5000)); }
+        catch (Exception e) { emr.evaluate("() => { const i=document.querySelector(\"i[data-emri='1']\"); if(i) i.click(); }"); }
+        emr.evaluate("() => document.querySelectorAll('[data-emri]').forEach(e=>e.removeAttribute('data-emri'))");
+    }
+
+    // =========================================================================================================
+    //  messages
+    // =========================================================================================================
+
+    private void watchToasts(Page p) {
+        p.evaluate("() => { window.__emrT=[]; if(window.__emrObs) window.__emrObs.disconnect();"
+                // messages already on screen are only MARKED as old - removing them upset the app's toast component before
+                + " document.querySelectorAll('.toast, .toast-message').forEach(t=>t.setAttribute('data-emrold','1'));"
+                + " const grab=()=>{ document.querySelectorAll('.toast-message,.toast').forEach(el=>{ if(el.closest('[data-emrold]')) return; const t=(el.textContent||'').replace(/\\s+/g,' ').trim(); if(t && !window.__emrT.includes(t)) window.__emrT.push(t); }); };"
+                + " window.__emrObs=new MutationObserver(grab); window.__emrObs.observe(document.body,{childList:true,subtree:true});"
+                + " window.__emrSeen={start:performance.now(),first:0,last:0}; if(window.__emrTick) clearInterval(window.__emrTick); const showing=" + TOAST_SHOWING + ";"
+                + " window.__emrTick=setInterval(()=>{ if(showing()){ const n=performance.now(); if(!window.__emrSeen.first) window.__emrSeen.first=n; window.__emrSeen.last=n; } }, 40); }");
+    }
+
+    private String toasts(Page p) {
+        try { return clean(str(p.evaluate("() => (window.__emrT||[]).join(' || ')"))); } catch (Exception e) { return ""; }
+    }
+
+    /**
+     * Runs {@code action} and returns the message the screen answers with. Messages already showing are only marked as old; new ones are collected with a MutationObserver (they
+     * fade) and {@link #toastShot} is taken while the message is painted. A confirmation ("Do you want ...?") is answered Yes and noted in {@link #lastConfirm}.
+     */
+    private String actAndReadToast(Page p, String name, Runnable action) {
+        watchToasts(p);
+        toastShot = null;
+        toastOnScreen = false;
+        lastConfirm = "";
+        try { action.run(); } catch (Exception e) { lastProblem = name + " could not be clicked: " + first(e); return ""; }
+        int hidden = 0;
+        for (int i = 0; i < 200; i++) {
+            Object confirm = p.evaluate("() => {" + JS
+                    + " const box=[...document.querySelectorAll('.ng-confirm-box,.jconfirm-box,.jconfirm,.modal.in,.bootbox,.sweet-alert,.swal2-popup,[role=dialog]')].filter(vis).find(m=>/do you want|are you sure|confirm/i.test(norm(m.textContent)) && !/assessment of fall/i.test(m.textContent||''));"
+                    + " if(box){ const y=[...box.querySelectorAll('button,a.btn')].filter(vis).find(b=>/^(yes|ok|confirm)$/i.test(norm(b.textContent))); if(y){ const t=norm(box.textContent).slice(0,110); y.click(); return t; } }"
+                    + " return ''; }");
+            if (confirm != null && !confirm.toString().isEmpty()) lastConfirm = clean(confirm.toString()).replaceAll("(?i)\\s*YES\\s*NO\\s*$", "");
+            boolean got = Boolean.TRUE.equals(p.evaluate("() => (window.__emrT||[]).some(a=>/succe|saved|updated|please|error|fail|invalid|required|mandatory|select|kindly|cannot|not allowed/i.test(a))"));
+            if (got) {
+                boolean painted = Boolean.TRUE.equals(p.evaluate(TOAST_SHOWING));
+                if (painted || ++hidden > 40) {
+                    try { toastShot = p.screenshot(); } catch (Exception ignore) { }
+                    toastOnScreen = painted && Boolean.TRUE.equals(p.evaluate(TOAST_SHOWING));
+                    break;
+                }
+            }
+            p.waitForTimeout(100);
+        }
+        p.waitForTimeout(1000);
+        Object seen = p.evaluate("() => { const s=window.__emrSeen||{}; if(window.__emrTick) clearInterval(window.__emrTick); return s.first ? 'painted from ' + Math.round(s.first-s.start) + ' ms to at least ' + Math.round(s.last-s.start) + ' ms after the click' : 'never painted'; }");
+        lastToastTiming = str(seen);
+        lastAllToasts = toasts(p);
+        Object r = p.evaluate("() => { const a=window.__emrT||[]; return a.find(x=>/succe|saved|updated/i.test(x)) || a.find(x=>/please|error|fail|invalid|required|mandatory|select|kindly|cannot|not allowed/i.test(x)) || a[0] || ''; }");
+        lastToast = clean(str(r));
+        System.out.println("NursingEMR: " + name + " -> \"" + lastToast + "\" (" + lastToastTiming + ")");
+        return lastToast;
+    }
+
+    /** The toast without its close button and the "KPJ Portal" title. */
+    public static String clean(String toast) {
+        return toast == null ? "" : toast.replace("×", "").replaceAll("KPJ\\s*Portal", "").replaceAll("\\s+", " ").trim();
+    }
+
+    /** The useful line of a Playwright error ("Error { message='...'" puts it on the second line). */
+    private static String first(Exception e) {
+        String m = String.valueOf(e.getMessage());
+        java.util.regex.Matcher x = java.util.regex.Pattern.compile("message='([^\\n]+)").matcher(m);
+        if (x.find()) return x.group(1).replaceAll("'\\s*$", "").trim();
+        for (String line : m.split("\n")) if (!line.trim().isEmpty() && !line.trim().equals("Error {")) return line.trim();
+        return m.split("\n")[0];
+    }
+}
