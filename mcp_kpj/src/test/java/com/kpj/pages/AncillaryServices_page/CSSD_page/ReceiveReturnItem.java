@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.kpj.pages.BasePage;
+import com.kpj.pages.PdfReport;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Response;
@@ -22,16 +23,20 @@ import java.util.regex.Pattern;
 /**
  * Ancillary Services &gt; CSSD &gt; <b>Receive Return Item</b> — Page Object (list {@code #/ReceiveReturnItemListCSSD}, form {@code #/add-ReceiveReturnItem}).
  *
- * <p>Confirmed live (devhis build v2026.11.15.469). Same shape as {@link ReceiveIssueItem}. The list screen (From / To Store, dates, Status, Search, grids) has <b>New</b>
- * ({@code AddReceiveReturnItem()}), which opens the form:</p>
+ * <p>Confirmed live 2026-12-11 (devhis build v2026.12.11.663.1) — the add form was redesigned since the last confirmed build (v2026.11.15.469), the same way {@link ReceiveIssueItem}'s was:</p>
  * <ul>
- *   <li><b>Received Date</b> ({@code ReceiveReturnItem.ReceivedDate}, a 720kb date picker, today at first - the day has to be clicked in the calendar). It is NOT sent to the search.</li>
- *   <li><b>Received From</b> ({@code ReceiveReturnItem.FromStore}) and <b>Received To</b> ({@code ReceiveReturnItem.ToStore}): selecting Received To runs the search BY ITSELF ({@code ng-change ReturndFrom()});
- *       the Search button ({@code ReturndFrom()}) runs the same call: {@code POST /api/ReturnItem/Fetch {fromstoreid, tostoreid, ExecFlag GetReturndItemSearch}} -&gt; the returns still waiting to be received
- *       (ui-grid {@code #grid1}: Return Number | Return Date | From Store Name | To Store Name | Total Amount | Total Selling Price | Received By | Remarks).</li>
- *   <li>Clicking a row ({@code getReturnItemdetails(row)}) fetches its items ({@code ExecFlag ReceiveReturnItemList, returnid}) into the table below (Sr. No. | Item Code | Item Name | Batch Code | Expiry Date |
- *       Return Quantity | Transit Quantity | <b>Received Quantity</b> (an input, <b>0 at first</b>) | Purchase Rate | Total Amount | Selling Price | Total Selling Price).</li>
- *   <li><b>Remarks</b> ({@code ReceiveReturnItem.Remark}), <b>Save</b> ({@code IUDSave()}): every Received Quantity above 0; {@code ExecFlag ReceiveReturnItem} -&gt; ResultStatus 1 -&gt; the report opens at once in
+ *   <li>The single <b>Received Date</b> box is gone; the form now opens with <b>From Date</b> / <b>To Date</b> ({@code ReceiveReturnItem.FromDate} / {@code .ToDate}, both 720kb date pickers, today at
+ *       first) plus new optional filters (Item Group, Item Sub-Category, Generic Name, Proprietary, Return No., Issue No.) — <b>Received From</b> / <b>Received To</b>
+ *       ({@code ReceiveReturnItem.FromStore} / {@code .ToStore}) and the Search mechanics are UNCHANGED: selecting Received To still runs the search by itself ({@code ng-change ReturndFrom()}), the Search
+ *       button is still {@code ReturndFrom()}, and the grid is still {@code ui-grid #grid1} (Return Number | Return Date | From Store Name | To Store Name | Total Amount | Total Selling Price |
+ *       Received By | Remarks) — none of the new filters are required to list the returns waiting to be received.</li>
+ *   <li>The item table (id {@code tblReceiveReturnItems}, a real {@code <table>}, columns found by HEADER TEXT, not a fixed index — the column set changed) is now: Sr. No. | <b>Issue Number</b> (new) |
+ *       Item Code | Item Name | Batch Code | Expiry Date | <b>UOM</b> (new) | Returned Qty | <b>Previously Received Qty</b> (new) | <b>Current Received Qty</b> ({@code Itm.receivedquantity}, the SAME
+ *       ng-model as before, starts BLANK) | Pending Transit Qty | <b>Total Received Qty</b> (new) | <b>Conversion Factor</b> (new) | WAC (replaces Purchase Rate) | Total Amount (replaces Selling Price /
+ *       Total Selling Price) | two more "... After Conversion" columns | Delete.</li>
+ *   <li>Three new selects — <b>Received By</b> / <b>Verified By</b> / <b>Witnessed By</b> — sit below the item table, defaulting to the logged-in employee; Save succeeds leaving them at that default,
+ *       so this page object does not touch them (same as {@link ReceiveIssueItem}).</li>
+ *   <li><b>Save</b> ({@code IUDSave()}) is unchanged in shape and behaviour: every Received Quantity above 0; {@code ExecFlag ReceiveReturnItem} -&gt; ResultStatus 1 -&gt; the report opens at once in
  *       another tab, toast "Receive Return Item added successfully", and the screen goes to the Inventory list {@code #/ReceiveReturnItemList}.</li>
  * </ul>
  *
@@ -75,7 +80,7 @@ public class ReceiveReturnItem extends BasePage {
             "const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
           + "const vis=e=>!!e && !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);"
           + "const bodyRows=()=>[...document.querySelectorAll('#grid1 .ui-grid-render-container-body .ui-grid-canvas .ui-grid-row')];"
-          + "const itemTbl=()=>[...document.querySelectorAll('table')].find(x=>vis(x) && /Transit\\s+Quantity/.test(x.textContent));"
+          + "const itemTbl=()=>document.getElementById('tblReceiveReturnItems');"
           + "const scp=()=>{ const e=document.querySelector(\"select[ng-model='ReceiveReturnItem.FromStore']\"); return e? angular.element(e).scope() : null; };";
 
     private static final String PARENT = "Ancillary Services", GROUP = "CSSD";
@@ -160,8 +165,105 @@ public class ReceiveReturnItem extends BasePage {
 
     public boolean onScreen() { return page.url().toLowerCase().matches(".*#/receivereturnitemlistcssd/?$") && newButtonShown(); }
 
+    // ---- the list screen's own Search/Print flow (confirmed live 2026-12-11: Search, select a row, Print — all BEFORE New) --------------------------------
+
+    /** One row of the list screen's history grid {@code #grid1}: Return Number | Return Date Time | From Store Name | To Store Name | Total Items |
+     *  Total Amount | Last Received Date Time | Last Received By | Remarks. */
+    public static final class Received {
+        public final String number, dateTime, from, to, totalItems, amount, lastDateTime, lastBy, remarks;
+        Received(String number, String dateTime, String from, String to, String totalItems, String amount, String lastDateTime, String lastBy, String remarks) {
+            this.number = number; this.dateTime = dateTime; this.from = from; this.to = to; this.totalItems = totalItems; this.amount = amount;
+            this.lastDateTime = lastDateTime; this.lastBy = lastBy; this.remarks = remarks;
+        }
+        @Override public String toString() { return number + " (" + from + " -> " + to + ", " + totalItems + " item(s), " + amount + ")"; }
+    }
+
+    /** Click the list screen's own Search ({@code getReceiveReturnItemlistSearch()}) and wait for {@code #grid1}'s rows. Returns how many are listed. */
+    public int clickListSearch() {
+        problems.clear();
+        try {
+            page.locator("button[ng-click^='getReceiveReturnItemlistSearch']").first().click(new Locator.ClickOptions().setTimeout(6000));
+        } catch (Exception e) { problems.add("Search could not be clicked: " + e.getMessage().split("\n")[0]); }
+        waitForAngular(1500);
+        for (int i = 0; i < 40 && listRows().isEmpty(); i++) page.waitForTimeout(250);
+        return listRows().size();
+    }
+
+    /** The returns already received, read from the list screen's own {@code #grid1} (the first, unlabeled "Select" column is skipped). */
+    public List<Received> listRows() {
+        Object r = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim(); const rows=[...document.querySelectorAll('#grid1 .ui-grid-render-container-body .ui-grid-canvas .ui-grid-row')];"
+                + " return JSON.stringify(rows.map(r=>[...r.querySelectorAll('.ui-grid-cell')].map(c=>norm(c.textContent)))); }");
+        List<Received> out = new ArrayList<>();
+        try {
+            for (JsonElement e : JsonParser.parseString(String.valueOf(r)).getAsJsonArray()) {
+                JsonArray c = e.getAsJsonArray();
+                if (c.size() < 10) continue;
+                out.add(new Received(c.get(1).getAsString(), c.get(2).getAsString(), c.get(3).getAsString(), c.get(4).getAsString(), c.get(5).getAsString(),
+                        c.get(6).getAsString(), c.get(7).getAsString(), c.get(8).getAsString(), c.get(9).getAsString()));
+            }
+        } catch (Exception ignore) { }
+        return out;
+    }
+
+    /** Click the list screen's row-select button ({@code button[title='Select']}, one per row) with this index and wait for its items in the mini grid
+     *  {@code #grid2} below. Returns the item rows shown (empty when the row has none). */
+    public List<String[]> selectListRow(int index) {
+        problems.clear();
+        // A direct Playwright locator click (no id-tagging) — confirmed live that tagging the button with a temporary id before clicking
+        // it did not register as a real selection (Print then found no row selected and never navigated), while a plain click does.
+        Locator btn = page.locator("#grid1 .ui-grid-render-container-body .ui-grid-canvas .ui-grid-row button[title='Select']").nth(index);
+        if (btn.count() == 0) { problems.add("row " + (index + 1) + " is not on screen"); return List.of(); }
+        try {
+            btn.scrollIntoViewIfNeeded(new Locator.ScrollIntoViewIfNeededOptions().setTimeout(5000));
+            btn.click(new Locator.ClickOptions().setTimeout(6000));
+        } catch (Exception e) { problems.add("selecting row " + (index + 1) + " could not be clicked: " + e.getMessage().split("\n")[0]); }
+        waitForAngular(1000);
+        for (int i = 0; i < 20 && listItems().isEmpty(); i++) page.waitForTimeout(250);
+        return listItems();
+    }
+
+    /** The selected row's items, read from the list screen's mini grid {@code #grid2}: Sr. No. | Issue Number | Item Code | Item Name | Batch Code |
+     *  Expiry Date | UOM. */
+    public List<String[]> listItems() {
+        Object r = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim(); const rows=[...document.querySelectorAll('#grid2 .ui-grid-canvas .ui-grid-row')].filter(x=>x.textContent.trim().length>0);"
+                + " return JSON.stringify(rows.map(r=>[...r.querySelectorAll('.ui-grid-cell')].map(c=>norm(c.textContent)))); }");
+        List<String[]> out = new ArrayList<>();
+        try {
+            for (JsonElement e : JsonParser.parseString(String.valueOf(r)).getAsJsonArray()) {
+                JsonArray c = e.getAsJsonArray();
+                String[] v = new String[c.size()];
+                for (int i = 0; i < c.size(); i++) v[i] = c.get(i).getAsString();
+                out.add(v);
+            }
+        } catch (Exception ignore) { }
+        return out;
+    }
+
+    /** Click the list screen's Print ({@code printReport()}) with a row selected. Confirmed live 2026-12-11 (armed a {@code window.open} monitor):
+     *  this calls {@code window.open(url, '_blank')} — a genuine NEW tab, exactly like {@link ReceiveIssueItem}'s own list Print — judged with
+     *  {@link PdfReport#capture}. (An earlier version of this method assumed the same-tab navigation seen on CSSD Transfer's Save and used
+     *  {@code captureCurrentTab}, which consistently failed: the app tab's URL never changes here, only a new tab opens.) */
+    public PdfReport.Result printSelected(int maxWaitMs) {
+        int tabsBefore = page.context().pages().size();
+        Locator print = page.locator("button[ng-click^='printReport']").first();
+        try { print.click(new Locator.ClickOptions().setTimeout(10000)); }
+        catch (Exception e) {
+            PdfReport.Result r = new PdfReport.Result();
+            r.diagnostics = "Print could not be clicked: " + e.getMessage().split("\n")[0];
+            return r;
+        }
+        return PdfReport.capture(page, tabsBefore, maxWaitMs);
+    }
+
+    /** After {@link #printSelected}, close whatever extra tab(s) the report opened in and bring the list screen back to the front. */
+    public boolean backToListAfterPrint() {
+        for (Page pg : new ArrayList<>(page.context().pages())) if (pg != page && !pg.isClosed()) pg.close();
+        page.bringToFront();
+        return onScreen();
+    }
+
     public boolean formOpen() {
-        Object r = page.evaluate("() => {" + JS + " const e=document.querySelector(\"input[ng-model='ReceiveReturnItem.ReceivedDate']\"); return !!e && vis(e); }");
+        Object r = page.evaluate("() => {" + JS + " const e=document.querySelector(\"input[ng-model='ReceiveReturnItem.FromDate']\"); return !!e && vis(e); }");
         return Boolean.TRUE.equals(r) && page.url().toLowerCase().contains("#/add-receivereturnitem");
     }
 
@@ -176,20 +278,20 @@ public class ReceiveReturnItem extends BasePage {
         return ok();
     }
 
-    // ---- Received Date (720kb date picker) -----------------------------------------------------------------------------
+    // ---- From Date (720kb date picker; replaces the old Received Date box since the 2026-12-11 redesign) -----------------------------------------------------------------------------
 
     private String model(String sel, String expr) {
         Object r = page.evaluate("(a) => { try { const e=document.querySelector(a[0]); const sc=angular.element(e).scope(); const v=sc.$eval(a[1]); return v==null? '' : String(v); } catch(x) { return ''; } }", Arrays.asList(sel, expr));
         return r == null ? "" : r.toString();
     }
 
-    /** What the Received Date box shows. */
+    /** What the From Date box shows (named {@code receivedDateBox} for the method's history; the field itself is From Date since the redesign). */
     public String receivedDateBox() {
-        Object r = page.evaluate("() => { const e=document.querySelector(\"input[ng-model='ReceiveReturnItem.ReceivedDate']\"); return e? e.value : ''; }");
+        Object r = page.evaluate("() => { const e=document.querySelector(\"input[ng-model='ReceiveReturnItem.FromDate']\"); return e? e.value : ''; }");
         return r == null ? "" : r.toString();
     }
 
-    /** The date the Received Date box holds at first (today on the application's clock); today on the browser's clock when it cannot be read. */
+    /** The date the From Date box holds at first (today on the application's clock); today on the browser's clock when it cannot be read. */
     public LocalDate defaultDate() {
         try { return LocalDate.parse(receivedDateBox(), DMY); } catch (Exception e) { return LocalDate.now(); }
     }
@@ -208,15 +310,15 @@ public class ReceiveReturnItem extends BasePage {
         return null;
     }
 
-    /** Enter the Received Date through its calendar (Prev / Next links to the month, then the day) and check the box and the model hold it. */
+    /** Enter the From Date through its calendar (Prev / Next links to the month, then the day) and check the box and the model hold it. */
     public boolean enterReceivedDate(LocalDate target) {
         problems.clear();
-        String ng = "ReceiveReturnItem.ReceivedDate";
+        String ng = "ReceiveReturnItem.FromDate";
         String sel = "input[ng-model='" + ng + "']";
         try { page.locator(sel).first().click(new Locator.ClickOptions().setTimeout(5000)); }
-        catch (Exception e) { problems.add("the Received Date box could not be clicked"); return false; }
+        catch (Exception e) { problems.add("the From Date box could not be clicked"); return false; }
         for (int i = 0; i < 20 && !calendarOpen(sel); i++) page.waitForTimeout(250);
-        if (!calendarOpen(sel)) { problems.add("the Received Date calendar did not open"); return false; }
+        if (!calendarOpen(sel)) { problems.add("the From Date calendar did not open"); return false; }
         for (int step = 0; step < 36; step++) {
             int[] my = shownMonth(sel);
             if (my == null) { problems.add("the month of the calendar could not be read"); return false; }
@@ -242,8 +344,8 @@ public class ReceiveReturnItem extends BasePage {
         finally { page.evaluate("() => { const e=document.getElementById('__rrDay'); if(e) e.removeAttribute('id'); }"); }
         waitForAngular(600);
         String want = target.format(DMY), box = receivedDateBox(), mod = model(sel, ng);
-        if (!want.equals(box)) problems.add("the Received Date box shows \"" + box + "\" instead of \"" + want + "\"");
-        else if (!want.equals(mod)) problems.add("the Received Date is not held by the model (\"" + mod + "\")");
+        if (!want.equals(box)) problems.add("the From Date box shows \"" + box + "\" instead of \"" + want + "\"");
+        else if (!want.equals(mod)) problems.add("the From Date is not held by the model (\"" + mod + "\")");
         if (calendarOpen(sel)) dismissDatePicker();
         return ok();
     }
@@ -269,7 +371,7 @@ public class ReceiveReturnItem extends BasePage {
         try {
             if (expectSearch) {
                 try {
-                    page.waitForResponse(x -> x.url().contains("/ReturnItem/Fetch") && String.valueOf(x.request().postData()).contains("GetReturndItemSearch"), new Page.WaitForResponseOptions().setTimeout(30000), select::run);
+                    page.waitForResponse(x -> x.url().contains("/ReturnItem/Fetch") && String.valueOf(x.request().postData()).contains("ReceiveReturnNewSearch"), new Page.WaitForResponseOptions().setTimeout(30000), select::run);
                 } catch (Exception e) { problems.add("selecting " + what + " \"" + label + "\" ran no search: " + e.getMessage().split("\n")[0]); return ""; }
             } else select.run();
         } catch (Exception e) { problems.add("\"" + label + "\" could not be selected: " + e.getMessage().split("\n")[0]); return ""; }
@@ -315,10 +417,15 @@ public class ReceiveReturnItem extends BasePage {
         return out;
     }
 
-    /** One row of the item table: Item Code, Item Name, Batch Code, Expiry Date, Return Quantity, Transit Quantity, Received Quantity (the box), Purchase Rate, Selling Price. */
+    /** One row of the item table (columns found by HEADER TEXT since the 2026-12-11 redesign, not a fixed index): Item Code, Item Name, Batch Code, Expiry Date, Returned Qty,
+     *  Pending Transit Qty (the outstanding amount still to receive), Current Received Qty (the box's value), WAC (replaces the old Purchase Rate), Total Amount (replaces the old Selling Price). */
     public List<String[]> items() {
-        Object r = page.evaluate("() => {" + JS + " const t=itemTbl(); if(!t) return '[]'; return JSON.stringify([...t.querySelectorAll('tbody tr')].filter(r=>r.querySelector('td') && r.querySelector('input[ng-model=\"Itm.receivedquantity\"]')).map(r=>{ const c=[...r.querySelectorAll('td')];"
-                + " const q=r.querySelector('input[ng-model=\"Itm.receivedquantity\"]'); return [norm(c[1].textContent), norm(c[2].textContent), norm(c[3].textContent), norm(c[4].textContent), norm(c[5].textContent), norm(c[6].textContent), q.value, norm(c[8].textContent), norm(c[10].textContent)]; })); }");
+        Object r = page.evaluate("() => {" + JS + " const t=itemTbl(); if(!t) return '[]';"
+                + " const heads=[...t.querySelectorAll('thead th')].map(h=>norm(h.textContent));"
+                + " const idx=(k)=>heads.indexOf(k);"
+                + " const ic=idx('Item Code'), inn=idx('Item Name'), bc=idx('Batch Code'), ex=idx('Expiry Date'), rq=idx('Returned Qty'), pt=idx('Pending Transit Qty'), wac=idx('WAC'), ta=idx('Total Amount');"
+                + " return JSON.stringify([...t.querySelectorAll('tbody tr')].filter(r=>r.querySelector('td') && r.querySelector('input[ng-model=\"Itm.receivedquantity\"]')).map(r=>{ const c=[...r.querySelectorAll('td')];"
+                + " const q=r.querySelector('input[ng-model=\"Itm.receivedquantity\"]'); return [norm(c[ic].textContent), norm(c[inn].textContent), norm(c[bc].textContent), norm(c[ex].textContent), norm(c[rq].textContent), norm(c[pt].textContent), q.value, norm(c[wac].textContent), norm(c[ta].textContent)]; })); }");
         List<String[]> out = new ArrayList<>();
         try { for (JsonElement e : JsonParser.parseString(String.valueOf(r)).getAsJsonArray()) { JsonArray c = e.getAsJsonArray(); String[] v = new String[c.size()]; for (int i = 0; i < v.length; i++) v[i] = c.get(i).getAsString(); out.add(v); } }
         catch (Exception ignore) { }
@@ -331,7 +438,7 @@ public class ReceiveReturnItem extends BasePage {
         Object tagged = page.evaluate("(i) => {" + JS + " const r=bodyRows()[i]; if(!r) return false; const c=[...r.querySelectorAll('.ui-grid-cell')].find(x=>/^RI\\d/.test(norm(x.textContent))) || r.querySelector('.ui-grid-cell'); if(!c) return false; c.id='__rrRow'; r.scrollIntoView({block:'center'}); return true; }", index);
         if (!Boolean.TRUE.equals(tagged)) { problems.add("row " + (index + 1) + " is not on screen"); return List.of(); }
         try {
-            page.waitForResponse(x -> x.url().contains("/ReturnItem/Fetch") && String.valueOf(x.request().postData()).contains("\"ReceiveReturnItemList\""), new Page.WaitForResponseOptions().setTimeout(25000),
+            page.waitForResponse(x -> x.url().contains("/ReturnItem/Fetch") && String.valueOf(x.request().postData()).contains("\"ReceiveReturnNewItemList\""), new Page.WaitForResponseOptions().setTimeout(25000),
                     () -> page.locator("#__rrRow").click(new Locator.ClickOptions().setTimeout(6000)));
         } catch (Exception e) { problems.add("clicking row " + (index + 1) + " fetched no items: " + e.getMessage().split("\n")[0]); }
         finally { page.evaluate("() => { const e=document.getElementById('__rrRow'); if(e) e.removeAttribute('id'); }"); }
@@ -460,7 +567,7 @@ public class ReceiveReturnItem extends BasePage {
     /** Whether this return is still listed as waiting to be received (the same search call, read-only): 1 = still listed, 0 = no longer listed, -1 = could not be read. */
     public int stillPending(String returnNumber, int fromStoreId, int toStoreId) {
         Object r = page.evaluate("(a) => new Promise(res => { try { const h=angular.element(document.body).injector().get('$http');"
-                + " h.post('/api/ReturnItem/Fetch', {fromstoreid:a[1], tostoreid:a[2], ExecFlag:'GetReturndItemSearch'}).then(x=>{ const d=x.data||[]; res(String(d.filter(v=>String(v.returnnumber)===a[0]).length)); }, e=>res('ERR')); } catch(x) { res('ERR'); } })",
+                + " h.post('/api/ReturnItem/Fetch', {fromstoreid:a[1], tostoreid:a[2], ExecFlag:'ReceiveReturnNewSearch'}).then(x=>{ const d=x.data||[]; res(String(d.filter(v=>String(v.returnnumber)===a[0]).length)); }, e=>res('ERR')); } catch(x) { res('ERR'); } })",
                 Arrays.asList(returnNumber, fromStoreId, toStoreId));
         String s = r == null ? "" : r.toString();
         try { return Integer.parseInt(s) > 0 ? 1 : 0; } catch (Exception e) { return -1; }

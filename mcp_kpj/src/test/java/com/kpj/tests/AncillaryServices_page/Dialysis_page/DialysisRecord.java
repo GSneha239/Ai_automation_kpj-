@@ -21,6 +21,7 @@ import java.util.Set;
  *   <li>Enter the MRN (default 1100339415, pin another with {@code -Ddialysisrecord.mrn=}) and look it up.</li>
  *   <li>Enter Pre BP / Pre Weight / Post BP / Post Weight, Dialyzer, weight loss, weight gain, hours of dialysis, heparin, blood flow, dialysate, special instructions, ultrafiltration, TBP, transfusion and
  *       the dialysis membrane; select Done By and Department; check the Doctor was autofilled (select one when not); enter the remark.</li>
+ *   <li>Open the <b>Timewise Parameter Details</b> tab and fill a few records into its grid (first 3 parameter columns of the first time row).</li>
  *   <li>Click <b>Save</b>, verify the success toast, and verify the new row is in the list - if it does NOT appear, that last step (and so the test) FAILS.</li>
  * </ol>
  *
@@ -42,7 +43,8 @@ public class DialysisRecord extends DevHisBase {
     @Override
     protected void body() {
         meta("Ancillary Services - Dialysis - Dialysis Record", "Ancillary Services > Dialysis > Dialysis Record",
-                "Add; Dialysis Record Details tab; MRN; vitals, dialyzer, weights, hours, heparin, blood flow, dialysate, instructions, ultrafiltration, TBP, transfusion, membrane; done by; department; doctor (autofilled?); remark; Save; verify the success toast; verify the new row is in the table (fail if it is not). SAVES A REAL RECORD.");
+                "Add; Dialysis Record Details tab; MRN; vitals, dialyzer, weights, hours, heparin, blood flow, dialysate, instructions, ultrafiltration, TBP, transfusion, membrane; done by; department; doctor (autofilled?); remark; "
+                        + "Timewise Parameter Details tab (fill a few records); Save; verify the success toast; verify the new row is in the table (fail if it is not). SAVES A REAL RECORD.");
 
         new LoginPage(page).login(BASE, USER, PASS);
         step("Login", USER + " login", "Authenticated; Patient Dashboard", "Logged in", "PASS");
@@ -129,6 +131,18 @@ public class DialysisRecord extends DevHisBase {
         boolean rem = dr.enterAll(new String[][]{{"remark", remark, "Remark"}});
         step("Enter remark", "Enter the Remark (" + remark + ")", "The remark is accepted", rem ? "Remark \"" + remark + "\" entered" : "Problem — " + dr.problems, rem ? "PASS" : "FAIL");
         if (!rem) { addSummary("Result", "FAILED — remark: " + dr.problems); return; }
+
+        boolean twTab = dr.clickTab("Timewise Parameter Details");
+        step("Open the Timewise Parameter Details tab", "Click the Timewise Parameter Details tab (the form's other real tab)", "The Timewise Parameter Details tab is shown",
+                twTab ? "The Timewise Parameter Details tab is the active one (tabs: " + dr.tabs() + "); grid holds " + dr.timewiseTimes().size() + " time row(s) x "
+                        + dr.timewiseParameterNames().size() + " parameter column(s)" : "Problem — " + dr.problems, twTab ? "PASS" : "FAIL");
+        if (!twTab) { addSummary("Result", "FAILED — Timewise Parameter Details tab: " + dr.problems); return; }
+
+        boolean twFilled = dr.enterTimewiseRow(0, new String[][]{{"0", "65.5", "Col 1"}, {"1", "58.2", "Col 2"}, {"2", "1.4", "Col 3"}});
+        step("Fill Timewise Parameter Details records", "Enter a value into the first 3 parameter columns of the first time row",
+                "The three values are accepted", (twFilled ? "PASSES because each cell read back its own value on its own row model: " : "FAILS because a value did not land in its own cell: ") + dr.lastTimewiseEntry,
+                twFilled ? "PASS" : "FAIL");
+        if (!twFilled) { addSummary("Result", "FAILED — Timewise Parameter Details: " + dr.problems); return; }
 
         String toast = dr.saveAndGetToast();
         boolean ok = dr.problems.isEmpty() && dr.saveSucceeded();

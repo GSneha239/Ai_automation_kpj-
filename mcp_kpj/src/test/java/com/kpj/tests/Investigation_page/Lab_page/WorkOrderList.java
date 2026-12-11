@@ -96,7 +96,7 @@ public class WorkOrderList extends DevHisBase {
         List<String> heads = wl.headers(tests);
         List<String> outside = wl.recordsOutsideRange(tests, from, to);
         List<String> statuses = wl.statuses(tests);
-        boolean cols = heads.containsAll(List.of("Sample Type", "Order Date & Time", "Patient Name", "MRN No.", "Service"));
+        boolean cols = heads.containsAll(List.of("Sample No", "Order Date & Time", "Patient Name", "MRN No.", "Service"));
         boolean shown = n > 0 && cols && outside.isEmpty();
         step(page, "Verify records are displayed in Test Details", "Read Test Details after Search",
                 "The pending lab tests are listed with their patient, service and order date, every one ordered inside the date range",

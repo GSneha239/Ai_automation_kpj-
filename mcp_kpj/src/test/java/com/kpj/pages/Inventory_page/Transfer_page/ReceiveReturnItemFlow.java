@@ -75,7 +75,7 @@ public class ReceiveReturnItemFlow extends com.kpj.pages.AncillaryServices_page.
     public int clickSearch() {
         problems.clear();
         try {
-            page.waitForResponse(x -> x.url().contains("/ReturnItem/Fetch") && String.valueOf(x.request().postData()).contains("GetReturndItemSearch"), new Page.WaitForResponseOptions().setTimeout(25000),
+            page.waitForResponse(x -> x.url().contains("/ReturnItem/Fetch") && String.valueOf(x.request().postData()).contains("ReceiveReturnNewSearch"), new Page.WaitForResponseOptions().setTimeout(25000),
                     () -> page.locator("button").filter(new Locator.FilterOptions().setHasText(java.util.regex.Pattern.compile("^\\s*Search\\s*$"))).first().click(new Locator.ClickOptions().setTimeout(6000)));
         } catch (Exception e) { problems.add("Search ran no search call: " + e.getMessage().split("\n")[0]); }
         waitForAngular(1200);

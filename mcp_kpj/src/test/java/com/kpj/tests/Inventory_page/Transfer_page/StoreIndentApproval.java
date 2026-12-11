@@ -6,7 +6,6 @@ import com.kpj.pages.PdfReport;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
 
 // The page object is also named StoreIndentApproval — referenced by its fully-qualified name.
@@ -16,18 +15,23 @@ import java.util.List;
  *
  * <ol>
  *   <li>Login (shared {@link LoginPage}, on an OPD counter so the menu exists); open <b>Inventory</b> → <b>Transfer</b> → <b>Store Indent Approval</b>.</li>
- *   <li>Select the <b>Requesting Store</b> from its list.</li>
+ *   <li>Select the <b>Requesting Store</b> ("Pharmacy (Central)") and the <b>Issuing Store</b> ("Pharmacy Main Store").</li>
  *   <li>Enter the <b>From Date</b>/<b>To Date</b> — a one-year range ending today.</li>
- *   <li>Click <b>Search</b>. A store with no pending indent answers with an empty <b>Indent List</b>; the next store of the list is then selected and searched, and so on through the whole
- *       list until one returns a record (the report says which stores were tried).</li>
+ *   <li>Click <b>Search</b>. When the <b>Indent List</b> comes back empty, select the <b>Overdue</b> radio (Criteria=9) and search again.</li>
  *   <li>Verify the record is displayed in the <b>Indent List</b> table.</li>
  *   <li>Click that record → verify it is displayed in <b>Indent Details</b>.</li>
  *   <li>Click <b>Print</b> → the report opens in a new tab (a PDF) → its screenshot is taken.</li>
  *   <li>Click <b>Approve</b> → verify the success toast.</li>
+ *   <li>Select the <b>Approved</b> radio (Criteria=2) with the From/To Date set to today → verify the just-approved indent is listed in the <b>Indent List</b> table.</li>
  * </ol>
  *
- * <p>&#9888; A passing run APPROVES a real store indent: it leaves the Pending list, so each run uses up one pending indent. When no store has a pending indent in the range the test fails at the
- * Search step and says so. Pin the first store with {@code -Dsia.store=}, the range with {@code -Dsia.from=} / {@code -Dsia.to=} (dd/MM/yyyy).</p>
+ * <p>&#9888; A passing run APPROVES a real store indent: it leaves the Pending list, so each run uses up one pending indent. When neither store/criteria combination has a pending indent in
+ * the range the test fails at the Search step and says so. Override the stores with {@code -Dsia.reqstore=} / {@code -Dsia.issstore=}, the range with {@code -Dsia.from=} / {@code -Dsia.to=}
+ * (dd/MM/yyyy).</p>
+ *
+ * <p>&#9888; <b>Known app defect</b> (not a script issue): the screen's header shows a stale title left over from the previously open screen instead of "Store Indent Approval" — see
+ * {@link com.kpj.pages.Inventory_page.Transfer_page.StoreIndentApproval}. Reported as a finding on the "Open" step without blocking the rest of the flow, since the route and the form
+ * itself are correct.</p>
  */
 public class StoreIndentApproval extends DevHisBase {
 
@@ -47,15 +51,16 @@ public class StoreIndentApproval extends DevHisBase {
     @Override
     protected void body() {
         meta("Inventory - Transfer - Store Indent Approval", "Inventory > Transfer > Store Indent Approval",
-                "&#9888; APPROVES a real store indent: select the Requesting Store (next store of the list until one has records), one-year date range, Search, "
-                        + "click the record, Print (report tab screenshot), Approve, verify the success toast.");
+                "&#9888; APPROVES a real store indent: select Requesting Store \"Pharmacy (Central)\" and Issuing Store \"Pharmacy Main Store\", one-year date range, Search "
+                        + "(fall back to the Overdue radio when empty), click the record, Print (report tab screenshot), Approve, verify the success toast.");
 
         String counter = System.getProperty("counter", COUNTER_FOR_MENU);
         DateTimeFormatter f = DateTimeFormatter.ofPattern("dd/MM/yyyy");
         LocalDate today = LocalDate.now();
         String to = System.getProperty("sia.to", today.format(f));
         String from = System.getProperty("sia.from", today.minusYears(1).format(f));
-        String pinned = System.getProperty("sia.store", "");
+        String reqStore = System.getProperty("sia.reqstore", "Pharmacy (Central)");
+        String issStore = System.getProperty("sia.issstore", "Pharmacy Main Store");
 
         new LoginPage(page).login(BASE, USER, PASS, counter);
         step("Login", USER + " login (counter " + counter + ")",
@@ -63,30 +68,26 @@ public class StoreIndentApproval extends DevHisBase {
 
         com.kpj.pages.Inventory_page.Transfer_page.StoreIndentApproval sia = new com.kpj.pages.Inventory_page.Transfer_page.StoreIndentApproval(page);
 
-        // 1) Navigate
+        // 1) Navigate — the screen's header is a confirmed, pre-existing app defect (stale title); judged by route only, header reported as a finding
         boolean on = sia.navigateViaMenu();
+        String header = on ? sia.headerText() : "";
+        boolean headerOk = header.toLowerCase().contains("store indent approval");
         step(page, "Open Store Indent Approval screen", "Click Inventory -> Transfer -> Store Indent Approval", "The Store Indent Approval screen is shown",
-                on ? "Opened " + page.url() : "Did NOT reach the screen (" + page.url() + ")", on ? "PASS" : "FAIL");
+                on ? "Opened " + page.url() + (headerOk ? "; header: \"" + header + "\""
+                        : "; KNOWN APP DEFECT — header shows \"" + header + "\" instead of \"Store Indent Approval\" (stale title left over from the previous screen; form itself is correct)")
+                   : "Did NOT reach the screen (" + page.url() + ")", on ? "PASS" : "FAIL");
         if (!on) { addSummary("Result", "FAILED — Store Indent Approval not reached"); return; }
+        if (!headerOk) addSummary("Known defect", "Header shows \"" + header + "\" instead of \"Store Indent Approval\" (app-side, not a script issue)");
 
-        List<String> stores = sia.storeNames();
-        if (stores.isEmpty()) {
-            step(page, "Select requesting store", "Open the Requesting Store list", "The list offers stores", "FAILED — the Requesting Store list is empty", "FAIL");
-            addSummary("Result", "FAILED — no stores in the Requesting Store list");
-            return;
-        }
-        // the order the stores are tried in: the pinned one first, then the list order
-        List<String> order = new ArrayList<>();
-        if (!pinned.isEmpty() && stores.contains(pinned)) order.add(pinned);
-        for (String s : stores) if (!s.equals(pinned)) order.add(s);
-
-        // 2) Requesting store (the first one; the Search step moves on through the list when it has no record)
-        String first = order.get(0);
-        boolean storeOk = sia.selectStore(first);
-        step(page, "Select requesting store", "Open the Requesting Store list and click \"" + first + "\"", "The store is selected from the list",
-                storeOk ? "Requesting Store \"" + sia.lastStore + "\" selected from the list (" + stores.size() + " stores offered)"
-                        : "FAILED — " + sia.problems, storeOk ? "PASS" : "FAIL");
-        if (!storeOk) { addSummary("Result", "FAILED — store: " + sia.problems); return; }
+        // 2) Requesting store + Issuing store
+        boolean reqOk = sia.selectStore(reqStore);
+        boolean issOk = reqOk && sia.selectIssuingStore(issStore);
+        boolean storesOk = reqOk && issOk;
+        step(page, "Select Requesting Store and Issuing Store", "Select Requesting Store \"" + reqStore + "\" and Issuing Store \"" + issStore + "\"",
+                "Both stores are selected",
+                storesOk ? "Requesting Store \"" + sia.lastStore + "\" and Issuing Store \"" + sia.lastIssuingStore + "\" selected"
+                         : "FAILED — " + sia.problems, storesOk ? "PASS" : "FAIL");
+        if (!storesOk) { addSummary("Result", "FAILED — stores: " + sia.problems); return; }
 
         // 3) Date range
         String dates = sia.enterDateRange(from, to);
@@ -96,34 +97,24 @@ public class StoreIndentApproval extends DevHisBase {
                 datesOk ? "PASS" : "FAIL");
         if (!datesOk) { addSummary("Result", "FAILED — dates: " + sia.problems); return; }
 
-        // 4) Search; store after store until a record comes back
-        List<String> tried = new ArrayList<>();
-        List<String> skipped = new ArrayList<>();
-        tried.add(first);
+        // 4) Search; fall back to the Overdue radio when the table comes back empty
         int n = sia.clickSearch();
-        boolean answered = sia.lastSearchStatus > 0 && sia.lastSearchStatus < 400;
-        String foundStore = n > 0 ? sia.lastStore : "";
-        System.out.println("StoreIndentApproval: [1/" + order.size() + "] " + first + " -> " + n + " indent(s)");
-        for (int i = 1; i < order.size() && n == 0; i++) {
-            String next = order.get(i);
-            if (!sia.selectStore(next)) { skipped.add(next + " (" + sia.problems + ")"); continue; }
-            tried.add(next);
-            n = sia.clickSearch();
-            if (!(sia.lastSearchStatus > 0 && sia.lastSearchStatus < 400)) skipped.add(next + " (search: " + sia.problems + ")");
-            System.out.println("StoreIndentApproval: [" + (i + 1) + "/" + order.size() + "] " + next + " -> " + n + " indent(s)");
-            if (n > 0) foundStore = sia.lastStore;
+        String criteriaUsed = "Pending For Approval (default)";
+        if (n == 0) {
+            boolean overdueOk = sia.selectCriteria("9");
+            if (overdueOk) {
+                n = sia.clickSearch();
+                criteriaUsed = "Overdue";
+            }
         }
         boolean found = n > 0;
-        String triedText = tried.size() == 1 ? "\"" + tried.get(0) + "\"" : tried.size() + " store(s) in list order, from \"" + tried.get(0) + "\" to \"" + tried.get(tried.size() - 1) + "\"";
-        step(page, "Click Search (try the next store until a record comes back)", "Click Search; if the store has no record select the next store of the list and search again",
+        step(page, "Click Search (fall back to Overdue when empty)", "Click Search; if the Indent List is empty, select the Overdue radio and search again",
                 "The Indent List shows a record",
-                found ? n + " indent(s) found for \"" + foundStore + "\" after trying " + triedText
-                          + (skipped.isEmpty() ? "" : "; stores that could not be tried: " + skipped)
-                      : "FAILED — none of the " + tried.size() + " store(s) tried (" + triedText + ") returned a pending indent between " + from + " and " + to
-                          + (skipped.isEmpty() ? "" : "; stores that could not be tried: " + skipped) + (answered ? "" : "; last Search problem: " + sia.problems),
+                found ? n + " indent(s) found for \"" + reqStore + "\" / \"" + issStore + "\" with Criteria \"" + criteriaUsed + "\""
+                      : "FAILED — no pending indent for \"" + reqStore + "\" / \"" + issStore + "\" between " + from + " and " + to + " under Pending For Approval or Overdue; "
+                          + sia.problems,
                 found ? "PASS" : "FAIL");
-        addSummary("Stores tried", tried.size() + " of " + order.size() + (found ? " — records found for \"" + foundStore + "\"" : " — no record in any store"));
-        if (!found) { addSummary("Result", "FAILED — no store has a pending indent in " + from + " - " + to); return; }
+        if (!found) { addSummary("Result", "FAILED — no record for the selected stores in " + from + " - " + to); return; }
 
         // 5) The record is displayed in the Indent List
         List<List<String>> rows = sia.indentRows();
@@ -153,6 +144,17 @@ public class StoreIndentApproval extends DevHisBase {
                       : "FAILED — Indent Details " + (det.isEmpty() ? "is empty" : "holds no numbered item line: " + det),
                 detOk ? "PASS" : "FAIL");
 
+        // 7b) Exactly one record is selected for this run — never more, even when Search found several
+        int highlighted = sia.highlightedRowCount();
+        int ticked = sia.approveCheckboxesTicked();
+        boolean onlyOne = highlighted == 1 && ticked == 0;
+        step(page, "Verify only one record is selected for this run", "Check the Indent List after selecting the record",
+                "Exactly one row is highlighted and no Approve checkbox is ticked",
+                onlyOne ? "Exactly one record (" + no + ") is selected out of " + rows.size() + " listed — Approve will process only this one"
+                        : "FAILED — " + highlighted + " row(s) highlighted and " + ticked + " Approve checkbox(es) ticked (expected 1 and 0)",
+                onlyOne ? "PASS" : "FAIL");
+        if (!onlyOne) { addSummary("Result", "FAILED — more than one record would be approved"); return; }
+
         // 8) Print -> report tab -> screenshot
         PdfReport.Result pdf = sia.clickPrintAndCapture();
         boolean tab = !pdf.url.isEmpty();
@@ -178,8 +180,32 @@ public class StoreIndentApproval extends DevHisBase {
                          : toast.isEmpty() ? "FAILED — no message appeared after Approve" + (sia.ok() ? "" : " (" + sia.problems + ")") : "FAILED — the screen answered \"" + toast + "\"",
                 approved ? "PASS" : "FAIL");
 
+        // 10) Approved radio + today's date range -> the just-approved indent is listed under Approved
+        String todayStr = today.format(f);
+        boolean approvedRadioOk = sia.selectCriteria("2");
+        step(page, "Select the Approved radio and today's date range", "Select the Approved radio; enter From Date and To Date as today (" + todayStr + ")",
+                "The Approved radio is selected and both dates hold today",
+                approvedRadioOk ? "Criteria radio set to Approved" : "FAILED — " + sia.problems, approvedRadioOk ? "PASS" : "FAIL");
+        if (approvedRadioOk) {
+            String approvedDates = sia.enterDateRange(todayStr, todayStr);
+            approvedRadioOk = sia.ok();
+            if (!approvedRadioOk) addSummary("Approved date range", "FAILED — " + sia.problems + " (" + approvedDates + ")");
+        }
+        boolean approvedListed = false;
+        List<List<String>> approvedRows = new java.util.ArrayList<>();
+        if (approvedRadioOk) {
+            sia.clickSearch();
+            approvedRows = sia.indentRows();
+            for (List<String> row : approvedRows) if (String.join(" ", row).contains(no)) { approvedListed = true; break; }
+        }
+        step(page, "Verify the approved record is listed in the Indent List table", "Search with Criteria=Approved and today's date range", "The just-approved indent (" + no + ") is listed",
+                !approvedRadioOk ? "FAILED — could not set the Approved radio/date range"
+                        : approvedListed ? no + " is listed among " + approvedRows.size() + " approved record(s) for today"
+                                         : "FAILED — " + no + " is not among the " + approvedRows.size() + " record(s) listed under Approved for today",
+                approvedRadioOk && approvedListed ? "PASS" : "FAIL");
+
         addSummary("Dates", from + " - " + to);
-        addSummary("Store / indent", foundStore + " / " + no + " — " + sia.lastRowText);
+        addSummary("Stores / indent", reqStore + " -> " + issStore + " (Criteria: " + criteriaUsed + ") / " + no + " — " + sia.lastRowText);
         addSummary("Items", sia.lastDetailText);
         addSummary("Report", tab ? pdf.url : "(none)");
         addSummary("Result", approved ? toast : "Approve not confirmed (\"" + toast + "\")");

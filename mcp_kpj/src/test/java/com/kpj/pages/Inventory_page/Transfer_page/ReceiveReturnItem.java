@@ -53,7 +53,7 @@ public class ReceiveReturnItem extends InventoryScreen {
     public static final String ADD_RECEIVED_DATE = "ReceiveReturnItem.ReceivedDate";
     public static final String ADD_TOTAL_ITEMS = "#newTAreceivItem";
     public static final String ADD_GRID = grid("gridOptions");
-    public static final String ADD_SEARCH_FLAG = "GetReturndItemSearch";
+    public static final String ADD_SEARCH_FLAG = "ReceiveReturnNewSearch";
     public static final String BTN_SAVE = "Save", BTN_BACK = "Back";
     public static final List<String> ADD_GRID_HEADERS = Arrays.asList("Return Number", "Return Date", "From Store Name", "To Store Name",
             "Total Amount", "Total Selling Price", "Received By", "Remarks");

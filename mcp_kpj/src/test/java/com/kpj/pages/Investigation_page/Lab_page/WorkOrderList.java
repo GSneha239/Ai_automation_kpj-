@@ -14,18 +14,26 @@ import java.util.Set;
 /**
  * Investigation &gt; Lab &gt; <b>Work Order List</b> — Page Object ({@code #/DoctorWorkOrderL}, header "Work Order List"; the Radiology twin is {@code #/DoctorWorkOrderR}).
  *
- * <p>Confirmed live in a Playwright probe (devhis build v2026.11.03.387). One screen:</p>
+ * <p>Confirmed live in a Playwright probe (devhis build v2026.11.03.387; the Test Details column set re-confirmed live on v2026.12.11.663.1 — the grid was redesigned between the two checks).
+ * One screen:</p>
  * <ul>
  *   <li><b>Date Range</b> (ticked) with <b>From Date</b> / <b>To Date</b> ({@code #txtFromDate}, {@code #txtToDate}, {@code PathologyWorkOrder.FromDate} / {@code .ToDate}, dd/MM/yyyy, today by default);
  *       <b>MRN</b> box ({@code #textinput}) with the <b>Find Patient</b> button ({@code SearchPatientByMRNo()}), OPD / IPD, Priority, Location, Group (Laboratory), Sub Group, Order No, Payor,
  *       Department, Doctor, <b>Order Status</b> (Pending by default) and <b>Search</b> ({@code fnSearchorderbookingdetails(1)});</li>
- *   <li><b>Test Details</b> (ui-grid {@code gridOptions1}: Sel | Use Same Sample | Sample No | Sample Type | Order Date &amp; Time | Audit Trail | Patient Name | MRN No. | DOB | Service | Remark/Indication |
- *       Doctor | Payor | GL Status) — filled by Search through {@code POST /API/DoctorWorkOrder/fetch} (ExecFlag {@code GetServicesFromEMRForDoctorOrder}); the screen opens with today's Pending tests already in it;</li>
+ *   <li><b>Test Details</b> (ui-grid {@code gridOptions1}, current columns: Order Status | Priority | View Result | MRN No. | Patient Name | DOB | Order No | Service | Remark/Indication |
+ *       Order Date &amp; Time | Audit Trail | Doctor | Sample No — "Sample Type" and several other columns from the earlier probe are gone, replaced by Order Status/Priority/View Result/Order No)
+ *       — filled by Search through {@code POST /API/DoctorWorkOrder/fetch} (ExecFlag {@code GetServicesFromEMRForDoctorOrder}); the screen opens with today's Pending tests already in it;</li>
  *   <li><b>List of Orders</b> (ui-grid {@code gridOptions}: Order Date &amp; Time | MRN No. | Date of Birth | Mob No | Consent | Patient Name | Referral Number | Department | Consultant | Referring Dr | Location) —
  *       holds the chosen patient's order only after <b>Find Patient</b> ({@code GetPatientDetailsEMRForDoctorOrder}); a plain date-range Search leaves it empty;</li>
  *   <li>buttons <b>Appointment</b> ({@code fnGetPatientInfoforAppointment()} — with a Test Details record ticked it opens Book Appointment {@code #/New} for that patient and test; with none ticked nothing happens),
  *       <b>Accept</b> ({@code addsampleAccept()}), <b>Reject</b> ({@code openRejectRemark()}), <b>Print</b> ({@code PrintSampleBarcode()}) — Accept / Reject / Print are NOT used here.</li>
  * </ul>
+ *
+ * <p>&#9888; <b>Confirmed genuine app defect</b> (re-confirmed live, devhis build v2026.12.11.663.1, three times — twice via the automated run, once via a from-scratch manual reproduction
+ * right after a fresh login): after <b>Find Patient</b> fills the MRN box and <b>List of Orders</b> correctly shows that patient's order, clicking <b>Search</b> again — with the MRN box still
+ * holding that MRN — answers HTTP 200 but with an EMPTY Test Details, even though the identical plain date-range Search (no MRN) just showed many pending tests for that exact MRN in the
+ * same window (e.g. 36 of 36 listed records belonged to that MRN). Not every patient necessarily triggers it, but it reproduces consistently for whichever patient the Test Details grid lists
+ * first. Not a script issue — not fixable from the test side.</p>
  */
 public class WorkOrderList extends BasePage {
 

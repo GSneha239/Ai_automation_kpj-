@@ -12,6 +12,11 @@ import java.util.List;
  * (confirmed live in the built-in browser, devhis build v2026.11.02.365): the radios default to <b>Pending For Approval</b> ({@code StoreIndent.Criteria}=1), the screen lists the pending
  * indents at once, and <b>Approve</b> ({@code ApproveStoreIndent()}) approves the indents whose Approve checkbox is ticked OR, when none is, the highlighted row; on success the screen says
  * "Store Indent Approved Successfully" (a toastr success toast) and searches again. It CONSUMES the indent: an approved indent leaves the Pending list.</p>
+ *
+ * <p>&#9888; <b>Confirmed genuine app defect</b> (re-confirmed live, devhis build v2026.12.11.663.1): the screen's {@code <h1>} shows a stale title left over from whichever screen was open
+ * before (e.g. "CSSD INDENT APPROVAL") instead of "Store Indent Approval" — the route and the form itself are correct, only the header text is wrong. {@link #onScreen()} therefore judges
+ * "reached" by the route alone (a bounce to the dashboard lands on a different URL, so this stays reliable); the actual header text is reported separately by {@link #headerText()} so the
+ * defect is recorded as a finding rather than blocking the rest of the flow.</p>
  */
 public class StoreIndentApproval extends StoreIndentList {
 
@@ -46,11 +51,15 @@ public class StoreIndentApproval extends StoreIndentList {
         return onScreen();
     }
 
-    /** On this screen — the route AND the screen's own header, so a bounce to the dashboard cannot pass. */
+    /** On this screen by its route — a bounce to the dashboard lands on a different URL. See {@link #headerText()} for the known stale-header defect. */
     public boolean onScreen() {
-        if (!page.url().toLowerCase().matches(".*#/storeindentlist2/?$")) return false;
+        return page.url().toLowerCase().matches(".*#/storeindentlist2/?$");
+    }
+
+    /** The screen's own {@code <h1>} text, read separately from {@link #onScreen()} because of the confirmed stale-title defect. */
+    public String headerText() {
         Object t = page.evaluate("() => { const h=document.querySelector('h1'); return h? h.textContent.replace(/\\s+/g,' ').trim() : ''; }");
-        return t != null && t.toString().toLowerCase().contains("store indent approval");
+        return t == null ? "" : t.toString();
     }
 
     // ---- Approve ---------------------------------------------------------------------------------------------

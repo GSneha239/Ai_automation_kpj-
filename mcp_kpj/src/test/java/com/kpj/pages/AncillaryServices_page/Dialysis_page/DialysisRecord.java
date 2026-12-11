@@ -36,6 +36,12 @@ import java.util.regex.Pattern;
  * {@code visitadmissionId} (taken from {@code SharedPatientDtl.PatientInfo.visitadmissionid}, which the MRN lookup of this screen never fills), {@code opd_ipd} and the fields - but NO MRN and NO patient id; on
  * ResultStatus 1 it shows the "saved" toast and redirects to the list, on 2 an "updated" toast, otherwise "Failed".</p>
  *
+ * <p>The second tab, <b>Timewise Parameter Details</b>, is a single grid: one row per fixed time slot (06:00:00 .. 21:00:00, read from a
+ * parallel {@code TimeWiseParameterlist1} table) and one column per parameter configured in the Dialysis Parameter master
+ * ({@code TimeWiseParameterlist2} - Urea Reduction Ratio, Kt/V, Dry Weight, ... - in whatever order that master lists them). Its values are
+ * part of the SAME {@code SaveDialysisRecord()}/{@code POST /api/DialysisRecord/IUD} call as the first tab; there is no separate Save for
+ * this tab.</p>
+ *
  * <p>Saving is REAL: a dialysis record is written and stays.</p>
  */
 public class DialysisRecord extends BasePage {
@@ -344,6 +350,73 @@ public class DialysisRecord extends BasePage {
         problems.clear();
         boolean all = true;
         for (String[] f : fieldValueLabel) all &= enter(f[0], f[1], f[2]);
+        return all;
+    }
+
+    // ---- Timewise Parameter Details (the second tab) -----------------------------------------------------------------------------------
+
+    /** Confirmed live: the grid is {@code tr[ng-repeat='INRw in Obj']} rows (one per time slot) each holding
+     * {@code td[ng-repeat="INCl in INRw.parameterlistnew[0]"] input[ng-model='INCl.parametervalues']} cells (one per parameter column, same
+     * order as the header row {@code th[ng-repeat='TM2 in TimeWiseParameterlist2']}); the time labels are a separate, parallel table
+     * ({@code tr[ng-repeat='TM1 in TimeWiseParameterlist1'] td}). A cell's {@code ng-blur} is {@code FnAddIntakerow()}. */
+    private static final String TW_ROW = "tr[ng-repeat='INRw in Obj']";
+    private static final String TW_CELL_INPUT = "td[ng-repeat='INCl in INRw.parameterlistnew[0]'] input[ng-model='INCl.parametervalues']";
+
+    /** The grid's time-slot labels (left column), in row order. */
+    public List<String> timewiseTimes() {
+        Object r = page.evaluate("() => {" + JS + " return [...document.querySelectorAll(\"tr[ng-repeat='TM1 in TimeWiseParameterlist1'] td\")].map(e=>norm(e.textContent)); }");
+        List<String> out = new ArrayList<>();
+        if (r instanceof List) for (Object o : (List<?>) r) out.add(String.valueOf(o));
+        return out;
+    }
+
+    /** The grid's parameter column headers, in column order (the same order {@link #enterTimewiseValue} indexes into). */
+    public List<String> timewiseParameterNames() {
+        Object r = page.evaluate("() => {" + JS + " return [...document.querySelectorAll(\"th[ng-repeat='TM2 in TimeWiseParameterlist2'] span\")].map(e=>norm(e.textContent)); }");
+        List<String> out = new ArrayList<>();
+        if (r instanceof List) for (Object o : (List<?>) r) out.add(String.valueOf(o));
+        return out;
+    }
+
+    /** Type a value into the Timewise Parameter Details grid cell at (time row, parameter column), both 0-based in on-screen order, and
+     * check it is held by that cell's own row model ({@code INCl.parametervalues}). */
+    public boolean enterTimewiseValue(int timeRow, int paramCol, String value) {
+        Locator row = page.locator(TW_ROW).nth(timeRow);
+        Locator cell = row.locator(TW_CELL_INPUT).nth(paramCol);
+        try {
+            cell.scrollIntoViewIfNeeded();
+            cell.click(new Locator.ClickOptions().setTimeout(5000));
+            cell.fill(value, new Locator.FillOptions().setTimeout(5000));
+            cell.evaluate("e => e.blur()");
+        } catch (Exception e) { problems.add("the Timewise Parameter cell (row " + timeRow + ", col " + paramCol + ") could not be typed"); return false; }
+        waitForAngular(300);
+        String box;
+        try { box = cell.inputValue(); } catch (Exception e) { box = ""; }
+        if (!value.equals(box)) { problems.add("the Timewise Parameter cell (row " + timeRow + ", col " + paramCol + ") shows \"" + box + "\" instead of \"" + value + "\""); return false; }
+        Object mv = page.evaluate("(a) => {" + JS + " const rows=[...document.querySelectorAll(\"" + TW_ROW + "\")]; const r=rows[a[0]]; if(!r) return null;"
+                + " const inputs=[...r.querySelectorAll(\"" + TW_CELL_INPUT + "\")]; const inp=inputs[a[1]]; if(!inp) return null;"
+                + " try{ return angular.element(inp).scope().INCl.parametervalues; }catch(e){ return null; } }", Arrays.asList(timeRow, paramCol));
+        String model = mv == null ? "" : mv.toString();
+        if (!value.equals(model)) { problems.add("the Timewise Parameter cell (row " + timeRow + ", col " + paramCol + ") is not held by its row model (\"" + model + "\")"); return false; }
+        return true;
+    }
+
+    /** Fill several cells of ONE time row; returns true when all of them were taken. {@code colIndexValueLabel} is {col, value, label}. */
+    public String lastTimewiseEntry = "";
+    public boolean enterTimewiseRow(int timeRow, String[][] colIndexValueLabel) {
+        problems.clear();
+        List<String> names = timewiseParameterNames();
+        List<String> times = timewiseTimes();
+        boolean all = true;
+        StringBuilder sb = new StringBuilder("time " + (timeRow < times.size() ? times.get(timeRow) : "#" + timeRow) + ": ");
+        for (String[] f : colIndexValueLabel) {
+            int col = Integer.parseInt(f[0]);
+            String value = f[1], label = f[2];
+            boolean ok = enterTimewiseValue(timeRow, col, value);
+            all &= ok;
+            sb.append(label).append(" (").append(col < names.size() ? names.get(col) : "col " + col).append(") = \"").append(value).append("\"").append(ok ? "" : " FAILED").append("; ");
+        }
+        lastTimewiseEntry = sb.toString();
         return all;
     }
 

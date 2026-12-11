@@ -7,6 +7,7 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Response;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -32,7 +33,7 @@ public class StoreIndentList extends BasePage {
     public final List<String> problems = new ArrayList<>();
     public boolean ok() { return problems.isEmpty(); }
 
-    public String lastStore = "", lastFrom = "", lastTo = "", lastToast = "", lastIndentNo = "", lastRowText = "", lastDetailText = "";
+    public String lastStore = "", lastIssuingStore = "", lastFrom = "", lastTo = "", lastToast = "", lastIndentNo = "", lastRowText = "", lastDetailText = "";
     public int lastRowCount = 0, lastDetailRows = 0, lastSearchStatus = 0;
     /** The tabs open before Print was clicked. */
     public int pagesBeforePrint = 0;
@@ -48,6 +49,7 @@ public class StoreIndentList extends BasePage {
           + "const detailTable=()=>[...document.querySelectorAll('table')].filter(vis).find(t=>hasHeads(t,['Item Code','Item Name']));";
 
     protected static final String STORE_NG = "StoreIndent.SearchStoreID", FROM_NG = "StoreIndent.FromDate", TO_NG = "StoreIndent.ToDate";
+    protected static final String ISSUING_STORE_NG = "StoreIndent.ToStore", CRITERIA_NG = "StoreIndent.Criteria";
 
     // ---- small helpers ---------------------------------------------------------------------------------------
 
@@ -86,50 +88,96 @@ public class StoreIndentList extends BasePage {
     // ---- Requesting Store ------------------------------------------------------------------------------------
 
     /** Every store the Requesting Store list offers, in list order ("-Select-" left out). */
-    public List<String> storeNames() {
-        Object r = page.evaluate("(n) => {" + JS + " const e=document.querySelector(\"[ng-model='\"+n+\"']\"); if(!e) return [];"
-                + " return [...e.options].map(o=>norm(o.textContent)).filter(t=>t && !/^-*\\s*select\\s*-*$/i.test(t)); }", STORE_NG);
-        List<String> out = new ArrayList<>();
-        if (r instanceof List) for (Object o : (List<?>) r) out.add(String.valueOf(o));
-        return out;
-    }
+    public List<String> storeNames() { return select2OptionNames(STORE_NG); }
 
     /** What the Requesting Store box shows now. */
-    public String chosenStore() {
-        Object r = page.evaluate("(n) => {" + JS + " const e=document.querySelector(\"[ng-model='\"+n+\"']\"); if(!e) return '';"
-                + " const c=e.previousElementSibling; const ch=c && c.querySelector('.select2-chosen'); return ch? norm(ch.textContent) : ''; }", STORE_NG);
-        return r == null ? "" : r.toString();
-    }
+    public String chosenStore() { return chosenSelect2(STORE_NG); }
 
     /**
      * Choose a store the way a user does: open the Requesting Store dropdown and click the store in its list. Returns true when the box shows the store AND the screen's model holds it.
      */
     public boolean selectStore(String name) {
+        boolean r = selectFromSelect2(STORE_NG, name, "Requesting Store");
+        lastStore = chosenStore();
+        return r;
+    }
+
+    // ---- Issuing Store ----------------------------------------------------------------------------------------
+
+    /** Every store the Issuing Store list offers, in list order ("-Select-" left out). */
+    public List<String> issuingStoreNames() { return select2OptionNames(ISSUING_STORE_NG); }
+
+    /** What the Issuing Store box shows now. */
+    public String chosenIssuingStore() { return chosenSelect2(ISSUING_STORE_NG); }
+
+    /** Choose the Issuing Store the way a user does. Returns true when the box shows the store AND the screen's model holds it. */
+    public boolean selectIssuingStore(String name) {
+        boolean r = selectFromSelect2(ISSUING_STORE_NG, name, "Issuing Store");
+        lastIssuingStore = chosenIssuingStore();
+        return r;
+    }
+
+    // ---- generic select2 helpers (Requesting Store and Issuing Store share the same widget) -------------------
+
+    private List<String> select2OptionNames(String ng) {
+        Object r = page.evaluate("(n) => {" + JS + " const e=document.querySelector(\"[ng-model='\"+n+\"']\"); if(!e) return [];"
+                + " return [...e.options].map(o=>norm(o.textContent)).filter(t=>t && !/^-*\\s*select\\s*-*$/i.test(t)); }", ng);
+        List<String> out = new ArrayList<>();
+        if (r instanceof List) for (Object o : (List<?>) r) out.add(String.valueOf(o));
+        return out;
+    }
+
+    private String chosenSelect2(String ng) {
+        Object r = page.evaluate("(n) => {" + JS + " const e=document.querySelector(\"[ng-model='\"+n+\"']\"); if(!e) return '';"
+                + " const c=e.previousElementSibling; const ch=c && c.querySelector('.select2-chosen'); return ch? norm(ch.textContent) : ''; }", ng);
+        return r == null ? "" : r.toString();
+    }
+
+    private boolean selectFromSelect2(String ng, String name, String what) {
         problems.clear();
-        Object tagged = page.evaluate("(n) => {" + JS + " const e=document.querySelector(\"[ng-model='\"+n+\"']\"); if(!e) return false;"
-                + " const c=e.previousElementSibling; const b=c && (c.querySelector('.select2-choice')||c); if(!b) return false; b.id='__siaStoreBox'; return true; }", STORE_NG);
-        if (!Boolean.TRUE.equals(tagged)) { problems.add("the Requesting Store box is not on screen"); return false; }
+        String boxId = "__siaBox_" + ng.replaceAll("[^A-Za-z0-9]", "");
+        String optId = "__siaOpt_" + ng.replaceAll("[^A-Za-z0-9]", "");
+        Object tagged = page.evaluate("(a) => {" + JS + " const e=document.querySelector(\"[ng-model='\"+a[0]+\"']\"); if(!e) return false;"
+                + " const c=e.previousElementSibling; const b=c && (c.querySelector('.select2-choice')||c); if(!b) return false; b.id=a[1]; return true; }",
+                Arrays.asList(ng, boxId));
+        if (!Boolean.TRUE.equals(tagged)) { problems.add("the " + what + " box is not on screen"); return false; }
         try {
-            page.locator("#__siaStoreBox").click(new Locator.ClickOptions().setTimeout(6000));
+            page.locator("#" + boxId).click(new Locator.ClickOptions().setTimeout(6000));
             page.waitForFunction("() => [...document.querySelectorAll('.select2-drop-active li.select2-result-selectable')].length>1", null, new Page.WaitForFunctionOptions().setTimeout(5000));
-        } catch (Exception e) { problems.add("the Requesting Store list did not open"); return false; }
-        finally { page.evaluate("() => { const e=document.getElementById('__siaStoreBox'); if(e) e.removeAttribute('id'); }"); }
-        Object found = page.evaluate("(w) => {" + JS + " const li=[...document.querySelectorAll('.select2-drop-active li.select2-result-selectable')].find(x=>norm(x.textContent)===w);"
-                + " if(!li) return false; li.id='__siaStoreOpt'; return true; }", name);
+        } catch (Exception e) { problems.add("the " + what + " list did not open"); return false; }
+        finally { page.evaluate("(id) => { const e=document.getElementById(id); if(e) e.removeAttribute('id'); }", boxId); }
+        Object found = page.evaluate("(a) => {" + JS + " const li=[...document.querySelectorAll('.select2-drop-active li.select2-result-selectable')].find(x=>norm(x.textContent)===a[0]);"
+                + " if(!li) return false; li.id=a[1]; return true; }", Arrays.asList(name, optId));
         if (!Boolean.TRUE.equals(found)) {
             try { page.keyboard().press("Escape"); } catch (Exception ignore) { }
-            problems.add("the store \"" + name + "\" is not in the dropdown list");
+            problems.add("\"" + name + "\" is not in the " + what + " dropdown list");
             return false;
         }
-        try { page.locator("#__siaStoreOpt").click(new Locator.ClickOptions().setTimeout(6000)); }
-        catch (Exception e) { problems.add("the store \"" + name + "\" could not be clicked in the list"); return false; }
-        finally { page.evaluate("() => { const e=document.getElementById('__siaStoreOpt'); if(e) e.removeAttribute('id'); }"); }
-        for (int i = 0; i < 20 && !name.equals(chosenStore()); i++) page.waitForTimeout(150);
+        try { page.locator("#" + optId).click(new Locator.ClickOptions().setTimeout(6000)); }
+        catch (Exception e) { problems.add("\"" + name + "\" could not be clicked in the " + what + " list"); return false; }
+        finally { page.evaluate("(id) => { const e=document.getElementById(id); if(e) e.removeAttribute('id'); }", optId); }
+        for (int i = 0; i < 20 && !name.equals(chosenSelect2(ng)); i++) page.waitForTimeout(150);
         waitForAngular(300);
-        lastStore = chosenStore();
-        String held = model(STORE_NG);
-        if (!name.equals(lastStore)) problems.add("the box shows \"" + lastStore + "\" instead of \"" + name + "\"");
-        else if (held.isEmpty() || held.equals("null")) problems.add("the store is not held by the screen's model");
+        String shown = chosenSelect2(ng);
+        String held = model(ng);
+        if (!name.equals(shown)) problems.add("the " + what + " box shows \"" + shown + "\" instead of \"" + name + "\"");
+        else if (held.isEmpty() || held.equals("null")) problems.add("the " + what + " is not held by the screen's model");
+        return ok();
+    }
+
+    // ---- Criteria radio (All / Pending For Approval / Approved / Overdue / Cancelled) -------------------------
+
+    /** Click the Criteria radio by its value (e.g. "9" = Overdue) and confirm the model holds it. */
+    public boolean selectCriteria(String value) {
+        problems.clear();
+        Object tagged = page.evaluate("(a) => {" + JS + " const r=[...document.querySelectorAll(\"input[type=radio][ng-model='\"+a[0]+\"']\")].find(x=>x.value===a[1]);"
+                + " if(!r) return false; r.id='__siaCriteria'; return true; }", Arrays.asList(CRITERIA_NG, value));
+        if (!Boolean.TRUE.equals(tagged)) { problems.add("the Criteria radio \"" + value + "\" is not on screen"); return false; }
+        try { page.locator("#__siaCriteria").click(new Locator.ClickOptions().setTimeout(5000)); }
+        catch (Exception e) { problems.add("the Criteria radio could not be clicked"); return false; }
+        finally { page.evaluate("() => { const e=document.getElementById('__siaCriteria'); if(e) e.removeAttribute('id'); }"); }
+        waitForAngular(400);
+        if (!value.equals(model(CRITERIA_NG))) problems.add("Criteria is not held by the model (\"" + model(CRITERIA_NG) + "\")");
         return ok();
     }
 
@@ -289,6 +337,20 @@ public class StoreIndentList extends BasePage {
     public boolean rowHighlighted() {
         Object r = page.evaluate("() => {" + JS + " const t=listTable(); return !!(t && t.querySelector('tbody tr.indent-row-selected, tbody tr.si-selected-row')); }");
         return Boolean.TRUE.equals(r);
+    }
+
+    /** How many rows of the Indent List are highlighted as selected — should be exactly 1, never more, before Approve. */
+    public int highlightedRowCount() {
+        Object r = page.evaluate("() => {" + JS + " const t=listTable(); return t? t.querySelectorAll('tbody tr.indent-row-selected, tbody tr.si-selected-row').length : 0; }");
+        return r == null ? 0 : ((Number) r).intValue();
+    }
+
+    /** How many rows of the Indent List have their <b>Approve</b> checkbox ticked — a run must process only one record, so this should be 0 (the highlighted row is approved instead). */
+    public int approveCheckboxesTicked() {
+        Object r = page.evaluate("() => {" + JS + " const t=listTable(); if(!t) return 0; const heads=[...t.querySelectorAll('th')].map(h=>norm(h.textContent)); const col=heads.indexOf('Approve');"
+                + " if(col<0) return 0; let n=0; for(const row of t.querySelectorAll('tbody tr')){ const td=row.querySelectorAll('td')[col]; const c=td&&td.querySelector('input[type=checkbox]');"
+                + " if(c&&c.checked) n++; } return n; }");
+        return r == null ? 0 : ((Number) r).intValue();
     }
 
     /** The item rows of <b>Indent Details</b>, each as its cell texts joined with spaces. */

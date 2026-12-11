@@ -2,7 +2,10 @@ package com.kpj.tests.Inventory_page.Transfer_page;
 
 import com.kpj.core.DevHisBase;
 import com.kpj.pages.LoginPage;
+import com.kpj.pages.PdfReport;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 // The page object is also named ReceiveReturnItemFlow — referenced by its fully-qualified name.
@@ -27,7 +30,7 @@ import java.util.List;
  */
 public class ReceiveReturnItemFlow extends DevHisBase {
 
-    public ReceiveReturnItemFlow() { super("Inventory_ReceiveReturnItemFlow"); }
+    public ReceiveReturnItemFlow() { super("Inventory_Transfer_ReceiveReturnItem"); }
 
     public static void main(String[] args) {
         ReceiveReturnItemFlow t = new ReceiveReturnItemFlow();
@@ -56,8 +59,8 @@ public class ReceiveReturnItemFlow extends DevHisBase {
     @Override
     protected void body() {
         meta("Inventory - Receive Return Item", "Inventory > Receive Return Item (#/ReceiveReturnItemList -> #/add-ReceiveReturnItem)",
-                "&#9888; RECEIVES a real pending return. Select Received From (" + from + ") and Received To (" + to + "); click Search; select one of the returns by clicking its Return Number; "
-                        + "enter the Received Quantity (" + qty + ") in the item row below; click Save; verify the success toast.");
+                "&#9888; RECEIVES a real pending return. List: Search, select a received row, Print. New; select Received From (" + from + ") and Received To (" + to + "); click Search; select one of the returns "
+                        + "by clicking its Return Number; enter the Received Quantity (" + qty + ") in the item row below; click Save; verify the success toast; verify the report opened in another tab.");
 
         new LoginPage(page).login(BASE, USER, PASS);
         step("Login", USER + " login", "Authenticated; Patient Dashboard", "Logged in", "PASS");
@@ -69,10 +72,64 @@ public class ReceiveReturnItemFlow extends DevHisBase {
                 list ? "Opened " + page.url() : "Did NOT reach the screen (" + page.url() + ") — " + rr.navigationProblem, list ? "PASS" : "FAIL");
         if (!list) { addSummary("Result", "FAILED — Receive Return Item not reached: " + rr.navigationProblem); return; }
 
+        // 0a) List: Search (the list screen's own history grid, not the add form's)
+        int listed = rr.clickListSearch();
+        List<com.kpj.pages.AncillaryServices_page.CSSD_page.ReceiveReturnItem.Received> received = rr.listRows();
+        stepL("List: Search", "On the list screen, click Search", "The returns already received are listed",
+                listed > 0 ? listed + " record(s) listed: " + received.stream().limit(4).map(Object::toString).toList() + (listed > 4 ? " ..." : "")
+                           : "Problem — no record was listed " + rr.problems, listed > 0 ? "PASS" : "FAIL");
+
+        // 0b) List: select a row with items, then Print
+        boolean printOk = false;
+        String printInfo;
+        byte[] printPng = null;
+        if (listed == 0) {
+            printInfo = "skipped — the list search had nothing to select";
+        } else {
+            List<String> printTried = new java.util.ArrayList<>();
+            int printRowIdx = -1;
+            List<String[]> printItems = List.of();
+            for (int i = 0; i < Math.min(listed, 8); i++) {
+                printItems = rr.selectListRow(i);
+                com.kpj.pages.AncillaryServices_page.CSSD_page.ReceiveReturnItem.Received rec = received.get(i);
+                printTried.add("row " + (i + 1) + " " + rec.number + ": " + (printItems.isEmpty() ? "no items came" : printItems.size() + " item(s)"));
+                if (!printItems.isEmpty()) { printRowIdx = i; break; }
+            }
+            if (printRowIdx < 0) {
+                printInfo = "none of the first " + printTried.size() + " rows has items to print: " + printTried;
+            } else {
+                com.kpj.pages.AncillaryServices_page.CSSD_page.ReceiveReturnItem.Received printed = received.get(printRowIdx);
+                PdfReport.Result pdf = rr.printSelected(20000);
+                printOk = !pdf.url.isEmpty() && !pdf.blank;
+                printPng = pdf.png;
+                printInfo = "row " + (printRowIdx + 1) + " " + printed + " selected (" + printItems.size() + " item(s)); " + pdf.diagnostics
+                        + (printTried.size() > 1 ? "; rows tried: " + printTried : "");
+                boolean backOk = rr.backToListAfterPrint();
+                printInfo += backOk ? "; back on the list screen afterwards" : "; Problem getting back to the list screen after Print";
+            }
+        }
+        if (printPng != null && printPng.length > 0) {
+            step(printPng, "List: Print", "Select a received row and click Print", "A non-blank report of the received return is generated",
+                    printInfo + " The screenshot is the report's first page rendered from the file itself.", printOk ? "PASS" : "FAIL");
+        } else {
+            step(page, "List: Print", "Select a received row and click Print", "A non-blank report of the received return is generated",
+                    printOk ? printInfo : "Problem — " + printInfo, printOk ? "PASS" : "FAIL");
+        }
+
         boolean form = rr.clickNew();
         stepL("Click New", "Click New (not in the script, but the form is behind it)", "The Receive Return Item form is shown",
                 form ? "The form opened (" + page.url() + ")" : "Problem — " + rr.problems, form ? "PASS" : "FAIL");
         if (!form) { addSummary("Result", "FAILED — the form did not open: " + rr.problems); return; }
+
+        // 0) widen the date range to a year back, so a pair that has nothing pending in just the default (today-only) range still turns up its older returns
+        DateTimeFormatter dmy = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+        LocalDate today = rr.defaultDate();
+        LocalDate yearAgo = today.minusYears(1);
+        boolean dateOk = rr.enterReceivedDate(yearAgo);
+        stepL("Select a 1-year date range", "Enter the From Date one year before the current date (" + yearAgo.format(dmy) + "); To Date is left at today (" + today.format(dmy) + ")", "The date range spans a year",
+                dateOk ? "From Date " + rr.receivedDateBox() + " entered through the calendar (current date " + today.format(dmy) + "); the screen's model holds it; To Date stays " + today.format(dmy)
+                       : "Problem — " + rr.problems, dateOk ? "PASS" : "FAIL");
+        if (!dateOk) { addSummary("Result", "FAILED — date range: " + rr.problems); return; }
 
         // 1) the two stores
         String f = rr.selectReceivedFrom(from);
@@ -86,13 +143,45 @@ public class ReceiveReturnItemFlow extends DevHisBase {
                 !t.isEmpty() ? "PASS" : "FAIL");
         if (t.isEmpty()) { addSummary("Result", "FAILED — Received To: " + rr.problems); return; }
 
-        // 2) Search
+        // 2) Search; if nothing is pending for this pair, swap it, then widen the date range to 2 years (trying both pairs again) before giving up
         int found = rr.clickSearch();
         List<com.kpj.pages.AncillaryServices_page.CSSD_page.ReceiveReturnItem.Return> returns = rr.transfers();
-        stepL("Click Search", "Click Search", "The pending returns of that route are listed",
-                found > 0 ? "Search clicked - " + found + " pending return(s) listed: " + returns : "Problem — no pending return is listed for " + from + " -> " + to + (rr.problems.isEmpty() ? "" : " (" + rr.problems + ")"),
+        String usedFrom = from, usedTo = to;
+        boolean widened = false;
+        StringBuilder fallback = new StringBuilder();
+        if (found == 0) {
+            // a) swap the pair, same (1-year) range
+            String f2 = rr.selectReceivedFrom(to);
+            String t2 = f2.isEmpty() ? "" : rr.selectReceivedTo(from);
+            int n2 = t2.isEmpty() ? 0 : rr.clickSearch();
+            fallback.append("swapped (").append(to).append(" -> ").append(from).append("): ").append(n2).append(" found");
+            if (n2 > 0) { found = n2; returns = rr.transfers(); usedFrom = to; usedTo = from; }
+            else {
+                // b) widen to a 2-year range and try both pairs again
+                LocalDate twoYearsAgo = today.minusYears(2);
+                rr.enterReceivedDate(twoYearsAgo);
+                widened = true;
+                String f3 = rr.selectReceivedFrom(from);
+                String t3 = f3.isEmpty() ? "" : rr.selectReceivedTo(to);
+                int n3 = t3.isEmpty() ? 0 : rr.clickSearch();
+                fallback.append("; 2-year range ").append(from).append(" -> ").append(to).append(": ").append(n3).append(" found");
+                if (n3 > 0) { found = n3; returns = rr.transfers(); usedFrom = from; usedTo = to; }
+                else {
+                    String f4 = rr.selectReceivedFrom(to);
+                    String t4 = f4.isEmpty() ? "" : rr.selectReceivedTo(from);
+                    int n4 = t4.isEmpty() ? 0 : rr.clickSearch();
+                    fallback.append("; 2-year range swapped ").append(to).append(" -> ").append(from).append(": ").append(n4).append(" found");
+                    if (n4 > 0) { found = n4; returns = rr.transfers(); usedFrom = to; usedTo = from; }
+                }
+            }
+        }
+        stepL("Click Search", "Click Search; if nothing is pending for " + from + " -> " + to + ", swap the pair, then widen the date range to 2 years and try both pairs again",
+                "The pending returns of that route are listed",
+                found > 0 ? "Search clicked - " + found + " pending return(s) listed for " + usedFrom + " -> " + usedTo + (widened ? " (needed the 2-year range)" : "")
+                        + (fallback.length() == 0 ? "" : " [fallback tried: " + fallback + "]") + ": " + returns
+                        : "Problem — no pending return for " + from + " <-> " + to + " even after swapping and widening to 2 years [" + fallback + "]" + (rr.problems.isEmpty() ? "" : " (" + rr.problems + ")"),
                 found > 0 ? "PASS" : "FAIL");
-        if (found == 0) { addSummary("Result", "FAILED — no pending returns for " + from + " -> " + to); return; }
+        if (found == 0) { addSummary("Result", "FAILED — no pending returns for " + from + " <-> " + to + " (tried the swapped pair and a 2-year range too)"); return; }
 
         // 3) one return: the first with a single item row that has stock in transit (else the first with stock in transit on every row)
         int pickIdx = -1;
@@ -144,7 +233,23 @@ public class ReceiveReturnItemFlow extends DevHisBase {
                         : toast.isEmpty() ? "FAILS because no toast appeared — " + rr.saveDiagnosis() : "FAILS because the toast is not a success message: \"" + toast + "\" — " + rr.saveDiagnosis(),
                 success ? "PASS" : "FAIL");
 
-        addSummary("Received From / To", fromId + " / " + toId + " (" + from + " -> " + to + ")");
+        // 6) a Receive Return Item report opens in a new tab after a successful save
+        PdfReport.Result report = success ? PdfReport.capture(page, tabsBefore, 20000) : new PdfReport.Result();
+        boolean reportOk = success && !report.blank;
+        String reportInfo = !success ? "SKIPPED — Save did not succeed, so no report is expected"
+                : reportOk ? "A new tab opened at " + report.url + "; " + report.diagnostics
+                : "Problem — " + (report.url.isEmpty() ? "no report tab opened" : report.diagnostics);
+        String reportStatus = !success ? "SKIPPED" : reportOk ? "PASS" : "FAIL";
+        if (report.png != null && report.png.length > 0) {
+            step(report.png, "Verify the report opens in a new tab", "After Save, a Receive Return Item report opens by itself in a new tab", "A report tab opens and carries real content",
+                    reportInfo + " The screenshot is the report's first page rendered from the file itself.", reportStatus);
+        } else {
+            stepL("Verify the report opens in a new tab", "After Save, a Receive Return Item report opens by itself in a new tab", "A report tab opens and carries real content", reportInfo, reportStatus);
+        }
+        for (com.microsoft.playwright.Page pg : new java.util.ArrayList<>(page.context().pages())) if (pg != page && !pg.isClosed()) pg.close();
+
+        addSummary("Date range", (widened ? today.minusYears(2) : yearAgo).format(dmy) + " - " + today.format(dmy) + (widened ? " (widened to 2 years)" : ""));
+        addSummary("Received From / To", fromId + " / " + toId + " (" + usedFrom + " -> " + usedTo + ")" + (usedFrom.equals(from) && usedTo.equals(to) ? "" : "; originally requested " + from + " -> " + to));
         addSummary("Pending returns listed", found + ": " + returns);
         addSummary("Return received", number + (pickItems.isEmpty() ? "" : " - " + pickItems.stream().map(r -> r[0] + " " + r[1] + " (batch " + (r[2].isEmpty() ? "-" : r[2]) + ")").toList()));
         addSummary("Received Quantity", qty);

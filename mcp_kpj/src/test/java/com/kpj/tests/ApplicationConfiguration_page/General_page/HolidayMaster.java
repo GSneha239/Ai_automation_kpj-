@@ -83,11 +83,37 @@ public class HolidayMaster extends DevHisBase {
                 formOpen ? "PASS" : "FAIL");
         if (!formOpen) { addSummary("Result", "FAILED — entry form not reached"); return; }
 
-        // 3) Code + Date
-        String entry = hm.enterCode(code);
-        String dateEntry = hm.enterDate(date);
-        boolean codeOk = hm.codeEntered(code);
-        boolean dateOk = hm.dateEntered();
+        // 3) Code + Date, 4) Submit — a pinned -Ddate= is tried once as given; an auto-generated date is
+        // retried with a freshly regenerated day/month on "a holiday already exists on this date for this
+        // location": the date is drawn from only 28*12=336 combinations, which collides often enough across
+        // the long history of runs against the same environment.
+        boolean pinnedDate = System.getProperty("date") != null;
+        final int MAX_ATTEMPTS = pinnedDate ? 1 : 5;
+        String entry = "", dateEntry = "", toast = "";
+        boolean codeOk = false, dateOk = false, ok = false;
+        int used = 0;
+        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+            used++;
+            if (attempt > 0) {
+                int n2 = (int) Math.abs((System.nanoTime() + attempt * 104729L) % 100000);
+                java.time.LocalDate d2 = java.time.LocalDate.now()
+                        .plusYears(1).withDayOfMonth(1 + (n2 % 28)).withMonth(1 + (n2 % 12));
+                date = d2.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+            }
+
+            entry = hm.enterCode(code);
+            dateEntry = hm.enterDate(date);
+            codeOk = hm.codeEntered(code);
+            dateOk = hm.dateEntered();
+
+            toast = hm.submitAndGetToast();
+            ok = com.kpj.pages.ApplicationConfiguration_page.General_page.HolidayMaster.isSuccess(toast);
+            String tl = toast == null ? "" : toast.toLowerCase();
+            boolean exists = tl.contains("already exists");
+            if (ok || !exists) break;
+            System.out.println("HolidayMaster: attempt " + used + " date=" + date + " — \"" + toast + "\" — regenerating and retrying");
+        }
+
         step(page, "Enter code and date", "Enter the Code " + code + " and the Date " + date,
                 "Both are entered",
                 ((codeOk && dateOk)
@@ -95,12 +121,9 @@ public class HolidayMaster extends DevHisBase {
                       + "control and the model, not merely typed, since these boxes are usually readonly "
                       + "and ignore a plain write: Code=" + entry + " | Date=" + dateEntry
                     : "FAILS because a value did not land in its own field: Code=" + entry
-                      + " | Date=" + dateEntry),
+                      + " | Date=" + dateEntry)
+                    + (used > 1 ? "  [date regenerated " + (used - 1) + "x after 'already exists']" : ""),
                 (codeOk && dateOk) ? "PASS" : "FAIL");
-
-        // 4) Submit -> toast
-        String toast = hm.submitAndGetToast();
-        boolean ok = com.kpj.pages.ApplicationConfiguration_page.General_page.HolidayMaster.isSuccess(toast);
 
         boolean noMessage = !ok && toast != null && toast.toLowerCase().contains("message not found");
         boolean inList = hm.codeInList(code);
