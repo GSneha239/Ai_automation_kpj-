@@ -31,7 +31,7 @@ public class RadiologyResultEntryAuth extends DevHisBase {
     /** DevHIS only builds the nav menu for an outpatient counter. Override with {@code -Dcounter=}. */
     public static final String COUNTER_FOR_MENU = "OPD-B-01";
 
-    public RadiologyResultEntryAuth() { super("Investigation_RadiologyResultEntryAuth"); }
+    public RadiologyResultEntryAuth() { super("Investigation_Radiology_RadiologyResultEntryAuth"); }
 
     public static void main(String[] args) {
         RadiologyResultEntryAuth t = new RadiologyResultEntryAuth();
@@ -132,6 +132,36 @@ public class RadiologyResultEntryAuth extends DevHisBase {
                 (tabOk ? "PASSES because the tab was clicked: " + tab
                        : "FAILS because the Report tab could not be opened: " + tab),
                 tabOk ? "PASS" : "FAIL");
+
+        // Select the record (re-confirm the selection before changing its radiologist)
+        String reselectTick = re.tickFirstRecord();
+        boolean reselected = re.recordTicked();
+        step(page, "Select the record", "Click the tick symbol on the first record",
+                "The record is selected",
+                (reselected ? "PASSES because the grid reports the row selected: " + reselectTick
+                            : "FAILS because the record did not select: " + reselectTick),
+                reselected ? "PASS" : "FAIL");
+
+        // Change Radiologist
+        String changeOpen = re.clickChangeRadiologist();
+        boolean changeOpened = re.changeRadiologistOpened();
+        step(page, "Click Change Radiologist", "Click Change Radiologist",
+                "The Change Radiologist popup opens",
+                (changeOpened ? "PASSES because the popup opened: " + changeOpen
+                              : "FAILS because the popup did not open: " + changeOpen),
+                changeOpened ? "PASS" : "FAIL");
+
+        if (changeOpened) {
+            // Fill the popup: pick a Radiologist and Save
+            String saved = re.selectRadiologistAndSave();
+            boolean savedOk = re.radiologistSaveSucceeded();
+            step(page, "Select a Radiologist and click Save",
+                    "In the popup, select a Radiologist from the drop-down and click Save",
+                    "A success toast confirms the radiologist was changed",
+                    (savedOk ? "PASSES because Save raised a success toast: " + saved
+                             : "FAILS — " + saved),
+                    savedOk ? "PASS" : "FAIL");
+        }
 
         // Report
         String report = re.clickReportAndVerify();

@@ -16,6 +16,9 @@ import com.kpj.pages.LoginPage;
  *   <li>In the test grid, verify records exist.</li>
  *   <li>Click the <b>tick symbol</b> on one record.</li>
  *   <li>Open the <b>Report</b> tab.</li>
+ *   <li>Confirm the record is still selected.</li>
+ *   <li>Click <b>Change Radiologist</b>, assign a radiologist from the drop-down and <b>Save</b> —
+ *       verify the confirmation toast.</li>
  *   <li>Click <b>Result Entry Report</b>.</li>
  *   <li>Verify the report is generated — and carries content.</li>
  * </ol>
@@ -25,14 +28,15 @@ import com.kpj.pages.LoginPage;
  *
  * <p>Pin values with {@code -Dfrom=}, {@code -Dto=}.</p>
  *
- * <p>Read-only apart from the report it prints: nothing is saved by this flow.</p>
+ * <p>This flow genuinely updates data: the Change Radiologist step reassigns the selected record's
+ * radiologist. Apart from that, the screen is read-only — the report it prints is not saved.</p>
  */
 public class RadiologyResultEntryAdminAuth extends DevHisBase {
 
     /** DevHIS only builds the nav menu for an outpatient counter. Override with {@code -Dcounter=}. */
     public static final String COUNTER_FOR_MENU = "OPD-B-01";
 
-    public RadiologyResultEntryAdminAuth() { super("Investigation_RadiologyResultEntryAdminAuth"); }
+    public RadiologyResultEntryAdminAuth() { super("Investigation_Radiology_RadiologyResultEntryAdminAuth"); }
 
     public static void main(String[] args) {
         RadiologyResultEntryAdminAuth t = new RadiologyResultEntryAdminAuth();
@@ -45,8 +49,8 @@ public class RadiologyResultEntryAdminAuth extends DevHisBase {
     @Override
     protected void body() {
         meta("Investigation - Radiology - Result Entry Admin Auth", "Investigation > Radiology > Result Entry Admin Auth",
-                "Search a date range, tick a record, open the Report tab and print the Result Entry "
-                        + "Report. Nothing is saved.");
+                "Search a date range, select a record, reassign its radiologist via Change Radiologist, "
+                        + "then open the Report tab and print the Result Entry Report.");
 
         String counter = System.getProperty("counter", COUNTER_FOR_MENU);
         String from = System.getProperty("from", "01/01/2020");
@@ -134,6 +138,37 @@ public class RadiologyResultEntryAdminAuth extends DevHisBase {
                 "The Report tab opens",
                 (tabOpened ? "PASSES: " + tab : "FAILS: " + tab),
                 tabOpened ? "PASS" : "FAIL");
+
+        // Confirm the selected record (switching tabs does not clear the selection; re-clicking an
+        // already-selected row would toggle it off, so this only acts if the selection was lost).
+        String reselectTick = re.tickFirstRecord();
+        boolean reselected = re.recordTicked();
+        step(page, "Confirm the record is selected",
+                "Verify the previously selected record is still highlighted in the grid",
+                "The record remains selected after switching tabs",
+                (reselected ? "PASSES because the grid confirms the selection: " + reselectTick
+                            : "FAILS because the selection was lost: " + reselectTick),
+                reselected ? "PASS" : "FAIL");
+
+        // Change Radiologist
+        String changeOpen = re.clickChangeRadiologist();
+        boolean changeOpened = re.changeRadiologistOpened();
+        step(page, "Open Change Radiologist", "Click Change Radiologist on the selected record",
+                "The Change Radiologist dialog opens",
+                (changeOpened ? "PASSES because the dialog opened: " + changeOpen
+                              : "FAILS because the dialog did not open: " + changeOpen),
+                changeOpened ? "PASS" : "FAIL");
+
+        if (changeOpened) {
+            String saved = re.selectRadiologistAndSave();
+            boolean savedOk = re.radiologistSaveSucceeded();
+            step(page, "Assign a radiologist and save",
+                    "In the dialog, select a radiologist from the Radiologist drop-down and click Save",
+                    "A confirmation toast reports the radiologist was updated",
+                    (savedOk ? "PASSES because Save confirmed the update: " + saved
+                             : "FAILS — " + saved),
+                    savedOk ? "PASS" : "FAIL");
+        }
 
         // Report
         String report = re.clickReportAndVerify();

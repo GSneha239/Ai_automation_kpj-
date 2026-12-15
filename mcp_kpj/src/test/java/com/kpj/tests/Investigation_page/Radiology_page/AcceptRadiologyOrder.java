@@ -41,7 +41,7 @@ public class AcceptRadiologyOrder extends DevHisBase {
     /** DevHIS only builds the nav menu for an outpatient counter. Override with {@code -Dcounter=}. */
     public static final String COUNTER_FOR_MENU = "OPD-B-01";
 
-    public AcceptRadiologyOrder() { super("Investigation_AcceptRadiologyOrder"); }
+    public AcceptRadiologyOrder() { super("Investigation_Radiology_AcceptRadiologyOrder"); }
 
     public static void main(String[] args) {
         AcceptRadiologyOrder t = new AcceptRadiologyOrder();
@@ -59,8 +59,10 @@ public class AcceptRadiologyOrder extends DevHisBase {
 
         String counter = System.getProperty("counter", COUNTER_FOR_MENU);
         String stamp = String.format("%05d", Math.abs(System.nanoTime() % 100000));
-        String from = System.getProperty("from", "01/01/2026");
-        String to = System.getProperty("to", "31/12/2026");
+        java.time.format.DateTimeFormatter dmy = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+        java.time.LocalDate today = java.time.LocalDate.now();
+        String from = System.getProperty("from", today.minusYears(1).format(dmy));
+        String to = System.getProperty("to", today.format(dmy));
 
         // Accept tab
         String remark = System.getProperty("remark", "Auto acceptance remark " + stamp);
@@ -94,7 +96,7 @@ public class AcceptRadiologyOrder extends DevHisBase {
 
         String dates = ar.enterDateRange(from, to);
         boolean datesOk = ar.datesEntered(from, to);
-        step(page, "[Accept] Enter from date and to date",
+        step(page, "Enter from date and to date",
                 "Enter the From Date " + from + " and the To Date " + to,
                 "Both dates are entered",
                 (datesOk
@@ -108,20 +110,15 @@ public class AcceptRadiologyOrder extends DevHisBase {
         // until one returns records, and the report says which were empty.
         String subGroup = ar.selectSubGroupWithRecords();
         boolean subOk = ar.subGroupSelected();
-        step(page, "[Accept] Select the sub group", "Select the Sub Group",
-                "A sub group is selected",
-                (subOk
-                    ? "PASSES because the dropdown holds the choice: " + subGroup
-                    : "FAILS: " + subGroup
-                      + "  ||  the screen refuses to search without a sub group, answering \"Please "
-                      + "select sub group!\", so nothing could be listed."),
-                subOk ? "PASS" : "FAIL");
 
         int acceptRows = ar.rowCount();
         step(page, "[Accept] Click Search", "Click Search",
                 "The Test grid is filled",
                 (acceptRows > 0 ? "PASSES because the search returned records: " + search
-                          : "FAILS because the search returned nothing: " + search),
+                          : "FAILS because the search returned nothing: " + search
+                            + (subOk ? "" : "  ||  " + subGroup
+                               + "  ||  the screen refuses to search without a sub group, answering "
+                               + "\"Please select sub group!\", so nothing could be listed.")),
                 acceptRows > 0 ? "PASS" : "FAIL");
 
         String acceptRowsText = ar.describeRows();

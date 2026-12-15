@@ -38,7 +38,7 @@ public class RadiologyWorkOrder extends DevHisBase {
     /** DevHIS only builds the nav menu for an outpatient counter. Override with {@code -Dcounter=}. */
     public static final String COUNTER_FOR_MENU = "OPD-B-01";
 
-    public RadiologyWorkOrder() { super("Investigation_RadiologyWorkOrder"); }
+    public RadiologyWorkOrder() { super("Investigation_Radiology_RadiologyWorkOrder"); }
 
     public static void main(String[] args) {
         RadiologyWorkOrder t = new RadiologyWorkOrder();

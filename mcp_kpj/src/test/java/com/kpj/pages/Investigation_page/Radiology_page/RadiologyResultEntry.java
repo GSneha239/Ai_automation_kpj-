@@ -286,7 +286,12 @@ public class RadiologyResultEntry extends BasePage {
                 + "   '.ui-grid-row .ui-grid-selection-row-header-buttons')].filter(vis)[0];"
                 + " if(sb){ const row=sb.closest('.ui-grid-row');"
                 + "   const text=row? norm(row.textContent).slice(0,90) : '?';"
-                + "   sb.click();"
+                // A click TOGGLES selection - clicking an already-selected row deselects it. If it is
+                // already selected (e.g. a prior tick in this same test persisted through a tab switch),
+                // leave it alone rather than clicking it off.
+                + "   const already=row && (/ui-grid-row-selected/.test(row.className)"
+                + "     || row.querySelector('.ui-grid-row-selected'));"
+                + "   if(!already) sb.click();"
                 + "   const marked=[...document.querySelectorAll('.ui-grid-row')].filter(vis)"
                 + "     .filter(x=>/ui-grid-row-selected/.test(x.className)"
                 + "       || x.querySelector('.ui-grid-row-selected')).length;"
@@ -367,5 +372,76 @@ public class RadiologyResultEntry extends BasePage {
         }
         System.out.println("RadiologyResultEntry: report -> " + lastReport);
         return lastReport;
+    }
+
+    // ---- Change Radiologist -----------------------------------------------
+
+    public String lastRadiologistPopup = "", lastRadiologistSave = "";
+
+    /** Click <b>Change Radiologist</b> ({@code fngetResultEntryRadiologist}) on the selected record. */
+    public String clickChangeRadiologist() {
+        Object r = page.evaluate("() => {" + JS
+                + " const b=[...document.querySelectorAll('button')].filter(vis)"
+                + "   .find(x=>/fngetResultEntryRadiologist/i.test(x.getAttribute('ng-click')||''));"
+                + " if(!b) return '(no Change Radiologist button on this screen)';"
+                + " if(b.disabled) return '(Change Radiologist is disabled - no record selected)';"
+                + " b.click(); return 'clicked Change Radiologist'; }");
+        lastRadiologistPopup = r == null ? "" : r.toString();
+        waitForAngular(2000);
+        System.out.println("RadiologyResultEntry: change radiologist -> " + lastRadiologistPopup);
+        return lastRadiologistPopup;
+    }
+
+    public boolean changeRadiologistOpened() {
+        return lastRadiologistPopup != null && lastRadiologistPopup.startsWith("clicked");
+    }
+
+    /**
+     * In the Change Radiologist popup, pick the first real option (not <b>--Select--</b>) in the
+     * Radiologist drop-down ({@code ResultEntry.pathoradiologistid}), then click <b>Save</b>
+     * ({@code FnSavePathoradiologist()}) and capture the toast it raises.
+     */
+    public String selectRadiologistAndSave() {
+        Object picked = page.evaluate("() => {" + JS
+                + " const e=document.querySelector(\"select[ng-model='" + M + "pathoradiologistid']\");"
+                + " if(!e) return '(no Radiologist drop-down in the popup)';"
+                + " const real=[...e.options].map((o,i)=>({o,i}))"
+                + "   .find(x=>x.o.value && !/^-*\\s*select/i.test(norm(x.o.text)));"
+                + " if(!real) return '(the Radiologist drop-down has no real option, only --Select--)';"
+                + " e.selectedIndex=real.i; e.dispatchEvent(new Event('change',{bubbles:true}));"
+                + " return 'selected \"'+norm(real.o.text)+'\"'; }");
+        String pickedText = picked == null ? "" : picked.toString();
+        waitForAngular(800);
+
+        try {
+            page.evaluate("() => { try{ if(window.toastr) toastr.clear(); }catch(e){}"
+                    + " document.querySelectorAll('#toast-container .toast,.toast-message,.toast')"
+                    + "   .forEach(t=>t.remove()); }");
+        } catch (Exception ignore) { }
+
+        page.evaluate("() => {" + JS
+                + " const b=[...document.querySelectorAll('button')].filter(vis)"
+                + "   .find(x=>/FnSavePathoradiologist/i.test(x.getAttribute('ng-click')||''));"
+                + " if(b) b.click(); }");
+        waitForAngular(3000);
+
+        Object toast = page.evaluate("() => {" + JS
+                + " const t=[...document.querySelectorAll('.toast-message,.toast')].filter(vis)"
+                + "   .map(x=>norm(x.textContent)).filter(x=>x);"
+                + " return t.length? t[0] : ''; }");
+        String toastText = toast == null ? "" : toast.toString();
+
+        lastRadiologistSave = pickedText
+                + (toastText.isEmpty() ? "  ||  no toast appeared after Save"
+                                       : "  ||  toast: \"" + toastText + "\"");
+        System.out.println("RadiologyResultEntry: save radiologist -> " + lastRadiologistSave);
+        return lastRadiologistSave;
+    }
+
+    public boolean radiologistSaveSucceeded() {
+        if (lastRadiologistSave == null) return false;
+        if (!lastRadiologistSave.contains("toast: \"")) return false;
+        String toast = lastRadiologistSave.toLowerCase();
+        return !toast.contains("please") && !toast.contains("error") && !toast.contains("fail");
     }
 }

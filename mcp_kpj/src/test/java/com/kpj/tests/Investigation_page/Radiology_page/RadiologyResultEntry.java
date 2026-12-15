@@ -14,7 +14,7 @@ import com.kpj.pages.LoginPage;
  *   <li>Enter the <b>From Date</b> and <b>To Date</b>.</li>
  *   <li>Click <b>Search</b>.</li>
  *   <li>In the test grid, verify records exist.</li>
- *   <li>Click the <b>tick symbol</b> on one record.</li>
+ *   <li><b>Select record</b> (click the tick symbol on one record).</li>
  *   <li>Click <b>Result Entry Report</b>.</li>
  *   <li>Verify the report is generated — and carries content.</li>
  * </ol>
@@ -31,7 +31,7 @@ public class RadiologyResultEntry extends DevHisBase {
     /** DevHIS only builds the nav menu for an outpatient counter. Override with {@code -Dcounter=}. */
     public static final String COUNTER_FOR_MENU = "OPD-B-01";
 
-    public RadiologyResultEntry() { super("Investigation_RadiologyResultEntry"); }
+    public RadiologyResultEntry() { super("Investigation_Radiology_RadiologyResultEntry"); }
 
     public static void main(String[] args) {
         RadiologyResultEntry t = new RadiologyResultEntry();
@@ -128,7 +128,7 @@ public class RadiologyResultEntry extends DevHisBase {
         // Tick
         String tick = re.tickFirstRecord();
         boolean ticked = re.recordTicked();
-        step(page, "Click the tick symbol on one record",
+        step(page, "Select record",
                 "Click the tick symbol on the first record",
                 "The record is selected",
                 (ticked
