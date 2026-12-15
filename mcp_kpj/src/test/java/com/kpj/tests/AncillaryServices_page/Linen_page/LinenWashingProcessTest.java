@@ -54,6 +54,8 @@ public class LinenWashingProcessTest extends ReadOnlyScenarioTestBase<LinenWashi
 
     public LinenWashingProcessTest() {
         super("Ancillary Services_Linen_Linen Washing Process");
+        // plain report: descriptive names only - no row numbers, "Step N" captions or step_N.png labels
+        System.setProperty("devhis.report.plain", System.getProperty("devhis.report.plain", "") + ",Ancillary_Services_Linen_Linen_Washing_Process");
         useTemplateReport("Linen Washing Process - live inspection 2026-12-08 (list + entry form)");
         registerKnownDefects();
     }
@@ -119,6 +121,13 @@ public class LinenWashingProcessTest extends ReadOnlyScenarioTestBase<LinenWashi
         Assumptions.abort("BLOCKED - Write action restricted: " + reason);
     }
 
+    /** Record a scenario that was not executed for a reason other than a write restriction (status BLOCKED or SKIPPED). */
+    private void pending(String name, String steps, String expected, String status, String reason) {
+        step(page, name, "Steps: " + steps, expected, status + " - " + reason, status);
+        results.put(name, status);
+        Assumptions.abort(status + " - " + reason);
+    }
+
     private static String[] blocked(String reason) { return new String[]{"BLOCKED", "BLOCKED - " + reason}; }
 
     private String[] requireList() {
@@ -150,6 +159,7 @@ public class LinenWashingProcessTest extends ReadOnlyScenarioTestBase<LinenWashi
                 () -> {
                     openProblem = screen.navigateToList();
                     if (!openProblem.isEmpty()) return blocked(openProblem);
+                    screen.waitForHeader("LINEN WASHING PROCESS", 8000);
                     String title = screen.title();
                     List<String> missing = new ArrayList<>();
                     screen.listControls().forEach((k, v) -> { if (!v) missing.add(k); });
@@ -308,6 +318,10 @@ public class LinenWashingProcessTest extends ReadOnlyScenarioTestBase<LinenWashi
                     List<String> tb1 = screen.toolbarControls("grid1"), tb2 = screen.toolbarControls("grid2");
                     List<String> sizes = screen.pageSizeOptions(HEADER_GRID);
                     int before = all.rows;
+                    boolean bars0 = tb1.containsAll(List.of("Copy", "CSV", "Excel", "PDF", "Print")) && tb2.containsAll(List.of("Copy", "CSV", "Excel", "PDF", "Print"));
+                    if (before <= 0)
+                        return dataMissing("no washing record exists on this environment, so the grid toolbar search cannot be exercised (with empty grids the toolbars show " + tb1 + " / " + tb2
+                                + "; page sizes " + sizes + ")");
                     int none = screen.toolbarSearch("grid1", HEADER_GRID, "QQNOMATCHQQ");
                     int cleared = screen.toolbarSearch("grid1", HEADER_GRID, "");
                     String detail = "header toolbar " + tb1 + ", details toolbar " + tb2 + ", page sizes " + sizes + "; rows: listed " + before
@@ -636,6 +650,38 @@ public class LinenWashingProcessTest extends ReadOnlyScenarioTestBase<LinenWashi
     // =====================================================================================================
     // safety checks (framework convention)
     // =====================================================================================================
+
+    @Test @Order(12) @DisplayName("Verify Search for a date range with no washing records shows empty grids")
+    void searchNoData() {
+        check("Verify Search for a date range with no washing records shows empty grids",
+                "1. Choose a range with no data (01/01/2099 to 02/01/2099). 2. Click Search.",
+                "Both grids empty; no error.",
+                () -> {
+                    String[] b = requireList(); if (b != null) return b;
+                    ListSearch o = screen.searchList("01/01/2099", "02/01/2099");
+                    int details = screen.detailRows();
+                    String detail = "01/01/2099 - 02/01/2099: " + o + "; detail rows " + details;
+                    if (!o.sent() || o.status >= 400 || !o.alerts.isEmpty()) return defect("The search failed - " + detail);
+                    return o.rows == 0 && details == 0 ? passed(detail) : defect("Rows were listed for a range with no data - " + detail);
+                });
+    }
+
+    @Test @Order(33) @DisplayName("Verify an entry above the available stock is stopped")
+    void quantityAboveStock() {
+        pending("Verify an entry above the available stock is stopped",
+                "1. Pick an item with known stock. 2. Enter a quantity above that stock.",
+                "Blocked or warning per business rule.", "BLOCKED",
+                "no available-stock figure is shown on the entry form (the Current Schedule list holds only Item Code, Item Name and Quantity), so the rule can"
+                        + " only be seen when the record is saved. Saving needs your approval, the store to use and confirmation that the chosen items have test stock.");
+    }
+
+    @Test @Order(34) @DisplayName("Verify Process End Date earlier than Process Start Date is refused on Save")
+    void endDateBeforeStartDate() {
+        pending("Verify Process End Date earlier than Process Start Date is refused on Save",
+                "1. Set Process End Date earlier than Start Date. 2. Save.",
+                "Validation prevents saving.", "BLOCKED",
+                "the check happens when Save is clicked, and Save creates a washing record. Saving needs your approval and the store / item test-stock confirmation.");
+    }
 
     @Test @Order(90) @DisplayName("Verify No Console Errors or API Failures")
     void consoleAndApi() {

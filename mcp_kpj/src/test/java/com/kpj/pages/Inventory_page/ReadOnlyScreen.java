@@ -239,8 +239,18 @@ public abstract class ReadOnlyScreen extends BasePage {
 
     /** Page header text, e.g. "EXPIRED ITEM RETURN (vv2026.11.13.455)". */
     public String headerText() {
-        Object r = page.evaluate("() => { const e = document.querySelector('.page_title'); return e ? e.innerText.replace(/\\s+/g, ' ').trim() : ''; }");
+        Object r = page.evaluate("() => { const all = [...document.querySelectorAll('.page_title')]; const e = all.find(x => x.offsetParent !== null) || all[0]; return e ? e.innerText.replace(/\\s+/g, ' ').trim() : ''; }");
         return r == null ? "" : r.toString();
+    }
+
+    /** Wait (up to {@code ms}) for the page heading to show {@code expected}; the heading can lag behind the route after a menu click. */
+    public boolean waitForHeader(String expected, int ms) {
+        long end = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < end) {
+            if (headerText().replaceAll("\\(v.*?\\)", "").trim().equalsIgnoreCase(expected)) return true;
+            page.waitForTimeout(250);
+        }
+        return false;
     }
 
     // ---- Angular widgets ----------------------------------------------------

@@ -36,14 +36,25 @@ import org.junit.jupiter.api.TestMethodOrder;
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public abstract class ReadOnlyScenarioTestBase<P extends ReadOnlyScreen> extends DevHisBase {
 
+    /** Technical evidence behind each non-PASS row, shown in a separate developer section of the report. */
+    private final java.util.List<String> developerEvidence = new java.util.ArrayList<>();
+
+    /** User-facing wording: plain English; the technical text goes to the developer findings. */
+    @Override
+    public void step(Page p, String name, String desc, String expected, String actual, String status) {
+        String plain = PlainText.plain(actual);
+        if (!"PASS".equals(status) && PlainText.differs(actual, plain)) developerEvidence.add(name + " [" + status + "] - " + trim(actual, 900));
+        super.step(p, name, desc, expected, plain, status);
+    }
+
     protected static final String APP_DEFECT = "FAILURE REASON - APPLICATION DEFECT: ";
     protected static final String AUTOMATION = "FAILURE REASON - AUTOMATION / LOCATOR FAILURE: ";
 
     protected P screen;
-    private String notReady = "";            // "" = logged in and guard proven
+    protected String notReady = "";            // "" = logged in and guard proven
     private Playwright ownPw;
     private Browser ownBrowser;
-    private int pass, fail, skipped;
+    protected int pass, fail, skipped;
 
     protected ReadOnlyScenarioTestBase(String testId) { super(testId); }
 
@@ -90,6 +101,7 @@ public abstract class ReadOnlyScenarioTestBase<P extends ReadOnlyScreen> extends
     @AfterAll
     void writeReportAndClose() {
         addSummary("Mode", readOnlyNote());
+        if (!developerEvidence.isEmpty()) addSummary("Developer findings (technical evidence)", String.join(" ;; ", developerEvidence));
         addSummary("Environment / data", BASE + " - " + dataSummary());
         addSummary("Scenarios", (pass + fail + skipped) + " - PASS " + pass + " / FAIL " + fail + " / SKIPPED " + skipped);
         if (screen != null) {

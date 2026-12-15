@@ -66,6 +66,8 @@ public class BloodBagComponentExtractionTest extends ReadOnlyScenarioTestBase<Bl
 
     public BloodBagComponentExtractionTest() {
         super("Ancillary Services_BloodBank_Blood Bag Component Extraction");
+        // plain report: descriptive names only - no row numbers, "Step N" captions or step_N.png labels
+        System.setProperty("devhis.report.plain", System.getProperty("devhis.report.plain", "") + ",Ancillary_Services_BloodBank_Blood_Bag_Component_Extraction");
         useTemplateReport("Blood Bag Component Extraction - live inspection 2026-12-08 (list + Add/Edit form)");
         registerKnownDefects();
     }
@@ -173,6 +175,7 @@ public class BloodBagComponentExtractionTest extends ReadOnlyScenarioTestBase<Bl
                 () -> {
                     openProblem = screen.navigateToList();
                     if (!openProblem.isEmpty()) return blocked(openProblem);
+                    screen.waitForHeader("BLOOD BAG COMPONENT EXTRACTION", 8000);
                     String title = screen.title();
                     List<String> missing = new ArrayList<>();
                     screen.listControls().forEach((k, v) -> { if (!v) missing.add(k); });
@@ -300,7 +303,8 @@ public class BloodBagComponentExtractionTest extends ReadOnlyScenarioTestBase<Bl
                     String detail = "Blood Bag No. '" + INVALID_BAG + "': " + o + (errs.isEmpty() ? "; no script error" : "; script errors " + errs)
                             + "; pager '" + screen.pagerText() + "'";
                     if (o.rows != 0) return defect("Rows were listed - " + detail);
-                    return o.sent() && o.status < 400 && o.alerts.isEmpty() && errs.isEmpty() ? passed(detail) : defect("Error - " + detail);
+                    if (!o.sent()) return automationFailure("The Search request was not seen within 15 s, so the result could not be judged - " + detail);
+                    return o.status < 400 && o.alerts.isEmpty() && errs.isEmpty() ? passed(detail) : defect("Error - " + detail);
                 });
     }
 

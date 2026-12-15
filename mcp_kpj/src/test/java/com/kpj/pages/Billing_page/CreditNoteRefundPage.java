@@ -15,7 +15,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Billing &gt; <b>Credit Note Settlement</b> - Page Object (READ-ONLY), built on {@link ReadOnlyScreen}.
+ * Billing &gt; <b>Credit Note Refund</b> - Page Object (READ-ONLY), built on {@link ReadOnlyScreen}.
  *
  * <p><b>Inspected live on devhis (build v2026.12.07.637, 2026-12-08).</b> The sidebar entry is <b>Billing &gt; Credit Note Refund</b>
  * ({@code #/CreditNoteRefund}, ui-router state {@code CreditNoteSettlement}, controller {@code CreditNoteSettlementController}, template
@@ -47,7 +47,7 @@ import java.util.regex.Pattern;
  * Print only calls {@code window.open} for {@code SQLReport/BillingReport/BillRefundReport.aspx}; the framework swallows the call and
  * records the URL, so no tab opens.</p>
  */
-public class CreditNoteSettlementPage extends ReadOnlyScreen {
+public class CreditNoteRefundPage extends ReadOnlyScreen {
 
     public static final String HREF = "#/CreditNoteRefund";
     public static final String ROOT = "[ng-controller='CreditNoteSettlementController']";
@@ -98,7 +98,7 @@ public class CreditNoteSettlementPage extends ReadOnlyScreen {
     /** Every request to /api/Bill/ and /api/InternalMessaging/: "METHOD path ExecFlag -> ALLOWED/ABORTED". */
     public final List<String> screenApiCalls = Collections.synchronizedList(new ArrayList<>());
 
-    public CreditNoteSettlementPage(Page page) { super(page); }
+    public CreditNoteRefundPage(Page page) { super(page); }
 
     // =====================================================================================
     // screen-level request allow-list
@@ -168,7 +168,7 @@ public class CreditNoteSettlementPage extends ReadOnlyScreen {
     public String waitForScreen() {
         try {
             page.waitForFunction("(root) => { const r=document.querySelector(root); if(!r) return false;"
-                            + " const s=r.querySelector(\"select[ng-model='PatientData.CashCounterId']\"); return !!s && s.options.length > 1"
+                            + " const s=r.querySelector(\"select[ng-model='PatientData.CashCounterId']\"); return !!s"
                             + " && !!r.querySelector(\"button[ng-click='fnFillBillDetails();']\"); }",
                     ROOT, new Page.WaitForFunctionOptions().setTimeout(LOAD_TIMEOUT));
         } catch (Exception e) {
@@ -549,5 +549,30 @@ public class CreditNoteSettlementPage extends ReadOnlyScreen {
     public int faviconStatus() {
         Object r = page.evaluate("async () => { try { const x = await fetch('/favicon.ico', {cache:'no-store'}); return x.status; } catch (e) { return -1; } }");
         return r instanceof Number ? ((Number) r).intValue() : -1;
+    }
+
+    /** Every title-like element with its visibility, text and owning controller - evidence for the heading check. */
+    public String headingDiagnostics() {
+        Object r = page.evaluate("() => [...document.querySelectorAll('.page_title, h1, h2, h3, [class*=\"page-title\"]')].map(e => {"
+                + " const c = e.closest('[ng-controller]'); const b = e.getBoundingClientRect();"
+                + " return (e.className || e.tagName) + ' | visible=' + (e.offsetParent !== null && b.width > 0 && b.height > 0) + ' | text=' + e.innerText.replace(/\\s+/g,' ').trim().slice(0,60)"
+                + " + ' | controller=' + (c ? c.getAttribute('ng-controller') : 'none') + ' | insideRefundRoot=' + !!e.closest(\"" + ROOT.replace("'", "\\'") + "\"); })");
+        return String.valueOf(r);
+    }
+
+    /** The page heading shown by the Credit Note Refund screen itself: the visible title inside, or directly above, its controller root. */
+    public String ownHeading() {
+        Object r = page.evaluate("(root) => { const rt = document.querySelector(root); if (!rt) return '';"
+                + " const own = [...rt.querySelectorAll('.page_title')].find(e => e.offsetParent !== null);"
+                + " return own ? own.innerText.replace(/\\s+/g,' ').trim() : ''; }", ROOT);
+        return r == null ? "" : r.toString();
+    }
+
+    /** Visible panel headings inside the Credit Note Refund screen itself (distinctive evidence that this screen, not another, is loaded). */
+    @SuppressWarnings("unchecked")
+    public List<String> ownPanelTitles() {
+        Object r = page.evaluate("(root) => { const rt = document.querySelector(root); return rt ? [...rt.querySelectorAll('.panel-title')]"
+                + ".filter(e => e.offsetParent !== null).map(e => e.innerText.replace(/\\s+/g,' ').trim()) : []; }", ROOT);
+        return r instanceof List ? (List<String>) r : new ArrayList<>();
     }
 }

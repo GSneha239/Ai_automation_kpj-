@@ -446,6 +446,16 @@ public class ChargeConversionPage extends ReadOnlyScreen {
         return out;
     }
 
+    /** Wait (condition-based, no fixed delay) until the patient banner shows {@code mrn}; false when it never does within {@code ms}. */
+    public boolean waitForBanner(String mrn, int ms) {
+        long end = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < end) {
+            if (bannerText().contains(mrn)) return true;
+            page.waitForTimeout(200);
+        }
+        return false;
+    }
+
     public void closePatientSearch() {
         try { modal().locator(MODAL_CLOSE).first().click(); } catch (Exception e) { dismissModals(); }
         waitForAngular(500);

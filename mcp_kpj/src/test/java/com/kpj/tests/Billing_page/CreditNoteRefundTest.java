@@ -1,9 +1,9 @@
 package com.kpj.tests.Billing_page;
 
-import com.kpj.pages.Billing_page.CreditNoteSettlementPage;
-import com.kpj.pages.Billing_page.CreditNoteSettlementPage.PatientLookup;
-import com.kpj.pages.Billing_page.CreditNoteSettlementPage.Search;
-import com.kpj.pages.Billing_page.CreditNoteSettlementPage.Selection;
+import com.kpj.pages.Billing_page.CreditNoteRefundPage;
+import com.kpj.pages.Billing_page.CreditNoteRefundPage.PatientLookup;
+import com.kpj.pages.Billing_page.CreditNoteRefundPage.Search;
+import com.kpj.pages.Billing_page.CreditNoteRefundPage.Selection;
 import com.kpj.tests.ReadOnlyScenarioTestBase;
 import com.microsoft.playwright.Page;
 import org.junit.jupiter.api.AfterAll;
@@ -21,24 +21,24 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
-import static com.kpj.pages.Billing_page.CreditNoteSettlementPage.*;
+import static com.kpj.pages.Billing_page.CreditNoteRefundPage.*;
 
 /**
- * Billing &gt; Credit Note Settlement (sidebar: Billing &gt; Credit Note Refund) - READ-ONLY scenarios derived from the live inspection of
+ * Billing &gt; Credit Note Refund (the screen the project calls Credit Note Settlement internally) - READ-ONLY scenarios derived from the live inspection of
  * 2026-12-08 (devhis build v2026.12.07.637) and the screen's controller source. The screen has <b>no tab control</b>: filters, the refund
  * entry block with read-only totals, a Credit Note table and a Refund table. Every section has functional coverage here.
  *
  * <p>Built on {@link ReadOnlyScenarioTestBase}: the framework write guard is installed and proven BEFORE login; this class adds the page's
  * screen allow-list (only known read ExecFlags may reach {@code /api/Bill/}; {@code /api/InternalMessaging/IUD} is aborted). Report:
- * {@code test-output/reports/Billing_Credit_Note_Settlement.html}.</p>
+ * {@code test-output/reports/Billing_Credit_Note_Refund.html}.</p>
  *
  * <p><b>Statuses.</b> PASS; FAIL (APPLICATION DEFECT or AUTOMATION / LOCATOR FAILURE); SKIPPED (data missing on this environment);
  * BLOCKED ("BLOCKED - Financial write action restricted"). <b>No credit note is settled.</b> Save, the payment window and the Approved
  * checkbox are never touched; Print only records the report URL (window.open is swallowed). Selecting a row and typing a Refund Amount stay
  * in the browser.</p>
  */
-@DisplayName("Billing - Credit Note Settlement (read-only)")
-public class CreditNoteSettlementTest extends ReadOnlyScenarioTestBase<CreditNoteSettlementPage> {
+@DisplayName("Billing - Credit Note Refund (read-only)")
+public class CreditNoteRefundTest extends ReadOnlyScenarioTestBase<CreditNoteRefundPage> {
 
     private static final DateTimeFormatter DMY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final String BLOCK = "BLOCKED \u2013 Financial write action restricted";
@@ -52,14 +52,15 @@ public class CreditNoteSettlementTest extends ReadOnlyScenarioTestBase<CreditNot
     private final List<String> inspection = new ArrayList<>();
     private final List<String> calc = new ArrayList<>();
 
-    public CreditNoteSettlementTest() {
-        super("Billing_Credit Note Settlement");
-        useTemplateReport("Credit Note Settlement (Credit Note Refund) - live inspection 2026-12-08");
+    public CreditNoteRefundTest() {
+        super("Billing_Credit Note Refund");
+        System.setProperty("devhis.report.plain", System.getProperty("devhis.report.plain", "") + ",Billing_Credit_Note_Refund");
+        useTemplateReport("Credit Note Refund - live inspection 2026-12-08");
         registerKnownDefects();
     }
 
-    @Override protected CreditNoteSettlementPage createScreen(Page page) { return new CreditNoteSettlementPage(page); }
-    @Override protected String reportTitle() { return "Billing - Credit Note Settlement"; }
+    @Override protected CreditNoteRefundPage createScreen(Page page) { return new CreditNoteRefundPage(page); }
+    @Override protected String reportTitle() { return "Billing - Credit Note Refund"; }
     @Override protected String reportModule() { return "Billing > Credit Note Refund (#/CreditNoteRefund, CreditNoteSettlementController)"; }
     @Override protected String reportNote() {
         return "Read-only checks of the filters (dates, OPD/IPD, Credit Note No., Refund No., All/Completed/Pending/Approved), both tables,"
@@ -146,9 +147,9 @@ public class CreditNoteSettlementTest extends ReadOnlyScenarioTestBase<CreditNot
     // screen and defaults
     // =====================================================================================================
 
-    @Test @Order(1) @DisplayName("Verify the Credit Note Settlement screen opens")
+    @Test @Order(1) @DisplayName("Verify the Credit Note Refund screen opens")
     void screenLoad() {
-        check("Verify the Credit Note Settlement screen opens",
+        check("Verify the Credit Note Refund screen opens",
                 "1. Open Billing > Credit Note Refund.",
                 "CREDIT NOTE REFUND opens at #/CreditNoteRefund with every filter, entry field, total and Save, without a message.",
                 () -> {
@@ -159,9 +160,27 @@ public class CreditNoteSettlementTest extends ReadOnlyScenarioTestBase<CreditNot
                     List<String> alerts = screen.alerts();
                     String detail = "title '" + screen.title() + "' at " + screen.routeHash() + ", labels " + screen.labels()
                             + (alerts.isEmpty() ? ", no message" : ", messages " + alerts);
-                    if (!screen.title().equalsIgnoreCase("CREDIT NOTE REFUND")) return defect("Unexpected title - " + detail);
+                    List<String> panels = screen.ownPanelTitles();
+                    detail += ", route " + screen.routeHash() + ", panels " + panels + ", heading shown by the page '" + screen.title() + "'";
+                    if (!screen.routeHash().equalsIgnoreCase("#/CreditNoteRefund") || !panels.containsAll(List.of("List Of Credit Notes", "Refund List", "Add Refund")))
+                        return defect("The Credit Note Refund panels were not found - " + detail);
                     if (!missing.isEmpty()) return defect("Missing: " + missing + " - " + detail);
                     return alerts.isEmpty() ? passed(detail) : defect("A message was raised on load - " + detail);
+                });
+    }
+
+    @Test @Order(8) @DisplayName("Verify the page heading shows CREDIT NOTE REFUND")
+    void pageHeading() {
+        check("Verify the page heading shows CREDIT NOTE REFUND",
+                "1. Open Billing > Credit Note Refund. 2. Read the page heading above the screen.",
+                "The page heading reads CREDIT NOTE REFUND.",
+                () -> {
+                    String[] b = requireScreen(); if (b != null) return b;
+                    boolean shown = screen.waitForHeader("CREDIT NOTE REFUND", 8000);
+                    String shownText = screen.title();
+                    String detail = "heading shown '" + shownText + "' (waited up to 8 s) while the screen's own panels " + screen.ownPanelTitles() + " are displayed at " + screen.routeHash();
+                    System.out.println("CNRHEADING " + screen.headingDiagnostics());
+                    return shown ? passed(detail) : defect("The heading was not updated for this screen - " + detail);
                 });
     }
 
@@ -951,6 +970,9 @@ public class CreditNoteSettlementTest extends ReadOnlyScenarioTestBase<CreditNot
     }
 
     private void registerKnownDefects() {
+        addKnownDefect("Page heading stays PATIENT DASHBOARD",
+                "On Billing > Credit Note Refund the heading above the screen still reads PATIENT DASHBOARD (the shell heading is not updated); the screen's own panels are correct. Seen in four runs on 2026-12-15 (build v2026.12.15.686); an earlier inspection on 2026-12-08 showed CREDIT NOTE REFUND.",
+                "Verify the page heading shows CREDIT NOTE REFUND", statusOf("Verify the page heading shows CREDIT NOTE REFUND"));
         addKnownDefect("Charges of a credit note fail with HTTP 500",
                 "Selecting a credit note sends POST /api/Bill/Fetch GETCHARGESFORCREDITNOTESETLEMENT, which answered HTTP 500 \"Failed to cast column"
                         + " value ... property 'visitadmissionid'\" for 6 of the 7 pending credit notes on 2026-12-08 (ids 8222, 8221, 8214, 8213, 7894, 7889; only 7140 answered 200). No message is shown.",

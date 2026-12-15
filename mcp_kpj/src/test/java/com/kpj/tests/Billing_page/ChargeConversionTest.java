@@ -50,6 +50,8 @@ public class ChargeConversionTest extends ReadOnlyScenarioTestBase<ChargeConvers
 
     public ChargeConversionTest() {
         super("Billing_Charge Conversion");
+        // plain report: descriptive names only - no row numbers, "Step N" captions or step_N.png labels
+        System.setProperty("devhis.report.plain", System.getProperty("devhis.report.plain", "") + ",Billing_Charge_Conversion");
         useTemplateReport("Charge Conversion - live inspection 2026-12-08 (patient block, services grid, Convert checks)");
         registerKnownDefects();
     }
@@ -119,6 +121,13 @@ public class ChargeConversionTest extends ReadOnlyScenarioTestBase<ChargeConvers
         Assumptions.abort(BLOCK + ": " + reason);
     }
 
+    /** Record a scenario that was not executed for a reason other than a write restriction (status BLOCKED or SKIPPED). */
+    private void pending(String name, String steps, String expected, String status, String reason) {
+        step(page, name, "Steps: " + steps, expected, status + " - " + reason, status);
+        results.put(name, status);
+        Assumptions.abort(status + " - " + reason);
+    }
+
     private static String[] blocked(String reason) { return new String[]{"BLOCKED", "BLOCKED - " + reason}; }
 
     private String[] requireScreen() {
@@ -136,6 +145,13 @@ public class ChargeConversionTest extends ReadOnlyScenarioTestBase<ChargeConvers
     private String[] requirePatient(String mrn) {
         String[] b = requireFresh(); if (b != null) return b;
         Lookup l = screen.findPatient(mrn);
+        if (l.patientStatus == 200 && screen.rowCount() == 0 && l.alerts.stream().anyMatch(x -> x.toLowerCase().contains("not found"))) {
+            // the same patient may have loaded earlier in this run: look once more from a fresh screen and keep the evidence
+            String first = l.toString();
+            b = requireFresh(); if (b != null) return b;
+            l = screen.findPatient(mrn);
+            inspection.add("MRN " + mrn + " first lookup: " + first + "; second lookup from a fresh screen: " + l);
+        }
         if (l.patientStatus != 200) return dataMissing("patient " + mrn + " could not be loaded - " + l);
         if (screen.rowCount() == 0) return dataMissing("patient " + mrn + " has no services under the default payor - " + l);
         return null;
@@ -158,6 +174,7 @@ public class ChargeConversionTest extends ReadOnlyScenarioTestBase<ChargeConvers
                 () -> {
                     openProblem = screen.navigate();
                     if (!openProblem.isEmpty()) return blocked(openProblem);
+                    screen.waitForHeader("CHARGE CONVERSION", 8000);
                     List<String> missing = new ArrayList<>();
                     screen.controls().forEach((k, v) -> { if (!v) missing.add(k); });
                     List<String> alerts = screen.alerts();
@@ -354,7 +371,8 @@ public class ChargeConversionTest extends ReadOnlyScenarioTestBase<ChargeConvers
                     PopupSearch s = screen.searchInPatientWindow(MRN_MAIN, true);
                     if (s.rows <= 0) { screen.closePatientSearch(); return dataMissing("no result rows - " + s); }
                     Lookup l = screen.selectFirstFromPatientWindow();
-                    String detail = l + ", window open " + screen.patientSearchOpen() + ", MRN '" + screen.mrn() + "', OPD No. '" + screen.opdNo()
+                    boolean bannerShown = screen.waitForBanner(MRN_MAIN, 8000);
+                    String detail = l + ", banner shows MRN " + bannerShown + ", window open " + screen.patientSearchOpen() + ", MRN '" + screen.mrn() + "', OPD No. '" + screen.opdNo()
                             + "', Payor '" + screen.selectedOf(PAYOR) + "', rows " + screen.rowCount();
                     boolean ok = !screen.patientSearchOpen() && MRN_MAIN.equals(screen.mrn()) && screen.bannerText().contains(MRN_MAIN)
                             && !screen.opdNo().isEmpty() && !screen.selectedOf(PAYOR).isEmpty() && l.servicesStatus == 200 && screen.rowCount() == l.services;
@@ -694,6 +712,30 @@ public class ChargeConversionTest extends ReadOnlyScenarioTestBase<ChargeConvers
     // =====================================================================================================
     // safety
     // =====================================================================================================
+
+    @Test @Order(23) @DisplayName("Verify an inpatient MRN loads the IPD No., payor and IPD services")
+    void searchIpd() {
+        pending("Verify an inpatient MRN loads the IPD No., payor and IPD services",
+                "1. Select IPD. 2. Enter MRN. 3. Search.",
+                "IPD No., payor and IPD charges listed.", "SKIPPED",
+                "TEST DATA NOT AVAILABLE: no IPD MRN with unconverted charges has been supplied or confirmed as a test record.");
+    }
+
+    @Test @Order(24) @DisplayName("Verify a patient with no charges shows an empty grid and a message")
+    void patientWithoutCharges() {
+        pending("Verify a patient with no charges shows an empty grid and a message",
+                "1. Search MRN.",
+                "Empty grid; informative message.", "SKIPPED",
+                "TEST DATA NOT AVAILABLE: no patient known to have no charges has been supplied.");
+    }
+
+    @Test @Order(63) @DisplayName("Verify an already billed charge cannot be converted")
+    void alreadyBilledCharge() {
+        pending("Verify an already billed charge cannot be converted",
+                "1. Try converting it.",
+                "Blocked or excluded per rule.", "BLOCKED",
+                "no already-billed charge has been supplied, and attempting the conversion would change a patient's charges. Needs your approval and a test record.");
+    }
 
     @Test @Order(90) @DisplayName("Verify No Console Errors or API Failures")
     void consoleAndApi() {
