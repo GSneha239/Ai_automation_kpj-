@@ -256,7 +256,15 @@ public class BloodBagDiscardReturn extends BasePage {
         String s = r == null ? "" : r.toString();
         boolean ok = !lastBag.isEmpty() && !lastBto.isEmpty() && !lastReason.isEmpty()
                 && s.contains("\"bag\":\"" + lastBag + "\"") && s.contains("\"bto\":\"" + lastBto + "\"") && s.contains("\"reason\":\"" + lastReason + "\"");
-        if (!ok) lastEntry += "  ||  READ BACK: " + s + (lastBag.isEmpty() ? "  ||  NO TEST-CREATED BAG IN THE LIST — the Extract Blood Bag No. list offers: " + lastBagOptions : "");
+        if (!ok) {
+            if (lastBag.isEmpty() && lastBagOptions.isEmpty())
+                lastEntry = "No blood bag is available to discard right now — the Extract Blood Bag No. list is empty. "
+                        + "This usually means no test blood bag has been created yet; run Blood Bag Component Extraction first, then try this screen again.";
+            else if (lastBag.isEmpty())
+                lastEntry = "None of the available blood bags (" + lastBagOptions + ") looked like one the test suite created, so none was picked for Bag No.";
+            else
+                lastEntry = "The Bag No., BTO or Reason Of Discarded field did not keep the choice that was made for it, even though options were available.";
+        }
         return ok;
     }
 

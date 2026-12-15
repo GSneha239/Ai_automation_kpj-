@@ -75,16 +75,16 @@ public class BloodBagDiscardReturn extends DevHisBase {
         addSummary("Form controls", bd.describeControls());
 
         // 3) Extract Blood Bag No., BTO, Reason Of Discarded
-        String entry = bd.fillDetails(0);
+        bd.fillDetails(0);
         boolean entered = bd.detailsEntered();
-        entry = bd.lastEntry;                           // carries the read-back when a box did not hold its value
+        String entry = bd.lastEntry;                    // a plain-language explanation when a choice was not kept
         stepShot(shot(), "Select extract blood bag no, BTO and reason of discarded",
                 "Choose the Extract Blood Bag No., the BTO and the Reason Of Discarded",
-                "Each box holds its choice",
-                entered ? "PASSES because each box accepted its choice and read it back: " + entry
-                        : "FAILS because a choice did not land in its own box: " + entry,
+                "Each field holds its own choice",
+                entered ? "All three fields were filled in and kept their values: " + entry
+                        : entry,
                 entered ? "PASS" : "FAIL");
-        if (!entered) { addSummary("Result", "FAILED — the discard details could not be chosen"); return; }
+        if (!entered) { addSummary("Result", "FAILED — could not fill in the discard details. " + entry); return; }
 
         // 4) Add
         boolean staged = bd.addToList();
