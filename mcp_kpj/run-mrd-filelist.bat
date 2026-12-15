@@ -1,6 +1,6 @@
 @echo off
-rem Runs ONLY the Ancillary Services - MRD - MRD (file list) test (READ-ONLY - write calls are aborted in the browser;
-rem Add / Edit / Scanning Status Update / Scrap / Print are never clicked; pop-ups are only read and closed).
+rem Runs ONLY the Ancillary Services - MRD - MRD test (FULL WORKFLOW - it SAVES: a new MRD file for one patient without a file,
+rem allocation update, CPT code, deficiency checklist, note add/modify/delete, scanning status, file linking attempt, archive).
 rem   Console log -> test-output\mrd-filelist-run.log
 rem   Report      -> test-output\reports\AncillaryServices_MRD_MRD.html   (descriptive scenario names, no numbering)
 rem Needs DEVHIS_USER and DEVHIS_PASS set first:   set DEVHIS_USER=yourLogin   /   set DEVHIS_PASS=yourPassword

@@ -186,7 +186,7 @@ public class DepositRefund extends ReadOnlyScreen {
                 + " return (s.advanceRefundGridLst || []).map((x, i) => ({ index: i, receipt: String(x.ReceiptNo || ''),"
                 + "   total: Number(x.TotalBillAmount || 0), consumed: Number(x.AllocatedConsumedAmount || 0), balance: Number(x.BalanceAmount || 0),"
                 + "   type: String(x.AdvanceType || ''), mrn: String(x.MRNo || ''), name: String(x.Company || x.displaydetails || '').trim(),"
-                + "   visit: String(x.visitno || '') })); }", SAVE);
+                + "   visit: String(x.visitno || ''), paymode: String(x.paymodtype || ''), pending: Number(x.PendingRefundAmount || 0) })); }", SAVE);
         return r instanceof List ? (List<Map<String, Object>>) r : new ArrayList<>();
     }
 
@@ -370,5 +370,278 @@ public class DepositRefund extends ReadOnlyScreen {
         } catch (Exception ignore) { }
         waitForAngular(800);
         return listSize("advanceRefundGridLst");
+    }
+
+    // =====================================================================================================
+    // Full-workflow helpers (real saves). The write guard of ReadOnlyScreen is NOT installed by the
+    // full-workflow test - every write below really goes to /api/AdvanceRefund/IUD.
+    // =====================================================================================================
+
+    public static final String REFUND_ROW = "[ng-repeat='Serv in advanceRefundLst']";
+    public static final String L1 = "input[ng-model='Serv.isfirstapproved']";
+    public static final String L2 = "input[ng-model='Serv.issecondapproved']";
+    public static final String REJECT = "input[ng-model='Serv.isreject']";
+    public static final String PRINT = "button[ng-click^='printReport']";
+    public static final String LEVEL_LINK = "[ng-click^='fnShowRefundApprovers']";
+    public static final String REJECT_MODAL = "#RefundRejectionReason";
+
+    /** One /api/AdvanceRefund/IUD call: request body, HTTP status and response text. */
+    public static final class Write {
+        public String request = "", body = "";
+        public int status;
+        public boolean sent() { return status > 0; }
+        public String execFlag() { return grab(request, "ExecFlag"); }
+        public String resultStatus() { return grab(body, "ResultStatus"); }
+        public String responseId() { return grab(body, "ResponseId"); }
+        public String message() { String m = grab(body, "Message"); return m.isEmpty() ? grab(body, "MESSAGE") : m; }
+        @Override public String toString() {
+            return sent() ? (execFlag().isEmpty() ? "write" : execFlag()) + " -> HTTP " + status + " ResultStatus " + resultStatus()
+                    + (responseId().isEmpty() ? "" : " ResponseId " + responseId()) : "no write sent";
+        }
+    }
+
+    private final List<com.microsoft.playwright.Response> writeResponses = java.util.Collections.synchronizedList(new ArrayList<>());
+    public final List<String> writeLog = java.util.Collections.synchronizedList(new ArrayList<>());
+    private boolean monitoring;
+
+    /** Records every refund write (and API failures / console errors) on this page. */
+    public void installMonitors() {
+        if (monitoring) return;
+        monitoring = true;
+        page.onResponse(r -> {
+            String u = r.url();
+            if (r.status() >= 400 && u.contains("/api/")) apiFailures.add(r.request().method() + " " + shortUrl(u) + " -> " + r.status());
+            if (u.contains("/api/AdvanceRefund/IUD") || u.contains("/api/Payment/IUD") || u.contains("/api/Refund/IUD")) writeResponses.add(r);
+        });
+        page.onConsoleMessage(m -> { if ("error".equalsIgnoreCase(m.type())) consoleErrors.add(trim(m.text(), 200)); });
+    }
+
+    public int writeCount() { return writeResponses.size(); }
+
+    /** Waits up to {@code ms} for a write after the first {@code before} ones and returns it (status 0 = none). */
+    public Write waitForWrite(int before, int ms) {
+        long end = System.currentTimeMillis() + ms;
+        while (writeResponses.size() <= before && System.currentTimeMillis() < end) page.waitForTimeout(200);
+        Write w = new Write();
+        if (writeResponses.size() <= before) return w;
+        com.microsoft.playwright.Response r = writeResponses.get(before);
+        w.status = r.status();
+        try { w.request = String.valueOf(r.request().postData()); } catch (Exception ignore) { }
+        try { w.body = r.text(); } catch (Exception ignore) { }
+        writeLog.add(w + " " + trim(w.request, 160));
+        waitForAngular(1200);
+        return w;
+    }
+
+    static String grab(String json, String key) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"" + key + "\"\\s*:\\s*\"?([^\",}\\]]*)").matcher(json == null ? "" : json);
+        return m.find() ? m.group(1).trim() : "";
+    }
+
+    /** Messages (JAlert) shown since the last {@link #clearCaptured()}, joined. */
+    public String messages(int waitMs) { return String.join(" | ", waitForAlert(waitMs)); }
+
+    /** The Refund List rows from the screen's data: receipt, idt, amount, paymode, levels, level, reason, rejection, remark, approvedBy. */
+    @SuppressWarnings("unchecked")
+    public List<Map<String, String>> refundRows() {
+        Object r = page.evaluate("(sel) => { const s = angular.element(document.querySelector(sel)).scope();"
+                + " return (s.advanceRefundLst || []).map(x => ({ receipt: String(x.ReceiptNo || ''), idt: String(x.IDt || ''), amount: String(x.TotalBillAmount),"
+                + "   paymode: String(x.paymodtype || ''), date: String(x.Date1 || ''), levels: String(x.approvalrequired), level: String(x.currentlevel),"
+                + "   reason: String(x.approvaltriggerreason || ''), rejection: String(x.rejectionreason || ''), remark: String(x.Remark || ''),"
+                + "   firstBy: String(x.firstapprovedbyname || ''), secondBy: String(x.secondapprovedbyname || ''), user: String(x.username || ''),"
+                + "   addedBy: String(x.refundaddedby || '') })); }", SAVE);
+        List<Map<String, String>> out = new ArrayList<>();
+        if (r instanceof List) for (Object o : (List<Object>) r) out.add(new LinkedHashMap<>((Map<String, String>) o));
+        return out;
+    }
+
+    public static Map<String, String> refund(List<Map<String, String>> rows, String receipt) {
+        for (Map<String, String> m : rows) if (receipt.equals(m.get("receipt"))) return m;
+        return null;
+    }
+
+    /** The receipts of the Refund List (to find the new one after a save). */
+    public List<String> refundReceipts() {
+        List<String> out = new ArrayList<>();
+        for (Map<String, String> m : refundRows()) out.add(m.get("receipt"));
+        return out;
+    }
+
+    /** The current-level link text shown on screen for the refund (e.g. "Pending Level 1", "Completed"). */
+    public String levelText(String receipt) {
+        Locator row = refundRow(receipt);
+        return row.count() == 0 ? "" : row.locator(LEVEL_LINK).first().innerText().trim();
+    }
+
+    private Locator refundRow(String receipt) {
+        return page.locator(REFUND_ROW).filter(new Locator.FilterOptions().setHasText(receipt)).first();
+    }
+
+    /** Which row controls are enabled: Print, 1st Approval, 2nd Approval, Reject. */
+    public Map<String, Boolean> rowEnabled(String receipt) {
+        Map<String, Boolean> m = new LinkedHashMap<>();
+        Locator row = refundRow(receipt);
+        if (row.count() == 0) return m;
+        m.put("Print", row.locator(PRINT).first().isEnabled());
+        m.put("1st Approval", row.locator(L1).first().isEnabled());
+        m.put("2nd Approval", row.locator(L2).first().isEnabled());
+        m.put("Reject", row.locator(REJECT).first().isEnabled());
+        return m;
+    }
+
+    /** Clicks the refund's Current Level link and returns the "Required Approver Details" text ("" = nothing shown). */
+    public String showApprovers(String receipt) {
+        Locator row = refundRow(receipt);
+        if (row.count() == 0) return "";
+        row.locator(LEVEL_LINK).first().scrollIntoViewIfNeeded();
+        row.locator(LEVEL_LINK).first().click(new Locator.ClickOptions().setTimeout(8000));
+        try {
+            page.waitForFunction("() => [...document.querySelectorAll('*')].some(e => e.children.length === 0 && /Required Approver Details/.test(e.textContent) && e.offsetWidth > 0)",
+                    null, new Page.WaitForFunctionOptions().setTimeout(8000));
+        } catch (Exception ignore) { }
+        Object t = page.evaluate("() => { const h = [...document.querySelectorAll('*')].find(e => e.children.length === 0 && /Required Approver Details/.test(e.textContent) && e.offsetWidth > 0);"
+                + " if (!h) return ''; let b = h; while (b.parentElement && !/1st Approver/.test(b.innerText)) b = b.parentElement; return b.innerText.replace(/\\s+/g, ' ').trim(); }");
+        return t == null ? "" : t.toString();
+    }
+
+    /** Closes the approvers box by clicking the page heading. */
+    public void closeApprovers() {
+        page.locator("text=Refund List").first().click(new Locator.ClickOptions().setTimeout(5000));
+        waitForAngular(500);
+    }
+
+    /** Ticks a row checkbox (1st / 2nd Approval) and returns the write it sends. */
+    public Write approve(String receipt, String checkboxCss) {
+        int before = writeCount();
+        clearCaptured();
+        Locator box = refundRow(receipt).locator(checkboxCss).first();
+        box.scrollIntoViewIfNeeded();
+        box.click(new Locator.ClickOptions().setTimeout(8000));
+        return waitForWrite(before, 20000);
+    }
+
+    /** Reject: tick Reject, (optionally) type the reason in the popup and click Confirm Reject. */
+    public Write reject(String receipt, String reason) {
+        int before = writeCount();
+        clearCaptured();
+        Locator box = refundRow(receipt).locator(REJECT).first();
+        box.scrollIntoViewIfNeeded();
+        box.click(new Locator.ClickOptions().setTimeout(8000));
+        page.locator(REJECT_MODAL + " textarea").first().waitFor(new Locator.WaitForOptions().setTimeout(8000));
+        Locator text = page.locator(REJECT_MODAL + " textarea").first();
+        text.click();
+        if (!reason.isEmpty()) text.pressSequentially(reason, new Locator.PressSequentiallyOptions().setDelay(15));
+        page.locator(REJECT_MODAL + " button[ng-click^='fnConfirmRejectRefund']").first().click(new Locator.ClickOptions().setTimeout(8000));
+        return waitForWrite(before, reason.isEmpty() ? 2500 : 20000);
+    }
+
+    public boolean rejectPopupOpen() { return page.locator(REJECT_MODAL + ".in").count() > 0; }
+
+    public void cancelRejectPopup() {
+        try { page.locator(REJECT_MODAL + " button[ng-click^='fnCancelRejectRefund']").last().click(new Locator.ClickOptions().setTimeout(5000)); } catch (Exception ignore) { }
+        waitForAngular(800);
+    }
+
+    /** Clicks the refund's Print button; the report URL is recorded (window.open is captured, no tab opens). */
+    public String print(String receipt) {
+        clearCaptured();
+        Locator b = refundRow(receipt).locator(PRINT).first();
+        b.scrollIntoViewIfNeeded();
+        b.click(new Locator.ClickOptions().setTimeout(8000));
+        waitForAngular(1500);
+        List<String> urls = openedUrls();
+        return urls.isEmpty() ? "" : urls.get(urls.size() - 1);
+    }
+
+    // ---- the payment popup (card refund) ------------------------------------------------------------------
+
+    /** Payment Mode, Transaction No. and Payor Bank in the payment popup, then Add. Returns the messages shown. */
+    public String addCardPayment(String mode, String transactionNo, String bank) {
+        clearCaptured();
+        Locator modal = page.locator(PAYMENT_MODAL).last();
+        modal.locator("select[ng-model='PaymentDetails.PaymentModeID']").selectOption(new com.microsoft.playwright.options.SelectOption().setLabel(mode));
+        waitForAngular(800);
+        Locator no = modal.locator("input[ng-model='PaymentDetails.Number']");
+        if (no.isEditable()) { no.click(); no.press("Control+A"); no.pressSequentially(transactionNo, new Locator.PressSequentiallyOptions().setDelay(30)); }
+        modal.locator("select[ng-model='PaymentDetails.BankID']").selectOption(new com.microsoft.playwright.options.SelectOption().setLabel(bank));
+        waitForAngular(600);
+        modal.locator("button[ng-click^='AddPaymentDetails']").click(new Locator.ClickOptions().setTimeout(8000));
+        return messages(2500);
+    }
+
+    /** Rows in the payment popup's Payment Details table (added pay modes). */
+    public int paymentLines() {
+        Object r = page.evaluate("(m) => { const b = [...document.querySelectorAll(m)].pop(); if (!b) return -1;"
+                + " return [...b.querySelectorAll('tr[ng-repeat]')].filter(x => x.offsetParent !== null).length; }", PAYMENT_MODAL);
+        return r instanceof Number ? ((Number) r).intValue() : -1;
+    }
+
+    /** Is a Credit Card Type control shown in the payment popup? */
+    public boolean cardTypeFieldShown() {
+        return Boolean.TRUE.equals(page.evaluate("(m) => [...document.querySelectorAll(m + ' [ng-model]')].some(e => /CreditCardType/i.test(e.getAttribute('ng-model')) && e.offsetWidth > 0)", PAYMENT_MODAL));
+    }
+
+    /** OK in the payment popup (SavePayment) - writes the refund. */
+    public Write paymentOk() {
+        int before = writeCount();
+        clearCaptured();
+        page.locator(PAYMENT_MODAL + " button[ng-click^='SavePayment']").last().click(new Locator.ClickOptions().setTimeout(8000));
+        return waitForWrite(before, 25000);
+    }
+
+    /** Cancel in the payment popup, clicked up to 3 times; returns how many clicks it took (0 = still open). */
+    public int cancelPaymentClicks() {
+        for (int i = 1; i <= 3; i++) {
+            try { page.locator(PAYMENT_MODAL + " button[ng-click^='Cancel']").filter(new Locator.FilterOptions().setHasText("Cancel")).last().click(new Locator.ClickOptions().setTimeout(5000)); }
+            catch (Exception ignore) { }
+            for (int k = 0; k < 20 && page.locator(PAYMENT_MODAL).count() > 0; k++) page.waitForTimeout(100);
+            if (page.locator(PAYMENT_MODAL).count() == 0) { waitForAngular(600); return i; }
+        }
+        return 0;
+    }
+
+    /** Save, then OK on the approval box when it shows; returns {approval text, write}. The write is empty when the payment popup opened instead. */
+    public Object[] saveRefund() {
+        int before = writeCount();
+        clearCaptured();
+        click(SAVE);
+        String approval = ngConfirmText(6000);
+        if (!approval.isEmpty()) clickNgConfirmOk();
+        for (int i = 0; i < 30 && page.locator(PAYMENT_MODAL).count() == 0 && writeCount() <= before; i++) page.waitForTimeout(200);
+        Write w = page.locator(PAYMENT_MODAL).count() > 0 ? new Write() : waitForWrite(before, 20000);
+        return new Object[]{approval, w};
+    }
+
+    public boolean paymentPopupOpen() { return page.locator(PAYMENT_MODAL).count() > 0; }
+
+    /** Pick the Reg. Type radio (0 OPD, 1 IPD, 2 ALL) with a real click. */
+    public void regType(int value) {
+        page.locator("input[ng-model='advancerefund.opd_ipd'][value='" + value + "']").first().click(new Locator.ClickOptions().setTimeout(8000));
+        waitForAngular(800);
+    }
+
+    /** Type the MRN and click Find Patient; returns the messages. */
+    public String findPatient(String mrn) {
+        type(MRN, mrn);
+        clearCaptured();
+        click(FIND_MRN);
+        page.waitForTimeout(1500);
+        waitForAngular(1500);
+        return messages(1500);
+    }
+
+    /** Patient banner text ("" = no patient shown). */
+    public String patientBanner() {
+        Object r = page.evaluate("() => { const e = [...document.querySelectorAll('*')].find(x => x.children.length === 0 && x.textContent.trim() === 'MRN :' && x.offsetWidth > 0);"
+                + " if (!e) return ''; let b = e; for (let i = 0; i < 6 && b.parentElement; i++) b = b.parentElement; return b.innerText.replace(/\\s+/g, ' ').trim(); }");
+        return r == null ? "" : r.toString();
+    }
+
+    /** Real Search click; waits for the lists. */
+    public void search() {
+        clearCaptured();
+        click(SEARCH);
+        page.waitForTimeout(1500);
+        waitForAngular(2000);
     }
 }

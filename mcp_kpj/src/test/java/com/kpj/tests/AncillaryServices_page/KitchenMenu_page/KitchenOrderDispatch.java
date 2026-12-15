@@ -12,23 +12,33 @@ import java.util.regex.Pattern;
 // The page object has the same simple name — it is referenced by its fully-qualified name.
 
 /**
- * Ancillary Services &gt; Kitchen &amp; Menu &gt; <b>Kitchen Order Dispatch</b> ({@code #/KitchenOrderDispatch}) — functional test (KD-01 … KD-22).
+ * Ancillary Services &gt; Kitchen &amp; Menu &gt; <b>Kitchen Order Dispatch</b> ({@code #/KitchenOrderDispatch}) — FULL WORKFLOW test (KD-01 … KD-29),
+ * both tabs, with real saves.
  *
- * <p>List of Orders: page load, Total Orders, meal-type columns, Date Range, Refresh, the column filters (MRN, Patient Name, Ward, Diet Type, Allergy),
- * Print (list), Print Inpatient Serving Checklist, Print Meal Label. New Order: popup, validations (Meal Type, MRN, menu item), patient search, menu
- * load per meal type, optional Save. Preparation: queue per meal type, Print Item Preparation Queue, Print Taste Report, Print Order List. Console /
- * API errors at the end. Prints are captured in the page (no window, no download). Report:
- * {@code test-output/reports/AncillaryServices_KitchenMenu_KitchenOrderDispatch.html}.</p>
+ * <p><b>List of Orders</b>: page load, Total Orders, meal-type columns, Date Range, Refresh, column filters (MRN, Patient Name, Ward, Diet Type,
+ * Allergy), Print, Print Inpatient Serving Checklist, the meal-type print with no orders. <b>New Order</b> popup: validations (Meal Type, MRN,
+ * menu item), patient search, menu per meal type, Meal For Companion / Patient, Close. <b>Full workflow (SAVES)</b>: KD-19 finds a patient whose
+ * meal is pending and whose Diet Sheet has today's Day Specific Menu; KD-20 takes the order from that patient's meal icon (first menu item +
+ * Malay special instructions, Save); KD-21 Print Meal Label of the row; KD-22 the meal-type print (labels + special instructions).
+ * <b>Preparation</b>: queue per meal type, Save with no items, KD-25 Save of the ordered item (Stand By, Tasted, Completed, temperatures),
+ * Print Item Preparation Queue, Print Taste Report / Order List. KD-28 cancels the order taken in KD-20 (clean-up). Prints are captured in the
+ * page (no window, no download).</p>
+ *
+ * <p>When no Day Specific Menu exists for today's weekday (seen on Tuesday 15/12/2026: every meal type empty), KD-20/21/22/25/28 are reported
+ * BLOCKED with that reason — an order cannot be placed without a menu.</p>
  *
  * <h3>Data</h3>
  * <ul>
- *   <li>New Order uses the admitted patient {@code -Dkod.mrn} (default 1100339440) and meal type {@code -Dkod.meal} (default Breakfast).</li>
- *   <li>Saving a real meal order is OFF by default; {@code -Dkod.save=true} saves one order (first menu item) for that patient.</li>
+ *   <li>Popup checks use the admitted patient {@code -Dkod.mrn} (default 1100339440) and meal type {@code -Dkod.meal} (default Breakfast).</li>
+ *   <li>Saves are ON by default; {@code -Dkod.save=false} skips KD-20/21/22/25/28. {@code -Dkod.special=} sets the special instructions.</li>
  *   <li>The Date Range case uses {@code -Dkod.from} (default: 30 days ago) to today.</li>
  * </ul>
  *
+ * <p>&#9888; SAVES per run (when today has a menu): one meal order (NEWORDER), its preparation details (UPDATEPREPDETAIL), then the order is
+ * cancelled (CANCELORDER).</p>
+ *
  * <pre>
- *   mvn -o test -Dtest=com.kpj.tests.AncillaryServices_page.KitchenMenu_page.KitchenOrderDispatch -Ddevhis.postrun=off
+ *   mvn test "-Dtest=com.kpj.tests.AncillaryServices_page.KitchenMenu_page.KitchenOrderDispatch" "-Ddevhis.postrun=off"
  * </pre>
  */
 public class KitchenOrderDispatch extends DevHisBase {
@@ -51,7 +61,13 @@ public class KitchenOrderDispatch extends DevHisBase {
     private final String from = System.getProperty("kod.from", today.minusDays(30).format(DMY));
     private final String mrn = System.getProperty("kod.mrn", "1100339440");
     private final String meal = System.getProperty("kod.meal", "Breakfast");
-    private final boolean doSave = "true".equalsIgnoreCase(System.getProperty("kod.save", "false"));
+    private final boolean doSave = !"false".equalsIgnoreCase(System.getProperty("kod.save", "true"));
+    private final String special = System.getProperty("kod.special", "Kurang garam, tanpa santan");
+
+    /** The patient / meal the full workflow orders for (found by KD-19), and what it saved. */
+    private String slotMrn = "", slotMeal = "", slotPatient = "", orderedItem = "", noMenuReason = "";
+    private Object slotMealId = null, slotAdvice = null;
+    private boolean orderSaved = false;
 
     private final List<String> consoleErrors = new CopyOnWriteArrayList<>();
     private final List<String> apiFailures = new CopyOnWriteArrayList<>();
@@ -95,17 +111,27 @@ public class KitchenOrderDispatch extends DevHisBase {
             tc("KD-09 Filter - Allergy", this::filterAllergy);
             tc("KD-10 Print (List of Orders)", this::printList);
             tc("KD-11 Print Inpatient Serving Checklist", this::printChecklist);
-            tc("KD-12 Print Meal Label", this::printMealLabel);
+            tc("KD-12 Meal-Type Print With No Orders", this::mealPrintNoOrders);
             tc("KD-13 New Order - Popup / Empty Save / Empty MRN", this::newOrderEmpty);
             tc("KD-14 New Order - Patient Search", this::newOrderPatient);
             tc("KD-15 New Order - Menu for the Meal Type", this::newOrderMenu);
             tc("KD-16 New Order - Save Without Item", this::newOrderNoItem);
-            if (doSave) tc("KD-17 New Order - Save", this::newOrderSave);
+            tc("KD-17 New Order - Meal For Companion", this::newOrderCompanion);
             tc("KD-18 New Order - Close", this::newOrderClose);
-            tc("KD-19 Preparation - Queue", this::prepQueue);
-            tc("KD-20 Preparation - Print Item Preparation Queue", this::prepPrintQueue);
-            tc("KD-21 Preparation - Print Taste Report / Order List", this::prepReports);
-            tc("KD-22 Console / Network Errors", this::consoleCheck);
+            k.installWriteMonitor();
+            tc("KD-19 Find a Patient / Meal With Today's Menu", this::findOrderSlot);
+            if (doSave) {
+                tc("KD-20 Take Order - Save (SAVES)", this::takeOrder);
+                tc("KD-21 Print Meal Label (row)", this::printMealLabel);
+                tc("KD-22 Meal-Type Print - Meal Label / Special Instructions", this::mealPrintOptions);
+            }
+            tc("KD-23 Preparation - Queue", this::prepQueue);
+            tc("KD-24 Preparation - Save With No Items", this::prepSaveEmpty);
+            if (doSave) tc("KD-25 Preparation - Save (SAVES)", this::prepSave);
+            tc("KD-26 Preparation - Print Item Preparation Queue", this::prepPrintQueue);
+            tc("KD-27 Preparation - Print Taste Report / Order List", this::prepReports);
+            if (doSave) tc("KD-28 Cancel Order (SAVES)", this::cancelTakenOrder);
+            tc("KD-29 Console / Network Errors", this::consoleCheck);
         } finally { try { k.disarmPrintCapture(); } catch (Exception ignore) { } writeSummary(); }
     }
 
@@ -273,11 +299,12 @@ public class KitchenOrderDispatch extends DevHisBase {
     }
 
     private R printMealLabel() {
-        R r = new R("Click Print Meal Label on the first row that has one", "A meal label is printed with the patient's name and MRN");
+        R r = new R("Click Print Meal Label in the row of MRN " + slotMrn, "A meal label is printed with the patient's name and MRN");
+        if (!orderSaved) return r.set("Not run — no order was saved (KD-20)", "BLOCKED");
         k.armPrintCapture();
         int a0 = k.alerts().size();
-        String m = k.clickMealLabel("");
-        if (m.isEmpty()) return r.set("No Print Meal Label button today (no order taken)", "MANUAL");
+        String m = k.clickMealLabel(slotMrn);
+        if (m.isEmpty()) return r.set("No Print Meal Label button in the row of " + slotMrn + " after the order was saved", false);
         Map<String, Object> c = k.captured();
         List<String> a = since(a0);
         String txt = s(c.get("text"));
@@ -338,16 +365,167 @@ public class KitchenOrderDispatch extends DevHisBase {
         return r.set("Save → " + (a.isEmpty() ? "no message" : a), ok);
     }
 
-    private R newOrderSave() {
-        R r = new R("Tick the first menu item and click Save", "The order is saved and the patient's " + meal + " shows as taken");
-        if (items.isEmpty()) return r.set("No menu item for " + meal + " (KD-15)", "MANUAL");
-        if (!k.tickItem(0)) return r.set("Could not tick the first item", false);
+    private R newOrderCompanion() {
+        R r = new R("Meal For = Companion; then back to Patient", "Companion hides the patient's allergy / diabetic alerts and loads the full menu of the day; Patient brings the alerts back");
+        if (!k.popupOpen()) return r.set("New Order popup is not open (KD-13)", "MANUAL");
+        k.mealFor("Companion");
+        Map<String, Object> c = k.orderFlags();
+        boolean alertsHidden = !Boolean.TRUE.equals(page.evaluate("() => [...document.querySelectorAll('#OrderPopupModal .kod-no-note-allergy')].some(e=>e.offsetParent)"));
+        k.mealFor("Patient");
+        Map<String, Object> p = k.orderFlags();
+        return r.set("Companion: meal for " + c.get("mealFor") + ", " + c.get("menu") + " menu item(s), allergy note hidden " + alertsHidden
+                + "; Patient: meal for " + p.get("mealFor") + ", " + p.get("menu") + " item(s)", "Companion".equals(c.get("mealFor")) && alertsHidden && "Patient".equals(p.get("mealFor")));
+    }
+
+    private R mealPrintNoOrders() {
+        R r = new R("Click the print icon of a meal-type column that has no order taken", "\"No <meal> orders available to print\"; no print dialog");
+        String empty = "";
+        for (Map.Entry<String, String> e : k.mealTypeMap().entrySet()) {
+            boolean taken = false;
+            for (Map<String, Object> c : k.cells()) if (e.getKey().equals(s(c.get("mealTypeId"))) && !"red".equalsIgnoreCase(s(c.get("colour"))) && !"grey".equalsIgnoreCase(s(c.get("colour")))) taken = true;
+            if (!taken) { empty = e.getValue(); break; }
+        }
+        if (empty.isEmpty()) return r.set("Every meal type has an order taken today", "MANUAL");
+        final String meal0 = empty;
+        int a0 = k.alerts().size();
+        k.clickMealHeaderPrint(meal0);
+        List<String> a = since(a0);
+        boolean modal = k.mealPrintModalOpen();
+        k.closeMealPrintModal();
+        return r.set(meal0 + " → " + (a.isEmpty() ? "no message" : a) + (modal ? "; the print options OPENED" : ""),
+                a.stream().anyMatch(x -> x.toLowerCase().contains("no " + meal0.toLowerCase())) && !modal);
+    }
+
+    private R findOrderSlot() {
+        R r = new R("Look for a patient whose meal is still pending (Take Order) and whose Diet Sheet has today's Day Specific Menu for that meal",
+                "A patient / meal type with at least one menu item to order");
+        String day = java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Kuala_Lumpur")).getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH);
+        List<String> tried = new ArrayList<>();
+        Map<String, Integer> companionMenu = new LinkedHashMap<>();
+        for (Map<String, Object> c : k.cells()) {
+            if (!"red".equalsIgnoreCase(s(c.get("colour")))) continue;
+            int items = k.menuCount(c.get("adviceId"), c.get("mealTypeId"));
+            tried.add(s(c.get("mrn")) + " " + s(c.get("meal")) + "=" + items);
+            if (items > 0) {
+                slotMrn = s(c.get("mrn")); slotMeal = s(c.get("meal")); slotPatient = s(c.get("patient"));
+                slotMealId = c.get("mealTypeId"); slotAdvice = c.get("adviceId");
+                return r.set("MRN " + slotMrn + " (" + trim(slotPatient, 40) + "), " + slotMeal + ": " + items + " menu item(s) on " + day, true);
+            }
+            if (tried.size() >= 48) break;
+        }
+        for (Map.Entry<String, String> e : k.mealTypeMap().entrySet()) companionMenu.put(e.getValue(), k.menuCount(0, e.getKey()));
+        noMenuReason = "no Day Specific Menu for " + day + " (patients' diet menus all empty; full menu per meal type " + companionMenu + ")";
+        return r.set(tried.size() + " pending patient/meal(s) checked: " + head(tried, 8) + " — " + noMenuReason
+                + ". The order / preparation / cancel saves cannot run today (add a " + day + " menu in Day Specific Menu, or run on a day that has one)", "BLOCKED");
+    }
+
+    private R takeOrder() {
+        R r = new R("Click the pending " + (slotMeal.isEmpty() ? "meal" : slotMeal) + " icon of MRN " + (slotMrn.isEmpty() ? "?" : slotMrn)
+                + "; tick the first menu item; Special Instructions \"" + special + "\"; Save",
+                "\"Order saved successfully\"; the meal icon changes from Take Order to taken");
+        if (slotMrn.isEmpty()) return r.set("Not run — " + noMenuReason, "BLOCKED");
+        if (!k.clickCell(slotMrn, slotMealId)) return r.set("The order popup did not open from the meal icon", false);
+        Map<String, Object> f0 = k.orderFlags();
+        Map<String, Object> ps = k.popupState();
+        @SuppressWarnings("unchecked") List<String> menu = (List<String>) ps.get("items");
+        if (menu == null || menu.isEmpty()) { k.closePopup(); return r.set("The popup shows no menu item (the menu call said there were some)", false); }
+        orderedItem = menu.get(0);
+        if (!k.tickItem(0)) { k.closePopup(); return r.set("Could not tick " + orderedItem, false); }
+        k.specialInstructions(special);
+        int w0 = k.writeCount();
         int a0 = k.alerts().size();
         k.clickPopup("fnSaveNewOrder()");
-        page.waitForTimeout(1500);
+        List<String> w = k.writesSince(w0, 20000);
         List<String> a = since(a0);
-        boolean ok = a.stream().anyMatch(x -> x.toLowerCase().contains("success") || x.toLowerCase().contains("saved"));
-        return r.set("Item " + items.get(0) + " → " + (a.isEmpty() ? "no message" : a), ok);
+        orderSaved = a.stream().anyMatch(x -> x.toLowerCase().contains("order saved successfully"));
+        k.closePopup();
+        k.refresh();
+        Map<String, Object> c = k.cell(slotMrn, slotMealId);
+        String title = c == null ? "(row gone)" : s(c.get("title")) + " / " + s(c.get("colour"));
+        boolean taken = c != null && !"red".equalsIgnoreCase(s(c.get("colour")));
+        return r.set("Meal for " + f0.get("mealFor") + "; item " + orderedItem + " → " + (a.isEmpty() ? "no message" : a) + "; writes " + w + "; icon now " + title,
+                orderSaved && taken && !w.isEmpty());
+    }
+
+    private R mealPrintOptions() {
+        R r = new R("Click the print icon of the " + slotMeal + " column; Print Meal Label + Print Special Instructions; Print",
+                "The options show the ordered count; the labels and the special instructions are printed");
+        if (!orderSaved) return r.set("Not run — no order was saved (KD-20)", "BLOCKED");
+        k.armPrintCapture();
+        int a0 = k.alerts().size();
+        k.clickMealHeaderPrint(slotMeal);
+        if (!k.mealPrintModalOpen()) return r.set("The print options did not open; " + since(a0), false);
+        String info = k.runMealPrint(true, true);
+        Map<String, Object> c = k.captured();
+        List<String> a = since(a0);
+        k.closeMealPrintModal();
+        String txt = s(c.get("text"));
+        boolean ok = n(c.get("htmlLength")) > 0 && txt.contains(slotMrn) && txt.toLowerCase().contains(special.toLowerCase().split(",")[0]);
+        return r.set("\"" + info + "\"; printed " + c.get("htmlLength") + " chars, MRN shown " + txt.contains(slotMrn) + ", special instructions shown "
+                + txt.toLowerCase().contains(special.toLowerCase().split(",")[0]) + (a.isEmpty() ? "" : "; alerts " + a), ok);
+    }
+
+    private R prepSaveEmpty() {
+        R r = new R("Pick a meal type whose queue is empty today; click Save", "\"No items to save\"; nothing is saved");
+        String empty = "";
+        for (String m : k.prepMealTypes()) { k.pickPrepMeal(m); if (k.prepRows().isEmpty()) { empty = m; break; } }
+        if (empty.isEmpty()) return r.set("Every meal type has items in the queue today", "MANUAL");
+        int w0 = k.writeCount();
+        int a0 = k.alerts().size();
+        k.clickNg("fnSaveAllPreparationDetails()", 15000);
+        List<String> a = since(a0);
+        List<String> w = k.writesSince(w0, 1500);
+        return r.set(empty + " → " + (a.isEmpty() ? "no message" : a) + "; writes " + (w.isEmpty() ? "none" : w),
+                a.stream().anyMatch(x -> x.toLowerCase().contains("no items to save")) && w.isEmpty());
+    }
+
+    private R prepSave() {
+        R r = new R("Preparation, meal type " + slotMeal + ": the ordered item " + orderedItem + " — Stand By Portion 1, Tasted, Completed, Cooking 75 °C, Holding 63 °C; Save",
+                "\"Preparation details saved successfully\" after the save calls succeed; the row is locked");
+        if (!orderSaved) return r.set("Not run — no order was saved (KD-20)", "BLOCKED");
+        k.pickPrepMeal(slotMeal);
+        k.clickNg("fnLoadPreparationList()", 30000);
+        Map<String, Object> row = null;
+        for (Map<String, Object> x : k.prepRows()) if (s(x.get("item")).equalsIgnoreCase(orderedItem) && !Boolean.TRUE.equals(x.get("past"))) row = x;
+        if (row == null) return r.set("The ordered item " + orderedItem + " is not in today's " + slotMeal + " queue (" + k.prepRows().size() + " row(s))", false);
+        if (Boolean.TRUE.equals(row.get("saved"))) return r.set("The row is already saved / locked", "MANUAL");
+        if (!k.fillPrepRow(orderedItem, "1", "75", "63")) return r.set("The row's fields could not be filled", false);
+        int w0 = k.writeCount();
+        int a0 = k.alerts().size();
+        k.clickNg("fnSaveAllPreparationDetails()", 20000);
+        List<String> a = since(a0);
+        List<String> w = k.writesSince(w0, 20000);
+        boolean msg = a.stream().anyMatch(x -> x.toLowerCase().contains("saved successfully"));
+        boolean writesOk = !w.isEmpty() && w.stream().allMatch(x -> x.contains("HTTP 200") && !x.matches(".*ResultStatus (0|-\\d+)$"));
+        if (msg && !writesOk) defect("KD-25", "Medium", "Preparation Save shows \"Preparation details saved successfully\" although the save " + (w.isEmpty() ? "was not sent" : "failed: " + w)
+                + " (the message is shown before the save calls return)");
+        k.clickNg("fnLoadPreparationList()", 30000);
+        boolean locked = false;
+        for (Map<String, Object> x : k.prepRows()) if (s(x.get("item")).equalsIgnoreCase(orderedItem) && Boolean.TRUE.equals(x.get("completed"))) locked = true;
+        return r.set((a.isEmpty() ? "no message" : a) + "; writes " + w + "; after Refresh the row is " + (locked ? "saved (Completed)" : "NOT saved"), msg && writesOk && locked);
+    }
+
+    private R cancelTakenOrder() {
+        R r = new R("List of Orders: click the taken " + slotMeal + " icon of MRN " + slotMrn + "; Cancel Order",
+                "\"Order cancelled successfully\"; the meal icon shows the order as cancelled");
+        if (!orderSaved) return r.set("Not run — no order was saved (KD-20)", "BLOCKED");
+        k.tab("ListOfOrders");
+        k.refresh();
+        if (!k.clickCell(slotMrn, slotMealId)) return r.set("The saved order did not open from its meal icon", false);
+        Map<String, Object> f = k.orderFlags();
+        if (!Boolean.TRUE.equals(f.get("cancelShown"))) { k.closePopup(); return r.set("The popup shows no Cancel Order (saved " + f.get("saved") + ", past " + f.get("past") + ")", false); }
+        int w0 = k.writeCount();
+        int a0 = k.alerts().size();
+        k.cancelOrder();
+        List<String> w = k.writesSince(w0, 20000);
+        List<String> a = since(a0);
+        k.closePopup();
+        k.refresh();
+        Map<String, Object> c = k.cell(slotMrn, slotMealId);
+        String title = c == null ? "(row gone)" : s(c.get("title")) + " / " + s(c.get("colour"));
+        boolean ok = a.stream().anyMatch(x -> x.toLowerCase().contains("cancelled successfully")) && !w.isEmpty();
+        return r.set("Opened: saved " + f.get("saved") + ", " + f.get("selected") + " item(s), special \"" + trim(s(f.get("special")), 40) + "\"; Cancel → "
+                + (a.isEmpty() ? "no message" : a) + "; writes " + w + "; icon now " + title, ok);
     }
 
     private R newOrderClose() {
@@ -463,7 +641,11 @@ public class KitchenOrderDispatch extends DevHisBase {
         addSummary("Application URL", BASE + "/" + com.kpj.pages.AncillaryServices_page.KitchenMenu_page.KitchenOrderDispatch.ROUTE);
         addSummary("Run date", today.toString());
         addSummary("Today's orders", String.valueOf(todayOrders));
-        addSummary("New Order patient / meal", mrn + " / " + meal + (doSave ? " (one order saved)" : " (not saved: -Dkod.save=true to save)"));
+        addSummary("New Order popup checks", "patient " + mrn + " / " + meal);
+        addSummary("Full-workflow order", !doSave ? "saves switched off (-Dkod.save=false)"
+                : slotMrn.isEmpty() ? "BLOCKED: " + noMenuReason
+                : "MRN " + slotMrn + " " + slotMeal + ", item " + orderedItem + (orderSaved ? " (saved, prepared, then cancelled)" : " (NOT saved)"));
+        addSummary("Data saved", k == null || k.writeLog.isEmpty() ? "none" : String.join(" ; ", k.writeLog));
         addSummary("Application defects found", defects.isEmpty() ? "None" : String.valueOf(defects.size()));
         int i = 1;
         for (String d : defects) addSummary("Defect " + (i++), d);

@@ -375,6 +375,204 @@ public class KitchenOrderDispatch extends BasePage {
         } catch (Exception e) { return String.valueOf(e.getMessage()).split("\\R")[0]; }
     }
 
+    // ---- full workflow (real saves) - confirmed live 15/12/2026 (v2026.12.15.686) ---------------------------------------
+    // Writes go to /api/EMR/IUDKitchenOrder: NEWORDER (popup Save), UPDATEPREPDETAIL (Preparation Save, one call per filled row),
+    // CANCELORDER (popup "Cancel Order" of a saved order). The menu comes from GetDaySpecificMenu (Day Specific Menu of the
+    // patient's Diet Sheet for today's weekday); when it is empty no order can be placed.
+
+    private final List<com.microsoft.playwright.Response> writes = java.util.Collections.synchronizedList(new ArrayList<>());
+    public final List<String> writeLog = java.util.Collections.synchronizedList(new ArrayList<>());
+    private boolean monitoring;
+
+    public void installWriteMonitor() {
+        if (monitoring) return;
+        monitoring = true;
+        page.onResponse(r -> { if (r.url().contains("IUDKitchenOrder")) writes.add(r); });
+    }
+
+    public int writeCount() { return writes.size(); }
+
+    /** The writes after the first {@code before}, waiting up to {@code ms} for at least one: "ExecFlag -> HTTP n ResultStatus x". */
+    public List<String> writesSince(int before, int ms) {
+        long end = System.currentTimeMillis() + ms;
+        while (writes.size() <= before && System.currentTimeMillis() < end) page.waitForTimeout(200);
+        page.waitForTimeout(800);
+        List<String> out = new ArrayList<>();
+        for (int i = before; i < writes.size(); i++) {
+            com.microsoft.playwright.Response r = writes.get(i);
+            String req = "", body = "";
+            try { req = String.valueOf(r.request().postData()); } catch (Exception ignore) { }
+            try { body = r.text(); } catch (Exception ignore) { }
+            String s = grab(req, "ExecFlag") + " -> HTTP " + r.status() + " ResultStatus " + grab(body, "ResultStatus");
+            out.add(s);
+            if (i >= writeLog.size()) writeLog.add(s + " " + (req.length() > 160 ? req.substring(0, 160) + "..." : req));
+        }
+        return out;
+    }
+
+    static String grab(String json, String key) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"" + key + "\"\\s*:\\s*\"?([^\",}\\]]*)").matcher(json == null ? "" : json);
+        return m.find() ? m.group(1).trim() : "";
+    }
+
+    /** Meal types of the order table: value -&gt; text (trimmed). */
+    @SuppressWarnings("unchecked")
+    public Map<String, String> mealTypeMap() {
+        Object r = page.evaluate("() => {" + JS + " const s=ksc(); const o={}; ((s&&s.drpMealType)||[]).forEach(m=>o[String(m.value)]=norm(m.text)); return o; }");
+        Map<String, String> out = new LinkedHashMap<>();
+        if (r instanceof Map) ((Map<String, Object>) r).forEach((k, v) -> out.put(k, String.valueOf(v)));
+        return out;
+    }
+
+    /** Every order-table cell: mrn, patient, adviceId, admissionId, mealTypeId, meal, colour, title (the screen's own icon rules). */
+    @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> cells() {
+        Object r = page.evaluate("() => {" + JS + " const s=ksc(); if(!s) return []; const out=[];"
+                + " (s.KitchenOrderList||[]).forEach(k=>(s.drpMealType||[]).forEach(mt=>{ let c='', t=''; try{ c=s.fnGetMealTypeColor(k,mt); t=s.fnGetMealTypeTitle(k,mt); }catch(e){}"
+                + "   out.push({mrn:String(k.MRN||''), patient:norm(k.PatientName||''), adviceId:k.AdviceId||0, admissionId:k.AdmissionId||k.admId||0, mealTypeId:mt.value, meal:norm(mt.text), colour:String(c||''), title:String(t||'')}); }));"
+                + " return out; }");
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (r instanceof List) for (Object o : (List<Object>) r) out.add((Map<String, Object>) o);
+        return out;
+    }
+
+    /** One cell (null when the patient / meal is not listed). */
+    public Map<String, Object> cell(String mrn, Object mealTypeId) {
+        for (Map<String, Object> c : cells()) if (mrn.equals(String.valueOf(c.get("mrn"))) && String.valueOf(mealTypeId).equals(String.valueOf(c.get("mealTypeId")))) return c;
+        return null;
+    }
+
+    /** Menu items today's Day Specific Menu offers for this Diet Sheet (adviceId; 0 = companion / full menu) and meal type. Read-only call. */
+    public int menuCount(Object adviceId, Object mealTypeId) {
+        Object r = page.evaluate("async ([adv, mt]) => { try { const $http=angular.element(document.body).injector().get('$http');"
+                + " const now=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kuala_Lumpur'}));"
+                + " const iso=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');"
+                + " const day=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][now.getDay()];"
+                + " const x=await $http.post('/api/EMR/FetchKitchenOrder',{ExecFlag:'GetDaySpecificMenu',admId:adv,orderdate:iso,MealTypeid:mt,DayOfWeek:day}); return (x.data||[]).length; }"
+                + " catch(e) { return -1; } }", Arrays.asList(adviceId, mealTypeId));
+        return r instanceof Number ? ((Number) r).intValue() : -1;
+    }
+
+    /** Real click on the meal icon of the patient's row for this meal type (opens the order popup for that patient / meal). */
+    public boolean clickCell(String mrn, Object mealTypeId) {
+        Object ok = page.evaluate("([mrn, mt]) => {" + JS + " document.querySelectorAll('#__kodCell').forEach(e=>e.removeAttribute('id'));"
+                + " const i=[...document.querySelectorAll(\"table.kod-order-table i[ng-click^='fnOpenNewOrder(Kitchen']\")].find(e=>{ const sc=angular.element(e).scope();"
+                + "   return sc && sc.Kitchen && String(sc.Kitchen.MRN)===mrn && String(sc.mt.value)===String(mt); });"
+                + " if(!i) return false; i.id='__kodCell'; i.scrollIntoView({block:'center',inline:'center'}); return true; }", Arrays.asList(mrn, String.valueOf(mealTypeId)));
+        if (!Boolean.TRUE.equals(ok)) return false;
+        try { page.locator("#__kodCell").click(new Locator.ClickOptions().setTimeout(8000)); } catch (Exception e) { return false; }
+        for (int i = 0; i < 40 && !popupOpen(); i++) page.waitForTimeout(250);
+        waitForHttpIdle(30000);
+        waitForAngular(800);
+        return popupOpen();
+    }
+
+    /** The order popup's flags: saved, past, cancelled view, meal for, advice / admission, selected item count, special instructions, menu size. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> orderFlags() {
+        Object r = page.evaluate("() => {" + JS + " const s=psc(); const p=(s&&s.OrderPopup)||{};"
+                + " return { saved:!!p.IsOrderSaved, past:!!p.IsPastOrder, cancelled:!!p.IsCancelledView, mealFor:p.MealFor||'', adviceId:p.AdviceId||0, admissionId:p.AdmissionId||0,"
+                + "   selected:((s&&s.SelectedItems)||[]).length, special:p.SpecialInstructions||'', menu:document.querySelectorAll(\"#OrderPopupModal [ng-model='item.Selected']\").length,"
+                + "   cancelShown: [...document.querySelectorAll(\"#OrderPopupModal button[ng-click='fnCancelNewOrder()']\")].some(vis) }; }");
+        return r instanceof Map ? (Map<String, Object>) r : new LinkedHashMap<>();
+    }
+
+    /** Real click on a Meal For radio ("Patient" / "Companion"). */
+    public void mealFor(String value) {
+        page.locator("#OrderPopupModal input[ng-model='OrderPopup.MealFor'][value='" + value + "']").first().click(new Locator.ClickOptions().setTimeout(8000));
+        waitForAngular(800);
+        waitForHttpIdle(30000);
+        waitForAngular(500);
+    }
+
+    /** Type the Special Instructions key by key. */
+    public void specialInstructions(String text) {
+        Locator box = page.locator("#OrderPopupModal textarea[ng-model='OrderPopup.SpecialInstructions']").first();
+        box.click();
+        box.press("Control+A");
+        box.press("Delete");
+        box.pressSequentially(text, new Locator.PressSequentiallyOptions().setDelay(20));
+        waitForAngular(400);
+    }
+
+    /** Real click on the popup's "Cancel Order" button (only shown for a saved, current order). False when it is not shown. */
+    public boolean cancelOrder() {
+        Locator b = page.locator("#OrderPopupModal button[ng-click='fnCancelNewOrder()']:visible").first();
+        if (b.count() == 0) return false;
+        b.click(new Locator.ClickOptions().setTimeout(8000));
+        waitForAngular(800);
+        waitForHttpIdle(30000);
+        waitForAngular(500);
+        return true;
+    }
+
+    /** Real click on the print icon in a meal-type column header ("Print Meal Label / Special Instructions - Lunch"). */
+    public void clickMealHeaderPrint(String mealText) {
+        Object ok = page.evaluate("(m) => {" + JS + " document.querySelectorAll('#__kodHead').forEach(e=>e.removeAttribute('id'));"
+                + " const i=[...document.querySelectorAll(\"table.kod-order-table i[ng-click^='fnOpenMealTypePrintOptions']\")].find(e=>{ try { return norm(angular.element(e).scope().mt.text)===m; } catch(x){ return false; } });"
+                + " if(!i) return false; i.id='__kodHead'; i.scrollIntoView({block:'center',inline:'center'}); return true; }", mealText);
+        if (!Boolean.TRUE.equals(ok)) return;
+        page.locator("#__kodHead").click(new Locator.ClickOptions().setTimeout(8000));
+        waitForAngular(1200);
+    }
+
+    public boolean mealPrintModalOpen() {
+        return Boolean.TRUE.equals(page.evaluate("() => { const m=document.getElementById('MealTypePrintModal'); return !!m && getComputedStyle(m).display==='block'; }"));
+    }
+
+    /** In the meal-type print modal: set Print Meal Label / Print Special Instructions, then Print. Returns the modal's count text. */
+    public String runMealPrint(boolean label, boolean instructions) {
+        String info = String.valueOf(page.evaluate("() => { const m=document.getElementById('MealTypePrintModal'); const p=m&&m.querySelector('.modal-body p'); return p?p.innerText.replace(/\\s+/g,' ').trim():''; }"));
+        Locator l = page.locator("#MealTypePrintModal input[ng-model='MealTypePrint.PrintLabel']").first();
+        Locator s = page.locator("#MealTypePrintModal input[ng-model='MealTypePrint.PrintInstructions']").first();
+        if (l.isChecked() != label) l.click();
+        if (s.isChecked() != instructions) s.click();
+        waitForAngular(300);
+        page.locator("#MealTypePrintModal button[ng-click='fnRunMealTypePrint();']").first().click(new Locator.ClickOptions().setTimeout(8000));
+        waitForAngular(1500);
+        return info;
+    }
+
+    public void closeMealPrintModal() {
+        if (!mealPrintModalOpen()) return;
+        try { page.locator("#MealTypePrintModal .modal-footer button[data-dismiss='modal']").first().click(new Locator.ClickOptions().setTimeout(5000)); } catch (Exception ignore) { }
+        page.waitForTimeout(800);
+        if (mealPrintModalOpen()) page.evaluate("() => { try{ $('#MealTypePrintModal').modal('hide'); }catch(e){} }");
+    }
+
+    /** Preparation rows the screen shows: item, date, standby, tasted, completed, saved (locked), past. */
+    @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> prepRows() {
+        Object r = page.evaluate("() => { const e=document.querySelector(\"[ng-model='PreparationFilter.mealTypeId']\"); const s=e?angular.element(e).scope():null; if(!s) return [];"
+                + " return (s.FilteredPreparationList||[]).filter(x=>!x.IsStandbyRow).map(x=>({ item:String(x.ItemName||x.FoodItemName||''), date:String(x.orderdate||''), standby:x.StandbyPortion||0,"
+                + "   tasted:!!x.Tasted, completed:!!x.Completed, saved:!!x.IsPrepSaved, past:!!(s.fnIsPastPrepDate&&s.fnIsPastPrepDate(x)) })); }");
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (r instanceof List) for (Object o : (List<Object>) r) out.add((Map<String, Object>) o);
+        return out;
+    }
+
+    /** Fill a Preparation row like a user (Stand By Portion, Tasted, Completed, Cooking / Holding Temperature). False when the row or a field is not editable. */
+    public boolean fillPrepRow(String item, String standby, String cooking, String holding) {
+        Locator row = page.locator(".content-wrapper table tbody tr").filter(new Locator.FilterOptions().setHasText(item))
+                .filter(new Locator.FilterOptions().setHas(page.locator("input[ng-model='item.Tasted']"))).first();
+        if (row.count() == 0) return false;
+        try {
+            Locator sb = row.locator("input[ng-model='item.StandbyPortion']");
+            if (sb.count() > 0 && sb.first().isEnabled()) { sb.first().click(); sb.first().press("Control+A"); sb.first().pressSequentially(standby); }
+            Locator t = row.locator("input[ng-model='item.Tasted']").first();
+            Locator c = row.locator("input[ng-model='item.Completed']").first();
+            if (!t.isEnabled() || !c.isEnabled()) return false;
+            if (!t.isChecked()) t.click();
+            if (!c.isChecked()) c.click();
+            Locator ct = row.locator("input[ng-model='item.CookingTemperature']").first();
+            ct.click(); ct.press("Control+A"); ct.pressSequentially(cooking);
+            Locator ht = row.locator("input[ng-model='item.HoldingTemperature']").first();
+            ht.click(); ht.press("Control+A"); ht.pressSequentially(holding);
+        } catch (Exception e) { return false; }
+        waitForAngular(500);
+        return true;
+    }
+
     // ---- common ---------------------------------------------------------------------------------------------------------
 
     public boolean clickNg(String ngClick, int idleMs) {

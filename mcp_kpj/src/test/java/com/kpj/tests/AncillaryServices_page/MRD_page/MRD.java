@@ -1,766 +1,739 @@
 package com.kpj.tests.AncillaryServices_page.MRD_page;
 
-import com.kpj.pages.Inventory_page.ReadOnlyScreen;
-import com.kpj.tests.ReadOnlyScenarioTestBase;
-import com.microsoft.playwright.Page;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Order;
-import org.junit.jupiter.api.Test;
+import com.kpj.core.DevHisBase;
+import com.kpj.pages.LoginPage;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import static com.kpj.pages.AncillaryServices_page.MRD_page.MRD.*;
+
 /**
- * Ancillary Services &gt; MRD &gt; MRD (MRD file list) — READ-ONLY automated checks.
+ * Ancillary Services &gt; MRD &gt; <b>MRD</b>: the full workflow, with real saves. It follows the DebitNoteList / DepositRefund layout.
  *
- * <p>Source: the MRD test scenarios supplied in this conversation (important ones only). One JUnit test per scenario; each one
- * reopens the screen so none depends on another. Report: {@code test-output/reports/AncillaryServices_MRD_MRD.html} with
- * descriptive scenario names only - no IDs and no step numbers ({@link ReadOnlyScenarioTestBase} switches the report's numbering off).</p>
+ * <ol>
+ *   <li><b>Flow 1 (open):</b> Ancillary Services &rarr; MRD &rarr; MRD from the menu. Checks every search-panel control and list button.</li>
+ *   <li><b>Flow 2 (search panel):</b> search by a known MRN and by an unknown MRN, then the Search Patient pop-up.</li>
+ *   <li><b>Flow 3 (patient without a file):</b> the <b>MRD Non Allocated List</b> gives a patient who has a visit but no MRD file (or use {@code -Dmrd.newMrn}).
+ *       The list's <b>Print</b> is checked here.</li>
+ *   <li><b>Flow 4 (Add):</b> Add opens the MRD File screen. Checks Allocation with no patient, Find Patient with a wrong MRN, then Find Patient for the new patient.</li>
+ *   <li><b>Flow 5 (Allocation, SAVES):</b> first Save with empty fields, then a real save with File Type, Location, Classification Tag and Rack / Row / Box,
+ *       giving "File Allocated Successfully". The new file is listed under Allocated.</li>
+ *   <li><b>Flow 6 (Update Allocation, SAVES):</b> the eye button; the Classification Tag is changed and Update is clicked.</li>
+ *   <li><b>Flow 7 (every tab):</b> Allocated, Requested, Transferred, Archive, File Status, CPT Code, Return, Deficiency Check List and Note.</li>
+ *   <li><b>Flow 8 (Request / Transfer / Return):</b> each opens its pop-up, or says the user has no right. Nothing is saved there.</li>
+ *   <li><b>Flow 9 (CPT Code, SAVES):</b> Save and Add with no code first, then a code is added and saved. The CPT Code tab shows it.</li>
+ *   <li><b>Flow 10 (Deficiency Check List, SAVES):</b> Save with nothing ticked first, then the first item is ticked with a Malay remark and saved.
+ *       The Deficiency Check List tab shows it.</li>
+ *   <li><b>Flow 11 (Note, SAVES):</b> Add with an empty note; then Add, Modify, Delete with no reason, Delete with a reason, and Deleted Notes.</li>
+ *   <li><b>Flow 12 (list row actions, SAVES):</b> Back to the list, then for the new file:
+ *       <ul>
+ *         <li>Scanning Status set to Yes, then Update, then the Scanning Status Log;</li>
+ *         <li>Patient Record History with and without a ticked row;</li>
+ *         <li>Investigation View;</li>
+ *         <li>File Movement History and the Pending File Return List.</li>
+ *       </ul></li>
+ *   <li><b>Flow 13 (File Linking):</b> Add with no file and Submit with nothing first. Then a generated text file is attached, with name, category,
+ *       notes and remarks, followed by Add, Submit and Close.</li>
+ *   <li><b>Flow 14 (Edit, then Archive, SAVES):</b> the row's Edit button, then the CPT Code tab with no row selected. Archive is tested in three
+ *       steps: answer NO, then YES with empty fields, then YES with a remark and reason, giving "File scrap successfully". The Archive tab lists the file.</li>
+ *   <li><b>Flow 15 (check):</b> back on the list, the file shows as Discard, and File Movement History shows the Allocated and Scrap moves.</li>
+ * </ol>
  *
- * <p><b>Read-only.</b> The {@code ReadOnlyScreen} write guard is installed before login and proven before the screen is touched.
- * Add, Edit, Scanning Status / Update, Scrap, Print, File Linking's Add / Submit and the Investigation View's Show are never clicked;
- * pop-ups are only opened, read and closed with x.</p>
+ * <p>Options:</p>
+ * <ul>
+ *   <li>{@code -Dmrd.newMrn=}: the patient who gets the new file. Default: the first patient in the Non Allocated List who has no file.</li>
+ *   <li>{@code -Dmrd.mrnOne=} (1000338068): a patient who has files, used for the search check.</li>
+ *   <li>{@code -Dmrd.fileType=} (Inpatient Case Notes) and {@code -Dmrd.location=} (Medical Records Store Room).</li>
+ *   <li>{@code -Dmrd.rack=} (Rack 1), {@code -Dmrd.row=} (ROW 1) and {@code -Dmrd.box=} (BOX 1).</li>
+ *   <li>{@code -Dmrd.cpt=} (MRDCPT01) and {@code -Dmrd.archiveReason=} (Test / Training Record). When the given value is not in the list,
+ *       the first entry is used.</li>
+ * </ul>
  *
- * <p>Known application issues are checked as such: an empty search shows no "No Records Found" message, and the Diagnosis label
- * appears twice. They are reported as APPLICATION DEFECT (known issue), not as automation failures.</p>
- *
- * <p>Data (override with -D): {@code mrd.mrnOne} 1000338068 (one file), {@code mrd.mrnTwo} ED000322 (two files),
- * {@code mrd.mrnNone} 1000338059 (no file), {@code mrd.mrnUnknown} 9999999999, {@code mrd.fileNo} FN-01-26-0434,
- * {@code mrd.from} 01/11/2026, {@code mrd.to} 27/11/2026.</p>
+ * <p>&#9888; Every run SAVES, for one patient with no file:</p>
+ * <ul>
+ *   <li>a new MRD file, its allocation update, a CPT code and a Deficiency Check List item;</li>
+ *   <li>a note, which is then modified and deleted;</li>
+ *   <li>Scanning Status set to Yes;</li>
+ *   <li>a File Linking upload attempt;</li>
+ *   <li>the file archived (Scrap).</li>
+ * </ul>
+ * <p>Request, Transfer and Return are only opened, never saved. No SMS or e-mail is sent.</p>
  *
  * <pre>
- *   mvn test "-Dtest=com.kpj.tests.AncillaryServices_page.MRD_page.MRD" -Ddevhis.postrun=off
+ *   mvn test "-Dtest=com.kpj.tests.AncillaryServices_page.MRD_page.MRD" "-Ddevhis.postrun=off"
+ *   report: test-output/reports/AncillaryServices_MRD_MRD.html
  * </pre>
  */
-public class MRD extends ReadOnlyScenarioTestBase<com.kpj.pages.AncillaryServices_page.MRD_page.MRD> {
+public class MRD extends DevHisBase {
 
-    private static final String MRN_ONE = System.getProperty("mrd.mrnOne", "1000338068");
-    private static final String MRN_TWO = System.getProperty("mrd.mrnTwo", "ED000322");
-    private static final String MRN_NONE = System.getProperty("mrd.mrnNone", "1000338059");
-    private static final String MRN_UNKNOWN = System.getProperty("mrd.mrnUnknown", "9999999999");
-    private static final String FILE_NO = System.getProperty("mrd.fileNo", "FN-01-26-0434");
-    private static final String FROM = System.getProperty("mrd.from", "01/11/2026");
-    private static final String TO = System.getProperty("mrd.to", "27/11/2026");
+    private final String mrnOne = System.getProperty("mrd.mrnOne", "1000338068");
+    private final String badMrn = System.getProperty("mrd.badMrn", "9999999999");
+    private final String wantedMrn = System.getProperty("mrd.newMrn", "").trim();
+    private final String fileType = System.getProperty("mrd.fileType", "Inpatient Case Notes");
+    private final String location = System.getProperty("mrd.location", "Medical Records Store Room");
+    private final String rack = System.getProperty("mrd.rack", "Rack 1");
+    private final String rowName = System.getProperty("mrd.row", "ROW 1");
+    private final String box = System.getProperty("mrd.box", "BOX 1");
+    private final String cpt = System.getProperty("mrd.cpt", "MRDCPT01");
+    private final String archiveReason = System.getProperty("mrd.archiveReason", "Test / Training Record");
+    private final String stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("ddMMHHmm"));
 
-    private static final List<String> GRID_COLUMNS = List.of("Edit", "EMR", "MRN", "Patient Name", "Is Deceased", "Medico Legal Case",
-            "Notifiable Disease Form", "File No.", "File Type", "Appointmentno", "File Linking", "Visit No.", "Diagnosis", "Scanning Status", "Update");
-    private static final String KNOWN = " (known issue)";
+    private final String tag = "Rekod Ujian Automasi " + stamp;
+    private final String tagUpdated = tag + " Dikemas Kini";
+    private final String note = "Fail disemak oleh unit rekod perubatan " + stamp;
+    private final String noteUpdated = note + " - dikemas kini";
+    private final String defRemark = "Diagnosis akhir belum ditulis";
+
+    private static final String[] TABS = {"Allocated", "Requested", "Transferred", "Archive", "File Status", "CPT Code", "Return", "Deficiency Check List", "Note"};
+
+    private com.kpj.pages.AncillaryServices_page.MRD_page.MRD mrd;
+    private final List<String> bugs = new ArrayList<>();
+    private String newMrn = "", fileNo = "", fileId = "";
 
     public MRD() { super("AncillaryServices_MRD_MRD"); }
 
-    @Override protected com.kpj.pages.AncillaryServices_page.MRD_page.MRD createScreen(Page page) {
-        return new com.kpj.pages.AncillaryServices_page.MRD_page.MRD(page);
-    }
-    @Override protected String reportTitle() { return "Ancillary Services - MRD - MRD File List (read-only)"; }
-    @Override protected String reportModule() { return "Ancillary Services > MRD > MRD"; }
-    @Override protected String reportNote() {
-        return "Read-only checks of the MRD file list. Write calls are aborted in the browser; Add, Edit, Scanning Status / Update, Scrap, "
-                + "Print and File Linking's Submit are never clicked. Known issues (no 'No Records Found' message, duplicate Diagnosis label) are "
-                + "reported as application defects.";
-    }
-    @Override protected String readOnlyNote() {
-        return "READ-ONLY - write calls aborted in the browser; no Add / Edit / Update / Scrap / Print; pop-ups only read and closed";
-    }
-    @Override protected String dataSummary() {
-        return "MRN " + MRN_ONE + " (one file), " + MRN_TWO + " (two files), " + MRN_NONE + " (no file), " + MRN_UNKNOWN + " (unknown); file " + FILE_NO;
+    public static void main(String[] args) {
+        MRD t = new MRD();
+        try { t.run(); } finally { t.stop(); }
     }
 
-    // ---- helpers --------------------------------------------------------------------------
+    @org.junit.jupiter.api.Test
+    void execute() { try { run(); } finally { stop(); } }
 
-    private com.kpj.pages.AncillaryServices_page.MRD_page.MRD m() { return screen; }
+    private static boolean has(String text, String part) { return text != null && text.toLowerCase().contains(part.toLowerCase()); }
+    private static boolean anyHas(List<String> rows, String part) { for (String r : rows) if (has(r, part)) return true; return false; }
+    private static String first(List<String> rows) { return rows.isEmpty() ? "(none)" : "\"" + (rows.get(0).length() > 160 ? rows.get(0).substring(0, 160) + "..." : rows.get(0)) + "\""; }
+    private static String quote(String m) { return m == null || m.isEmpty() ? "no message" : "\"" + m + "\""; }
 
-    private String[] freshScreen() {
-        return m().reopen() ? null : automationFailure("Ancillary Services > MRD > MRD did not open (at " + page.url() + ")");
+    private void bug(String text) { if (!bugs.contains(text)) bugs.add(text); }
+
+    /** Clear the captured messages, run the action, and return the write it caused (status 0 = none) plus the messages. */
+    private Object[] act(Runnable action, int writeWaitMs) {
+        mrd.clearCaptured();
+        int before = mrd.writeCount();
+        action.run();
+        var w = mrd.waitForWrite(before, writeWaitMs);
+        String m = mrd.messages(w.sent() ? 3000 : 2500);
+        return new Object[]{w, m};
     }
 
-    /** Fresh screen, MRN searched; null = searched (rows may be empty - the caller decides). */
-    private String[] searchedMrn(String mrn) {
-        String[] notOpen = freshScreen();
-        if (notOpen != null) return notOpen;
-        m().setMrn(mrn);
-        int status = m().search();
-        if (status == 0) return automationFailure("Search sent no request for MRN " + mrn + " (messages " + m().alerts() + ")");
-        if (status != 200) return defect("MRD file search answered HTTP " + status);
-        return null;
+    @Override
+    protected void body() {
+        meta("Ancillary Services - MRD (full workflow)", "Ancillary Services > MRD > MRD (#/MRDFileList, #/add-MRDFile, #/edit-MRDFile, #/FileLinking)",
+                "&#9888; SAVES: a new MRD file for one patient without a file (allocation, allocation update, CPT code, Deficiency Check List item, note add / modify / delete, "
+                        + "Scanning Status Yes, File Linking upload attempt, Archive). Request / Transfer / Return are only opened. No SMS or e-mail is sent.");
+
+        new LoginPage(page).login(BASE, USER, PASS);
+        mrd = new com.kpj.pages.AncillaryServices_page.MRD_page.MRD(page);
+        mrd.installMonitors();
+        page.waitForTimeout(1500);
+        String who = mrd.loggedInUser();
+        step("Login", USER + " login (falls back to other test accounts when it is refused)", "Authenticated; the dashboard with the navigation menu",
+                "Logged in as " + (who.isEmpty() ? "(user not shown)" : who), "PASS");
+
+        // ======================================================= Flow 1: open
+        boolean opened = mrd.open();
+        Map<String, Boolean> panel = mrd.presence(SEARCH_PANEL);
+        Map<String, Boolean> lists = mrd.presence(LIST_BUTTONS);
+        List<String> missing = new ArrayList<>();
+        panel.forEach((k, v) -> { if (!v) missing.add(k); });
+        lists.forEach((k, v) -> { if (!v) missing.add(k); });
+        step("Open MRD", "Ancillary Services > MRD > MRD", "The MRD file list with its search panel, Add and the list buttons",
+                opened ? "Opened; " + (missing.isEmpty() ? "all " + (panel.size() + lists.size()) + " controls shown" : "MISSING " + missing) : "Did NOT open (" + page.url() + ")",
+                opened && missing.isEmpty() ? "PASS" : "FAIL");
+        if (!opened) { addSummary("Result", "FAILED: the MRD screen was not reached"); return; }
+
+        // ======================================================= Flow 2: search panel
+        mrd.setMrn(mrnOne);
+        int st = mrd.search();
+        List<Map<String, String>> files = mrd.files();
+        boolean allMatch = !files.isEmpty() && files.stream().allMatch(f -> mrnOne.equals(f.get("mrno")));
+        step("Search by MRN", "MRN " + mrnOne + "; Search", "Only this patient's MRD files are listed",
+                "HTTP " + st + "; " + files.size() + " file(s)" + (files.isEmpty() ? "" : ", first " + files.get(0).get("fileno") + " " + files.get(0).get("patientname")),
+                allMatch ? "PASS" : (files.isEmpty() ? "WARN" : "FAIL"));
+
+        mrd.setMrn(badMrn);
+        st = mrd.search();
+        int none = mrd.files().size();
+        String m = String.join(" | ", mrd.alerts());
+        step("Search by an unknown MRN", "MRN " + badMrn + "; Search", "No file is listed and the screen says no records were found",
+                "HTTP " + st + "; " + none + " file(s); " + quote(m), none == 0 ? (m.isEmpty() ? "WARN" : "PASS") : "FAIL");
+        if (none == 0 && m.isEmpty()) bug("Search with no result shows an empty grid and no \"No Records Found\" message (minor).");
+
+        mrd.setMrn("");
+        boolean picked = mrd.pickPatientInSearchPopup(mrnOne);
+        String box1 = mrd.inputValue(MRN);
+        step("Search Patient pop-up", "Search Patient; MRN " + mrnOne + "; Search; Select", "The pop-up lists the patient and Select fills the MRN box",
+                (picked ? "Patient selected" : "No patient row to select") + "; MRN box \"" + box1 + "\"", picked && mrnOne.equals(box1) ? "PASS" : "FAIL");
+        mrd.dismissModals();
+
+        // ======================================================= Flow 3: patient without a file (MRD Non Allocated List)
+        mrd.setMrn("");
+        mrd.untickAllRows();
+        boolean naOpen = mrd.openPopup("nonallocatedlist()");
+        int naCount = naOpen ? mrd.waitNonAllocated(90000) : 0;
+        List<String> candidates = naOpen ? mrd.nonAllocatedMrns() : new ArrayList<>();
+        step("MRD Non Allocated List", "MRD Non Allocated List with no row ticked", "Patients with a visit but no MRD file are listed",
+                naOpen ? naCount + " patient(s); first " + (candidates.isEmpty() ? "(none)" : candidates.get(0)) : "The pop-up did not open", naOpen && naCount > 0 ? "PASS" : "FAIL");
+
+        if (naOpen) {
+            mrd.hookPrint();
+            mrd.clearCaptured();
+            mrd.click(NON_ALLOCATED_PRINT);
+            page.waitForTimeout(2500);
+            int prints = mrd.printCalls();
+            List<String> urls = mrd.openedUrls();
+            boolean stillOpen = mrd.modalShown(NON_ALLOCATED_MODAL);
+            boolean printed = prints > 0 || !urls.isEmpty();
+            step("Non Allocated List - Print", "Print in the MRD Non Allocated List", "The list is printed (print dialog or report)",
+                    printed ? "Print started (" + prints + " print call(s), " + urls.size() + " report URL(s))" : "Nothing printed; the pop-up " + (stillOpen ? "stayed open" : "just closed"),
+                    printed ? "PASS" : "FAIL");
+            if (!printed) bug("MRD Non Allocated List: Print does nothing (printlist() is not defined); it only closes the pop-up.");
+            if (mrd.modalShown(NON_ALLOCATED_MODAL)) mrd.closePopup();
+        }
+
+        if (!wantedMrn.isEmpty()) candidates.add(0, wantedMrn);
+        for (int i = 0; i < candidates.size() && i < 8 && newMrn.isEmpty(); i++) {
+            String c = candidates.get(i);
+            mrd.setMrn(c);
+            mrd.search();
+            if (mrd.files().isEmpty()) newMrn = c;
+        }
+        step("Choose a patient without a file", wantedMrn.isEmpty() ? "First Non Allocated patient whose MRN search lists no file" : "-Dmrd.newMrn=" + wantedMrn,
+                "A patient with no MRD file", newMrn.isEmpty() ? "No candidate without a file" : "MRN " + newMrn + " (no MRD file listed)", newMrn.isEmpty() ? "FAIL" : "PASS");
+        if (newMrn.isEmpty()) { addSummary("Result", "BLOCKED: no patient without an MRD file (use -Dmrd.newMrn)"); finish(); return; }
+
+        // ======================================================= Flow 4: Add
+        mrd.clearCaptured();
+        mrd.click(ADD);
+        boolean addOpen = mrd.waitFileScreen(60000);
+        step("Add MRD File", "Add on the MRD list", "The MRD File screen opens (#/add-MRDFile) with Find Patient, Allocation and the tabs",
+                addOpen ? "Opened " + mrd.route() + "; tabs " + mrd.fileTabs() : "Did NOT open (" + mrd.route() + ")", addOpen && mrd.route().contains(ADD_ROUTE) ? "PASS" : "FAIL");
+        if (!addOpen) { addSummary("Result", "FAILED: the MRD File screen did not open"); finish(); return; }
+
+        page.waitForTimeout(1500);
+        boolean mrdUser = mrd.isMrdUser();
+        who = mrd.loggedInUser();
+        step("Logged-in user is an MRD user", "Allocation and Archive are shown only to MRD users", "Allocation and Archive buttons shown",
+                mrdUser ? "MRD user (" + who + ")" : who + " is NOT an MRD user: Allocation and Archive are hidden", mrdUser ? "PASS" : "BLOCKED");
+        if (!mrdUser) {
+            addSummary("Result", "BLOCKED: the logged-in user (" + who + ") has no MRD rights. Run with an MRD user: -Ddevhis.user=... -Ddevhis.pass=...");
+            finish();
+            return;
+        }
+
+        mrd.clearCaptured();
+        mrd.click(ALLOCATION);
+        m = mrd.messages(3000);
+        boolean dtlsOpened = mrd.modalShown(DTLS_MODAL);
+        step("Allocation with no patient", "Allocation before any patient is found", "\"Please Select Patient!\" and no Allocation pop-up",
+                quote(m) + (dtlsOpened ? "; the Allocation pop-up opened" : ""), has(m, "Select Patient") && !dtlsOpened ? "PASS" : "FAIL");
+        if (dtlsOpened) mrd.closeModal(DTLS_MODAL);
+
+        mrd.clearCaptured();
+        boolean badFound = mrd.filePatient(badMrn);
+        m = mrd.messages(3000);
+        step("Find Patient with a wrong MRN", "MRN " + badMrn + "; Find Patient", "\"Patient Not Found\" and no patient loaded",
+                quote(m) + "; patient " + (badFound ? "LOADED" : "not loaded"), has(m, "Not Found") && !badFound ? "PASS" : "FAIL");
+
+        mrd.clearCaptured();
+        boolean found = mrd.filePatient(newMrn);
+        Object patientId = mrd.fileModel("MRD.patientid"), visitId = mrd.fileModel("MRD.visitadmid");
+        String banner = mrd.patientBanner().replaceAll("\\s+", " ");
+        if (banner.length() > 140) banner = banner.substring(0, 140);
+        int existing = mrd.allocated().size();
+        step("Find Patient", "MRN " + newMrn + "; Find Patient", "The patient is loaded with no allocated file",
+                found ? "Patient id " + patientId + ", visit " + visitId + "; " + existing + " allocated file(s); " + (banner.isEmpty() ? "" : "\"" + banner + "\"")
+                        : "Patient NOT loaded; " + quote(mrd.messages(500)), found && existing == 0 ? "PASS" : "FAIL");
+        if (!found) { addSummary("Result", "FAILED: patient " + newMrn + " could not be loaded"); finish(); return; }
+
+        // ======================================================= Flow 5: Allocation (SAVES)
+        mrd.clearCaptured();
+        mrd.click(ALLOCATION);
+        boolean dtls = mrd.waitModal(DTLS_MODAL, true, 8000);
+        step("Allocation pop-up", "Allocation", "The pop-up shows Patient Name, File Type, Patient Type, Allocation Location, Classification Tag, Rack, Row, Box, Version No",
+                dtls ? "Opened; Patient \"" + mrd.shown(DTLS_MODAL + " [ng-model='MRDAllocation.name']") + "\", Patient Type \"" + mrd.shown("select[ng-model='MRDAllocation.mrdpatienttypeid']")
+                        + "\", Version No \"" + mrd.shown(DTLS_MODAL + " [ng-model='MRDAllocation.VersionNo']") + "\"" : "Did NOT open; " + quote(mrd.messages(500)), dtls ? "PASS" : "FAIL");
+        if (!dtls) { addSummary("Result", "FAILED: the Allocation pop-up did not open"); finish(); return; }
+
+        Object[] r = act(() -> mrd.click(DTLS_SAVE), 2500);
+        var w = (com.kpj.pages.AncillaryServices_page.MRD_page.MRD.Write) r[0];
+        m = (String) r[1];
+        step("Allocation - Save with empty fields", "Save with File Type and Allocation Location empty", "\"Please fill all fields!\" and nothing saved",
+                quote(m) + "; " + w, has(m, "fill all fields") && !w.sent() ? "PASS" : "FAIL");
+        if (!mrd.modalShown(DTLS_MODAL)) { mrd.click(ALLOCATION); mrd.waitModal(DTLS_MODAL, true, 8000); }
+
+        String ftShown = mrd.pickSelect2OrFirst(DTLS_FILE_TYPE, fileType);
+        String locShown = mrd.pickSelect2OrFirst(DTLS_LOCATION, location);
+        mrd.type(DTLS_TAG, tag);
+        String rackShown = mrd.pickSelect2OrFirst(DTLS_RACK, rack);
+        String rowShown = mrd.pickSelect2OrFirst(DTLS_ROW, rowName);
+        String boxShown = mrd.pickSelect2OrFirst(DTLS_BOX, box);
+        r = act(() -> mrd.click(DTLS_SAVE), 20000);
+        w = (com.kpj.pages.AncillaryServices_page.MRD_page.MRD.Write) r[0];
+        m = (String) r[1];
+        page.waitForTimeout(1500);
+        List<Map<String, String>> alloc = mrd.allocated();
+        Map<String, String> mine = alloc.isEmpty() ? null : alloc.get(0);
+        for (Map<String, String> a : alloc) if (has(a.get("classificationtag"), stamp)) mine = a;
+        if (mine != null) { fileNo = mine.get("fileno"); fileId = mine.get("id"); }
+        boolean saved = has(m, "Allocated Successfully") && mine != null;
+        step("Allocation - Save", "File Type \"" + ftShown + "\", Location \"" + locShown + "\", Tag \"" + tag + "\", Rack \"" + rackShown + "\", Row \"" + rowShown + "\", Box \"" + boxShown + "\"; Save",
+                "\"File Allocated Successfully.\" and the new file under Allocated",
+                quote(m) + "; " + w + (mine == null ? "; NO file under Allocated" : "; file " + fileNo + " (id " + fileId + "), " + mine.get("filetype") + " / " + mine.get("storageallocation")
+                        + ", Version " + mine.get("VersionNo") + ", Validate Till " + mine.get("validatetill")), saved ? "PASS" : "FAIL");
+        if (mrd.modalShown(DTLS_MODAL)) mrd.closeModal(DTLS_MODAL);
+        if (fileNo.isEmpty()) { addSummary("Result", "FAILED: no MRD file was created"); finish(); return; }
+
+        String sentVisit = w.field("visitadmid");
+        String keptVisit = mine.get("visitadmid");
+        boolean visitKept = !keptVisit.isEmpty() && !"0".equals(keptVisit);
+        step("Allocation keeps the visit", "Visit sent with the allocation compared with the visit stored on the file", "The file keeps the patient's visit (Episode No.)",
+                "Sent visit " + (sentVisit.isEmpty() ? String.valueOf(visitId) : sentVisit) + "; stored visit " + (keptVisit.isEmpty() ? "(empty)" : keptVisit),
+                visitKept ? "PASS" : "FAIL");
+        if (!visitKept) bug("Allocation saves the file with visit 0 although the visit is sent, so Investigation View is blocked and Episode No. shows N/A (major).");
+
+        // ======================================================= Flow 6: Update Allocation (SAVES)
+        mrd.clickUpdateAllocation(fileNo);
+        int clicks = 1;
+        boolean upOpen = mrd.waitModal(DTLS_MODAL, true, 4000);
+        if (!upOpen) { mrd.clickUpdateAllocation(fileNo); clicks = 2; upOpen = mrd.waitModal(DTLS_MODAL, true, 4000); }
+        step("Update Allocation (eye)", "The eye button of file " + fileNo, "The Allocation pop-up opens on the first click, in update mode",
+                upOpen ? "Opened after " + clicks + " click(s); Tag \"" + mrd.shown(DTLS_TAG) + "\"" : "Did NOT open after 2 clicks", upOpen && clicks == 1 ? "PASS" : "FAIL");
+        if (clicks > 1) bug("Update Allocation needs two clicks after a save (the save hides the pop-up with $('#mrdDtls').hide()).");
+        if (upOpen) {
+            mrd.type(DTLS_TAG, tagUpdated);
+            r = act(() -> mrd.click(DTLS_SAVE), 20000);
+            w = (com.kpj.pages.AncillaryServices_page.MRD_page.MRD.Write) r[0];
+            m = (String) r[1];
+            page.waitForTimeout(1200);
+            String nowTag = "";
+            for (Map<String, String> a : mrd.allocated()) if (fileNo.equals(a.get("fileno"))) nowTag = a.get("classificationtag");
+            step("Update Allocation - Update", "Classification Tag \"" + tagUpdated + "\"; Update", "\"File Allocation Update Successfully\" and the new tag on the file",
+                    quote(m) + "; " + w + "; tag now \"" + nowTag + "\"", has(m, "Update Successfully") && tagUpdated.equals(nowTag) ? "PASS" : "FAIL");
+            if (mrd.modalShown(DTLS_MODAL)) mrd.closeModal(DTLS_MODAL);
+        }
+
+        // ======================================================= Flow 7: every tab
+        mrd.selectAllocated(fileNo);
+        for (String t : TABS) {
+            String pane = mrd.openFileTab(t);
+            List<String> rows = mrd.activePaneRows();
+            step("Tab: " + t, "Open the " + t + " tab of patient " + newMrn, "The tab opens with its list",
+                    pane.isEmpty() ? "The tab did NOT open" : "Pane #" + pane + "; " + rows.size() + " row(s); first " + first(rows), pane.isEmpty() ? "FAIL" : "PASS");
+        }
+        mrd.openFileTab("Allocated");
+        mrd.selectAllocated(fileNo);
+
+        // ======================================================= Flow 8: Request / Transfer / Return
+        String[][] moves = {{"Request", REQUEST, "#mrdReqst"}, {"Transfer", TRANSFER, "#mrdIssue"}, {"Return", RETURN, "#mrdReturn"}};
+        for (String[] mv : moves) {
+            mrd.selectAllocated(fileNo);
+            mrd.clearCaptured();
+            mrd.click(mv[1]);
+            m = mrd.messages(3000);
+            boolean popup = mrd.waitModal(mv[2], true, 3000);
+            boolean noRight = has(m, "permission");
+            step(mv[0], mv[0] + " with file " + fileNo + " selected", "The " + mv[0] + " pop-up opens, or the screen says the user has no right (nothing is saved here)",
+                    (popup ? "The pop-up opened (closed again without saving)" : "No pop-up") + "; " + quote(m) + (noRight ? " (user right, not a bug)" : ""),
+                    popup || noRight || !m.isEmpty() ? "PASS" : "FAIL");
+            if (popup) mrd.closeModal(mv[2]);
+        }
+
+        // ======================================================= Flow 9: CPT Code (SAVES)
+        mrd.selectAllocated(fileNo);
+        mrd.clearCaptured();
+        mrd.click(CPT_BUTTON);
+        boolean cptOpen = mrd.waitModal(CPT_MODAL, true, 8000);
+        step("CPT Code pop-up", "CPT Code with file " + fileNo + " selected", "The CPT Code pop-up opens", cptOpen ? "Opened" : "Did NOT open; " + quote(mrd.messages(500)), cptOpen ? "PASS" : "FAIL");
+        List<String> cptSelected = new ArrayList<>();
+        if (cptOpen) {
+            r = act(() -> mrd.click(CPT_SAVE), 2500);
+            w = (com.kpj.pages.AncillaryServices_page.MRD_page.MRD.Write) r[0];
+            m = (String) r[1];
+            step("CPT Code - Save with no code", "Save with no CPT code added", "\"Please Select CPTCode!\" and nothing saved", quote(m) + "; " + w,
+                    has(m, "CPT") && !w.sent() ? "PASS" : "FAIL");
+            if (!mrd.modalShown(CPT_MODAL)) { mrd.selectAllocated(fileNo); mrd.click(CPT_BUTTON); mrd.waitModal(CPT_MODAL, true, 8000); }
+
+            mrd.clearCaptured();
+            mrd.click(CPT_ADD);
+            m = mrd.messages(2500);
+            step("CPT Code - Add with no code", "Add with no CPT code picked", "\"Please Select CPTCode!\"", quote(m), has(m, "CPT") ? "PASS" : "FAIL");
+
+            String code = mrd.pickSelect2OrFirst(CPT_SELECT, cpt);
+            mrd.clearCaptured();
+            mrd.click(CPT_ADD);
+            List<String> added = mrd.rowsOf(CPT_MODAL);
+            String codeKey = code.split("[\\s-]+")[0];
+            step("CPT Code - Add", "Pick \"" + code + "\"; Add", "The code is added to the pop-up's list", added.size() + " row(s); first " + first(added),
+                    !code.isEmpty() && anyHas(added, codeKey) ? "PASS" : "FAIL");
+
+            r = act(() -> mrd.click(CPT_SAVE), 20000);
+            w = (com.kpj.pages.AncillaryServices_page.MRD_page.MRD.Write) r[0];
+            m = (String) r[1];
+            step("CPT Code - Save", "Save", "\"CptCode List Saved successfully.\"", quote(m) + "; " + w, has(m, "Saved successfully") && w.sent() ? "PASS" : "FAIL");
+            if (mrd.modalShown(CPT_MODAL)) mrd.closeModal(CPT_MODAL);
+
+            mrd.selectAllocated(fileNo);
+            mrd.openFileTab("CPT Code");
+            cptSelected = mrd.activePaneRows();
+            step("CPT Code tab", "CPT Code tab with file " + fileNo + " selected", "The saved code is listed for this file",
+                    cptSelected.size() + " row(s); " + cptSelected, anyHas(cptSelected, codeKey) ? "PASS" : "FAIL");
+            mrd.openFileTab("Allocated");
+        }
+
+        // ======================================================= Flow 10: Deficiency Check List (SAVES)
+        mrd.selectAllocated(fileNo);
+        mrd.clearCaptured();
+        mrd.click(DEF_BUTTON);
+        boolean defOpen = mrd.waitModal(DEF_MODAL, true, 8000);
+        int items = defOpen ? mrd.rowsOf(DEF_MODAL).size() : 0;
+        step("Deficiency Check List pop-up", "Deficiency Check List with file " + fileNo + " selected", "The checklist opens with its items",
+                defOpen ? items + " item(s)" : "Did NOT open; " + quote(mrd.messages(500)), defOpen && items > 0 ? "PASS" : "FAIL");
+        if (defOpen) {
+            r = act(() -> mrd.click(DEF_SAVE), 4000);
+            w = (com.kpj.pages.AncillaryServices_page.MRD_page.MRD.Write) r[0];
+            m = (String) r[1];
+            step("Deficiency Check List - Save with nothing ticked", "Save with no item ticked", "The screen asks for an item and nothing is saved",
+                    quote(m) + "; " + w, !w.sent() ? "PASS" : "WARN");
+            if (w.sent()) bug("Deficiency Check List: Save with nothing ticked still sends a save (" + w + ").");
+            if (!mrd.modalShown(DEF_MODAL)) { mrd.selectAllocated(fileNo); mrd.click(DEF_BUTTON); mrd.waitModal(DEF_MODAL, true, 8000); }
+
+            String item = mrd.tickFirstDeficiency(defRemark);
+            r = act(() -> mrd.click(DEF_SAVE), 20000);
+            w = (com.kpj.pages.AncillaryServices_page.MRD_page.MRD.Write) r[0];
+            m = (String) r[1];
+            step("Deficiency Check List - Save", "Tick \"" + (item.length() > 80 ? item.substring(0, 80) : item) + "\", remark \"" + defRemark + "\"; Save",
+                    "\"Deficiency CheckList Saved successfully.\"", quote(m) + "; " + w, has(m, "Saved successfully") && w.sent() ? "PASS" : "FAIL");
+            if (mrd.modalShown(DEF_MODAL)) mrd.closeModal(DEF_MODAL);
+
+            mrd.selectAllocated(fileNo);
+            mrd.openFileTab("Deficiency Check List");
+            List<String> defRows = mrd.activePaneRows();
+            String defRow = "";
+            for (String d : defRows) if (has(d, defRemark)) defRow = d;
+            boolean badTime = defRow.matches(".*\\b(1[3-9]|2[0-3]):\\d{2}\\s*(AM|PM).*");
+            step("Deficiency Check List tab", "Deficiency Check List tab", "The ticked item with its remark and a correct date / time",
+                    defRow.isEmpty() ? "Remark NOT listed (" + defRows.size() + " row(s))" : "\"" + defRow + "\"" + (badTime ? " (24-hour time with AM/PM)" : ""),
+                    defRow.isEmpty() ? "FAIL" : (badTime ? "WARN" : "PASS"));
+            if (badTime) bug("Deficiency Check List tab shows a 24-hour time with AM/PM, e.g. \"18:20 PM\" (minor).");
+        }
+
+        // ======================================================= Flow 11: Note (SAVES)
+        mrd.openFileTab("Note");
+        mrd.type(NOTE_BOX, "");
+        r = act(() -> mrd.click(NOTE_ADD), 2500);
+        w = (com.kpj.pages.AncillaryServices_page.MRD_page.MRD.Write) r[0];
+        m = (String) r[1];
+        step("Note - Add with an empty note", "Note empty; Add", "\"Please Enter Note!\" and nothing saved", quote(m) + "; " + w, has(m, "Enter Note") && !w.sent() ? "PASS" : "FAIL");
+
+        mrd.type(NOTE_BOX, note);
+        r = act(() -> mrd.click(NOTE_ADD), 20000);
+        w = (com.kpj.pages.AncillaryServices_page.MRD_page.MRD.Write) r[0];
+        m = (String) r[1];
+        List<String> notes = mrd.activePaneRows();
+        step("Note - Add", "Note \"" + note + "\"; Add", "\"Note Saved Successfully\" and the note listed",
+                quote(m) + "; " + w + "; " + (anyHas(notes, note) ? "listed" : "NOT listed"), has(m, "Saved Successfully") && anyHas(notes, note) ? "PASS" : "FAIL");
+
+        boolean sel = mrd.selectNote(note);
+        boolean modifyOn = sel && !mrd.disabled(NOTE_MODIFY);
+        if (modifyOn) {
+            mrd.type(NOTE_BOX, noteUpdated);
+            r = act(() -> mrd.click(NOTE_MODIFY), 20000);
+            w = (com.kpj.pages.AncillaryServices_page.MRD_page.MRD.Write) r[0];
+            m = (String) r[1];
+            notes = mrd.activePaneRows();
+        }
+        step("Note - Modify", "Click the note; change it to \"" + noteUpdated + "\"; Modify", "\"Note Updated Successfully\" and the changed note listed",
+                !modifyOn ? "Modify did not become available after clicking the note" : quote(m) + "; " + w + "; " + (anyHas(notes, noteUpdated) ? "listed" : "NOT listed"),
+                modifyOn && has(m, "Updated Successfully") && anyHas(notes, noteUpdated) ? "PASS" : "FAIL");
+        String current = anyHas(notes, noteUpdated) ? noteUpdated : note;
+
+        mrd.deleteNote(current);
+        boolean delOpen = mrd.waitModal(NOTE_DELETE_MODAL, true, 6000);
+        if (delOpen) {
+            r = act(() -> mrd.click(NOTE_CONFIRM_DELETE), 2500);
+            w = (com.kpj.pages.AncillaryServices_page.MRD_page.MRD.Write) r[0];
+            m = (String) r[1];
+            step("Note - Delete with no reason", "Delete; reason empty; Delete", "\"A reason is required to delete the note\" and nothing deleted",
+                    quote(m) + "; " + w, has(m, "reason is required") && !w.sent() ? "PASS" : "FAIL");
+            if (!mrd.modalShown(NOTE_DELETE_MODAL)) { mrd.deleteNote(current); mrd.waitModal(NOTE_DELETE_MODAL, true, 6000); }
+            mrd.type(NOTE_REASON, "Nota ujian dipadam");
+            r = act(() -> mrd.click(NOTE_CONFIRM_DELETE), 20000);
+            w = (com.kpj.pages.AncillaryServices_page.MRD_page.MRD.Write) r[0];
+            m = (String) r[1];
+            notes = mrd.activePaneRows();
+            step("Note - Delete", "Reason \"Nota ujian dipadam\"; Delete", "\"Note Deleted Successfully\" and the note no longer listed",
+                    quote(m) + "; " + w + "; " + (anyHas(notes, note) ? "STILL listed" : "removed"), has(m, "Deleted Successfully") && !anyHas(notes, note) ? "PASS" : "FAIL");
+            if (mrd.modalShown(NOTE_DELETE_MODAL)) mrd.closeModal(NOTE_DELETE_MODAL);
+        } else {
+            step("Note - Delete", "Delete on the note row", "The delete-reason pop-up opens", "Did NOT open; " + quote(mrd.messages(500)), "FAIL");
+        }
+
+        mrd.click(NOTE_DELETED_LIST);
+        boolean dnOpen = mrd.waitModal(DELETED_NOTES_MODAL, true, 6000);
+        List<String> deleted = dnOpen ? mrd.rowsOf(DELETED_NOTES_MODAL) : new ArrayList<>();
+        step("Deleted Notes", "Deleted Notes", "The deleted note with its reason", dnOpen ? deleted.size() + " row(s); " + (anyHas(deleted, note) ? "the note is listed" : "the note is NOT listed") : "Did NOT open",
+                dnOpen && anyHas(deleted, note) && anyHas(deleted, "Nota ujian dipadam") ? "PASS" : "FAIL");
+        if (dnOpen) mrd.closeModal(DELETED_NOTES_MODAL);
+
+        // ======================================================= Flow 12: back to the list; row actions (SAVES Scanning Status)
+        mrd.openFileTab("Allocated");
+        mrd.click(BACK);
+        boolean back = mrd.open();
+        mrd.setMrn(newMrn);
+        mrd.search();
+        int idx = mrd.gridIndexOf(fileNo);
+        step("Back to the list", "Back; MRN " + newMrn + "; Search", "The MRD list shows the new file", back && idx >= 0 ? "File " + fileNo + " listed (row " + (idx + 1) + ")" : "File NOT listed",
+                back && idx >= 0 ? "PASS" : "FAIL");
+
+        if (idx >= 0) {
+            boolean updOff = mrd.rowUpdateDisabled(idx);
+            mrd.setRowScanning(idx, "1");
+            boolean updOn = !mrd.rowUpdateDisabled(idx);
+            final int row = idx;
+            r = act(() -> mrd.clickRowControl(ROW_UPDATE, row), 20000);
+            w = (com.kpj.pages.AncillaryServices_page.MRD_page.MRD.Write) r[0];
+            m = (String) r[1];
+            page.waitForTimeout(1500);
+            idx = mrd.gridIndexOf(fileNo);
+            String scan = idx >= 0 ? mrd.rowScanningShown(idx) : "?";
+            step("Scanning Status - Update", "Update is off until the status changes; Scanning Status Yes; Update", "\"Scanning Status Updated Successfully.\" and the row shows Yes",
+                    "Update " + (updOff ? "off" : "ON") + " before, " + (updOn ? "on" : "OFF") + " after the change; " + quote(m) + "; " + w + "; row shows \"" + scan + "\"",
+                    updOff && updOn && has(m, "Updated Successfully") && "Yes".equals(scan) ? "PASS" : "FAIL");
+
+            if (idx >= 0) {
+                mrd.clickRowControl(ROW_SCAN_LOG, idx);
+                boolean logOpen = mrd.waitModal(SCAN_LOG_MODAL, true, 8000);
+                page.waitForTimeout(1500);
+                List<String> log = logOpen ? mrd.rowsOf(SCAN_LOG_MODAL) : new ArrayList<>();
+                step("Scanning Status Log", "Scanning Status Log of file " + fileNo, "The change to Yes with user and time",
+                        logOpen ? log.size() + " row(s); first " + first(log) : "Did NOT open", logOpen && anyHas(log, "Yes") ? "PASS" : "FAIL");
+                if (logOpen) mrd.closeModal(SCAN_LOG_MODAL);
+            }
+
+            mrd.untickAllRows();
+            mrd.clearCaptured();
+            mrd.click(RECORD_HISTORY);
+            m = mrd.messages(3000);
+            step("Patient Record History with no row ticked", "Patient Record History", "\"Please Select Patient!\"", quote(m), has(m, "Select") ? "PASS" : "FAIL");
+            mrd.dismissModals();
+
+            idx = mrd.gridIndexOf(fileNo);
+            mrd.tickGridRow(idx);
+            mrd.clearCaptured();
+            mrd.click(RECORD_HISTORY);
+            m = mrd.messages(3000);
+            boolean histOpen = mrd.openModals() > 0 || !mrd.route().contains(ROUTE);
+            step("Patient Record History", "Tick file " + fileNo + "; Patient Record History", "The patient's record history, or a message that the user has no right",
+                    (histOpen ? "Opened" : "No pop-up") + "; " + quote(m) + (has(m, "right") ? " (user right, not a bug)" : ""), histOpen || has(m, "right") ? "PASS" : "FAIL");
+            if (!mrd.route().contains(ROUTE)) mrd.open();
+            mrd.dismissModals();
+
+            idx = mrd.gridIndexOf(fileNo);
+            if (mrd.selectedGridRows() != 1) { mrd.untickAllRows(); mrd.tickGridRow(idx); }
+            mrd.clearCaptured();
+            mrd.clickNg("ViewInvestigation()");
+            m = mrd.messages(3000);
+            boolean invOpen = mrd.openModals() > 0;
+            step("Investigation View", "Tick file " + fileNo + "; Investigation View", "The Investigation View of the file's visit opens",
+                    (invOpen ? "Opened" : "Did NOT open") + "; " + quote(m), invOpen ? "PASS" : "FAIL");
+            if (!invOpen && has(m, "Select MRD Record")) bug("Investigation View says \"Please Select MRD Record from the List!\" with the row ticked, because the file is stored with visit 0.");
+            mrd.closePopup();
+            mrd.dismissModals();
+
+            mrd.untickAllRows();
+            boolean fmOpen = mrd.openPopup("openFileMovementHistory()");
+            if (fmOpen) mrd.fileMovementFilterByMrn(newMrn);
+            List<String> moved = fmOpen ? mrd.modalRows(FILE_MOVEMENT_MODAL) : new ArrayList<>();
+            boolean allocatedMove = false;
+            for (String mv : moved) if (has(mv, fileNo) && has(mv, "Allocat")) allocatedMove = true;
+            step("File Movement History", "File Movement History; MRN " + newMrn + "; Find Patient", "The new file's Allocated move is listed",
+                    fmOpen ? moved.size() + " row(s); " + (allocatedMove ? "Allocated move of " + fileNo + " listed" : "no Allocated move of " + fileNo) : "Did NOT open",
+                    fmOpen && allocatedMove ? "PASS" : "FAIL");
+            mrd.closePopup();
+
+            boolean prOpen = mrd.openPopup("fnOpenPendingFileReturnList()");
+            List<String> pend = prOpen ? mrd.modalRows(PENDING_RETURN_MODAL) : new ArrayList<>();
+            boolean rawKey = anyHas(pend, "NoRecordsFound");
+            step("Pending File Return List", "Pending File Return List", "Files waiting to be returned, or a readable \"No records found\"",
+                    prOpen ? pend.size() + " row(s); first " + first(pend) : "Did NOT open", prOpen ? (rawKey ? "WARN" : "PASS") : "FAIL");
+            if (rawKey) bug("Pending File Return List shows the raw resource key \"NoRecordsFound\" instead of a message (minor).");
+            mrd.closePopup();
+
+            // ======================================================= Flow 13: File Linking
+            idx = mrd.gridIndexOf(fileNo);
+            mrd.untickAllRows();
+            mrd.tickGridRow(idx);
+            mrd.clearCaptured();
+            mrd.clickRowControl(ROW_FILE_LINKING, idx);
+            boolean linkOpen = mrd.waitLinkScreen(60000);
+            step("File Linking", "Tick file " + fileNo + "; File Linking", "The File Linking screen opens (#/FileLinking)",
+                    linkOpen ? "Opened " + mrd.route() : "Did NOT open; " + quote(mrd.messages(500)), linkOpen ? "PASS" : "FAIL");
+            if (linkOpen) {
+                r = act(() -> mrd.click(LINK_ADD), 2000);
+                m = (String) r[1];
+                step("File Linking - Add with no file", "Add with no file chosen", "\"Please Select File!\"", quote(m), has(m, "Select File") ? "PASS" : "FAIL");
+
+                if (!mrd.disabled(LINK_SUBMIT)) {
+                    r = act(() -> mrd.click(LINK_SUBMIT), 3000);
+                    w = (com.kpj.pages.AncillaryServices_page.MRD_page.MRD.Write) r[0];
+                    m = (String) r[1];
+                    step("File Linking - Submit with nothing added", "Submit with no file added", "A message that a file must be added, and nothing saved",
+                            quote(m) + "; " + w, !w.sent() ? (m.isEmpty() ? "WARN" : "PASS") : "FAIL");
+                    if (m.isEmpty()) bug("File Linking: Submit with nothing added gives no message (minor).");
+                }
+
+                Path tmp = null;
+                try {
+                    tmp = Files.createTempFile("mrd_file_link_", ".txt");
+                    Files.write(tmp, ("Ujian automasi MRD - dokumen pautan fail " + stamp).getBytes(StandardCharsets.UTF_8));
+                } catch (Exception e) { tmp = null; }
+                if (tmp != null) {
+                    String linkName = "Dokumen Ujian MRD " + stamp;
+                    mrd.attachFile(tmp);
+                    mrd.type(LINK_NAME, linkName);
+                    String cat = mrd.pickSelect2OrFirst(LINK_CATEGORY, "OPD Record");
+                    if (mrd.visible(LINK_NOTES)) mrd.type(LINK_NOTES, "Nota ujian automasi");
+                    if (mrd.visible(LINK_REMARKS)) mrd.type(LINK_REMARKS, "Catatan ujian automasi");
+                    mrd.clearCaptured();
+                    mrd.click(LINK_ADD);
+                    m = mrd.messages(2000);
+                    List<String> links = mrd.linkRows();
+                    step("File Linking - Add", "File " + tmp.getFileName() + ", name \"" + linkName + "\", category \"" + cat + "\", notes, remarks; Add",
+                            "The file is added to the list", links.size() + " row(s); " + (anyHas(links, linkName) || anyHas(links, "mrd_file_link") ? "added" : "NOT added") + "; " + quote(m),
+                            anyHas(links, linkName) || anyHas(links, "mrd_file_link") ? "PASS" : "FAIL");
+
+                    r = act(() -> mrd.click(LINK_SUBMIT), 40000);
+                    w = (com.kpj.pages.AncillaryServices_page.MRD_page.MRD.Write) r[0];
+                    m = (String) r[1];
+                    if (m.isEmpty()) m = mrd.messages(8000);
+                    boolean uploadFailed = has(m, "Error") || has(m, "fail") || (w.sent() && w.status >= 400);
+                    step("File Linking - Submit", "Submit", "The file is uploaded and linked to the patient's record",
+                            quote(m) + "; " + w, !uploadFailed && w.sent() ? "PASS" : "FAIL");
+                    if (uploadFailed) bug("File Linking: Submit fails to upload the file to the file server (" + (m.isEmpty() ? w.toString() : m) + "); nothing is linked (major).");
+                    try { Files.deleteIfExists(tmp); } catch (Exception ignore) { }
+                }
+                mrd.click(LINK_CLOSE);
+                page.waitForTimeout(1500);
+                step("File Linking - Close", "Close", "Back on the MRD list", mrd.route(), mrd.route().contains(ROUTE) ? "PASS" : "FAIL");
+            }
+        }
+
+        // ======================================================= Flow 14: Edit -> CPT tab with no row -> Archive (SAVES)
+        mrd.open();
+        mrd.setMrn(newMrn);
+        mrd.search();
+        idx = mrd.gridIndexOf(fileNo);
+        boolean editOpen = false;
+        if (idx >= 0) {
+            mrd.clickRowControl(ROW_EDIT, idx);
+            editOpen = mrd.waitFileScreen(60000);
+        }
+        boolean listed = false;
+        for (Map<String, String> a : mrd.allocated()) if (fileNo.equals(a.get("fileno"))) listed = true;
+        step("Edit", "Edit on file " + fileNo, "The MRD File screen opens (#/edit-MRDFile/" + fileId + ") with the patient and the file",
+                editOpen ? mrd.route() + "; MRN \"" + mrd.shown(FILE_MRN) + "\"; file " + (listed ? "listed" : "NOT listed") : "Did NOT open",
+                editOpen && listed && mrd.route().contains(EDIT_ROUTE) ? "PASS" : "FAIL");
+        if (!editOpen) { finish(); return; }
+
+        mrd.openFileTab("CPT Code");
+        List<String> cptNoRow = mrd.activePaneRows();
+        boolean sameCpt = cptNoRow.size() == cptSelected.size();
+        step("CPT Code tab with no file selected", "Open the CPT Code tab before selecting a file", "Only this patient's codes (or none)",
+                cptNoRow.size() + " row(s) " + cptNoRow + " (with the file selected: " + cptSelected.size() + ")", sameCpt || cptNoRow.isEmpty() ? "PASS" : "FAIL");
+        if (!sameCpt && !cptNoRow.isEmpty()) bug("CPT Code tab with no file selected lists codes that are not this file's (it loads file 0).");
+        mrd.openFileTab("Allocated");
+        mrd.selectAllocated(fileNo);
+
+        mrd.clearCaptured();
+        mrd.click(ARCHIVE);
+        String ask = mrd.confirmText(5000);
+        boolean asked = !ask.isEmpty();
+        if (asked) mrd.answerConfirm("No");
+        boolean disAfterNo = mrd.modalShown(DISCARD_MODAL);
+        step("Archive - answer NO", "Archive; NO to the confirmation", "The confirmation closes and nothing is archived",
+                (asked ? "\"" + ask + "\"" : "No confirmation; " + quote(mrd.messages(500))) + "; " + (disAfterNo ? "the Archive pop-up OPENED" : "no Archive pop-up"),
+                asked && !disAfterNo ? "PASS" : (asked ? "FAIL" : "WARN"));
+        if (disAfterNo) mrd.closeModal(DISCARD_MODAL);
+
+        mrd.selectAllocated(fileNo);
+        mrd.click(ARCHIVE);
+        if (!mrd.confirmText(5000).isEmpty()) mrd.answerConfirm("Yes");
+        boolean disOpen = mrd.waitModal(DISCARD_MODAL, true, 8000);
+        if (disOpen) {
+            r = act(() -> mrd.click(DISCARD_OK), 2500);
+            w = (com.kpj.pages.AncillaryServices_page.MRD_page.MRD.Write) r[0];
+            m = (String) r[1];
+            boolean closedOnError = !mrd.modalShown(DISCARD_MODAL);
+            step("Archive - OK with empty fields", "YES; OK with Remark and Reason empty", "\"Please fill all fields!\", nothing archived, and the pop-up stays open",
+                    quote(m) + "; " + w + "; the pop-up " + (closedOnError ? "CLOSED" : "stayed open"), has(m, "fill all fields") && !w.sent() && !closedOnError ? "PASS" : "FAIL");
+            if (closedOnError) bug("Archive: OK with empty fields shows \"Please fill all fields!\" but closes the pop-up (the OK button has data-dismiss).");
+
+            if (!mrd.modalShown(DISCARD_MODAL)) {
+                mrd.selectAllocated(fileNo);
+                mrd.click(ARCHIVE);
+                if (!mrd.confirmText(5000).isEmpty()) mrd.answerConfirm("Yes");
+                mrd.waitModal(DISCARD_MODAL, true, 8000);
+            }
+            mrd.type(DISCARD_REMARK, "Fail ujian automasi diarkibkan");
+            String reason = mrd.pickSelect2OrFirst(DISCARD_REASON, archiveReason);
+            r = act(() -> mrd.click(DISCARD_OK), 20000);
+            w = (com.kpj.pages.AncillaryServices_page.MRD_page.MRD.Write) r[0];
+            m = (String) r[1];
+            step("Archive - OK", "YES; Remark \"Fail ujian automasi diarkibkan\", Reason \"" + reason + "\"; OK", "\"File scrap successfully.\"",
+                    quote(m) + "; " + w, has(m, "scrap successfully") && w.sent() ? "PASS" : "FAIL");
+            if (mrd.modalShown(DISCARD_MODAL)) mrd.closeModal(DISCARD_MODAL);
+        } else {
+            step("Archive", "Archive; YES", "The Archive pop-up opens", "Did NOT open; " + quote(mrd.messages(500)), "FAIL");
+        }
+
+        mrd.openFileTab("Archive");
+        page.waitForTimeout(1500);
+        List<String> archived = mrd.activePaneRows();
+        step("Archive tab", "Archive tab", "The archived file is listed", archived.size() + " row(s); " + (anyHas(archived, fileNo) ? fileNo + " listed" : fileNo + " NOT listed"),
+                anyHas(archived, fileNo) ? "PASS" : "FAIL");
+
+        // ======================================================= Flow 15: check on the list
+        mrd.openFileTab("Allocated");
+        mrd.click(BACK);
+        mrd.open();
+        mrd.setMrn(newMrn);
+        mrd.search();
+        Map<String, String> f = mrd.gridFile(fileNo);
+        String status = f.getOrDefault("filestatus", "");
+        step("File status on the list", "Back; MRN " + newMrn + "; Search", "File " + fileNo + " shows as archived (Discard / Scrap)",
+                f.isEmpty() ? "File NOT listed" : "Status \"" + status + "\", Scanning Status \"" + f.get("scanningstatus") + "\"",
+                has(status, "Discard") || has(status, "Scrap") || has(status, "Archive") ? "PASS" : "FAIL");
+
+        mrd.untickAllRows();
+        boolean fm = mrd.openPopup("openFileMovementHistory()");
+        if (fm) mrd.fileMovementFilterByMrn(newMrn);
+        List<String> mv = fm ? mrd.modalRows(FILE_MOVEMENT_MODAL) : new ArrayList<>();
+        boolean scrapMove = false;
+        for (String x : mv) if (has(x, fileNo) && (has(x, "Scrap") || has(x, "Discard") || has(x, "Archive"))) scrapMove = true;
+        step("File Movement History after Archive", "File Movement History; MRN " + newMrn, "The Allocated and the Scrap moves of " + fileNo,
+                fm ? mv.size() + " row(s); " + (scrapMove ? "Scrap move listed" : "NO Scrap move") : "Did NOT open", fm && scrapMove ? "PASS" : "FAIL");
+        mrd.closePopup();
+
+        finish();
     }
 
-    /** Fresh screen, default search; null = files listed. */
-    private String[] defaultSearch() {
-        String[] notOpen = freshScreen();
-        if (notOpen != null) return notOpen;
-        int status = m().search();
-        if (status == 0) return automationFailure("Search sent no request (messages " + m().alerts() + ")");
-        if (status != 200) return defect("MRD file search answered HTTP " + status);
-        if (m().files().isEmpty()) return dataMissing("the MRD file list is empty on " + BASE);
-        return null;
-    }
-
-    private static List<String> field(List<Map<String, String>> rows, String key) {
-        List<String> v = new ArrayList<>();
-        rows.forEach(r -> v.add(r.getOrDefault(key, "")));
-        return v;
-    }
-
-    private static List<String> missing(List<String> expected, List<String> actual) {
-        List<String> out = new ArrayList<>(expected);
-        if (actual != null) out.removeAll(actual);
-        return out;
-    }
-
-    // ---- screen and layout --------------------------------------------------------------------
-
-    @Test @Order(1) @DisplayName("Verify MRD Page Loading")
-    void verifyMrdPageLoading() {
-        scenario("Verify MRD Page Loading",
-                "Ancillary Services > MRD > MRD (sidebar); read the route, header and any error",
-                "Route #/MRDFileList; header 'MRD'; no application error",
-                () -> {
-                    int failuresBefore = m().apiFailures.size();
-                    if (!m().reopen()) return automationFailure("Ancillary Services > MRD > MRD did not open (at " + page.url() + ")");
-                    String header = m().headerText(), route = m().route(), error = m().visibleErrorText() + reportPageError(page);
-                    List<String> apiErrors = new ArrayList<>(m().apiFailures.subList(failuresBefore, m().apiFailures.size()));
-                    apiErrors.removeIf(f -> !f.contains("/api/"));
-                    String seen = "Route " + route + "; header '" + header + "'";
-                    if (!error.isEmpty() || !apiErrors.isEmpty()) return defect(seen + "; error '" + error + "'; failed API calls " + apiErrors);
-                    boolean ok = route.startsWith("#/MRDFileList") && header.matches("(?i)^MRD\\b.*");
-                    return ok ? passed(seen + "; no application error") : defect(seen + " - route or header is not the MRD file list");
-                });
-    }
-
-    @Test @Order(2) @DisplayName("Verify Search Panel Layout")
-    void verifySearchPanelLayout() {
-        scenario("Verify Search Panel Layout",
-                "Fresh screen; check every search control, the Search / Add buttons and the four list buttons",
-                "Shown: " + com.kpj.pages.AncillaryServices_page.MRD_page.MRD.SEARCH_PANEL.keySet() + " and "
-                        + com.kpj.pages.AncillaryServices_page.MRD_page.MRD.LIST_BUTTONS.keySet(),
-                () -> {
-                    String[] notOpen = freshScreen();
-                    if (notOpen != null) return notOpen;
-                    List<String> missing = new ArrayList<>();
-                    m().presence(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.SEARCH_PANEL).forEach((k, v) -> { if (!v) missing.add(k); });
-                    m().presence(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.LIST_BUTTONS).forEach((k, v) -> { if (!v) missing.add(k); });
-                    String seen = "Missing " + missing;
-                    return missing.isEmpty() ? passed("All search controls and list buttons shown (Add checked for presence only)") : defect(seen);
-                });
-    }
-
-    @Test @Order(3) @DisplayName("Verify Default Filter Values and Dropdown Options")
-    void verifyDefaultFilterValuesAndDropdownOptions() {
-        scenario("Verify Default Filter Values and Dropdown Options",
-                "Fresh screen; read the defaults; read File Type, Rack, Row, Box and Scanning Status options",
-                "Select Date unticked, From / To = today and disabled; Reg. Type = All; Diagnosis unticked and disabled; dropdowns on -Select-; "
-                        + "File Type includes Discharge, Rack includes Rack 1, Scanning Status offers Yes / No; Row and Box have entries",
-                () -> {
-                    String[] notOpen = freshScreen();
-                    if (notOpen != null) return notOpen;
-                    String today = ReadOnlyScreen.today();
-                    String from = m().inputValue(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.FROM), to = m().inputValue(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.TO);
-                    boolean dateTicked = m().isChecked(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.DATE_FILTER),
-                            datesDisabled = m().isDisabled("[ng-model='MRDFileList.fromdate']") && m().isDisabled("[ng-model='MRDFileList.todate']"),
-                            diagTicked = m().isChecked(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.DIAGNOSIS_FILTER), diagDisabled = m().isDisabled("#Diagnosis");
-                    String reg = m().regTypeChecked();
-                    List<String> fileTypes = m().options(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.FILE_TYPE), racks = m().options(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.RACK),
-                            rows = m().options(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.ROW), boxes = m().options(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.BOX),
-                            scanning = m().options(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.SCANNING);
-                    List<String> preselected = new ArrayList<>();
-                    for (String ng : new String[]{com.kpj.pages.AncillaryServices_page.MRD_page.MRD.FILE_TYPE, com.kpj.pages.AncillaryServices_page.MRD_page.MRD.RACK,
-                            com.kpj.pages.AncillaryServices_page.MRD_page.MRD.ROW, com.kpj.pages.AncillaryServices_page.MRD_page.MRD.BOX, com.kpj.pages.AncillaryServices_page.MRD_page.MRD.SCANNING})
-                        if (!m().selectedText(ng).toLowerCase().contains("select")) preselected.add(ng + "='" + m().selectedText(ng) + "'");
-                    String seen = "Select Date " + dateTicked + ", dates '" + from + "' - '" + to + "' (today " + today + ", disabled " + datesDisabled + "); Reg. Type '" + reg
-                            + "'; Diagnosis ticked " + diagTicked + ", disabled " + diagDisabled + "; File Type " + fileTypes.size() + " (e.g. " + fileTypes.subList(0, Math.min(4, fileTypes.size()))
-                            + "); Rack " + racks.size() + "; Row " + rows.size() + "; Box " + boxes.size() + "; Scanning Status " + scanning;
-                    List<String> wrong = new ArrayList<>();
-                    if (dateTicked || !datesDisabled) wrong.add("date filter not off by default");
-                    if (!today.equals(from) || !today.equals(to)) wrong.add("dates are not today");
-                    if (!"2".equals(reg)) wrong.add("Reg. Type is not All");
-                    if (diagTicked || !diagDisabled) wrong.add("Diagnosis filter not off by default");
-                    if (!preselected.isEmpty()) wrong.add("preselected " + preselected);
-                    if (!fileTypes.contains("Discharge")) wrong.add("File Type has no Discharge");
-                    if (!racks.contains("Rack 1")) wrong.add("Rack has no Rack 1");
-                    if (!scanning.containsAll(List.of("Yes", "No"))) wrong.add("Scanning Status is not Yes / No");
-                    if (rows.isEmpty() || boxes.isEmpty()) wrong.add("Row / Box lists empty");
-                    return wrong.isEmpty() ? passed(seen) : defect(String.join("; ", wrong) + " | " + seen);
-                });
-    }
-
-    @Test @Order(4) @DisplayName("Verify MRD Grid Columns")
-    void verifyMrdGridColumns() {
-        scenario("Verify MRD Grid Columns",
-                "Fresh screen; read the grid headers",
-                "Columns " + GRID_COLUMNS,
-                () -> {
-                    String[] notOpen = freshScreen();
-                    if (notOpen != null) return notOpen;
-                    List<String> headers = m().gridHeaders();
-                    if (headers == null) return automationFailure("MRD grid not found");
-                    List<String> miss = missing(GRID_COLUMNS, headers);
-                    return miss.isEmpty() ? passed("Headers " + headers) : defect("missing columns " + miss + " | headers " + headers);
-                });
-    }
-
-    @Test @Order(5) @DisplayName("Verify Duplicate Diagnosis Label")
-    void verifyDuplicateDiagnosisLabel() {
-        scenario("Verify Duplicate Diagnosis Label",
-                "Fresh screen; count the visible labels reading 'Diagnosis' in the search panel",
-                "One 'Diagnosis' label for the diagnosis filter",
-                () -> {
-                    String[] notOpen = freshScreen();
-                    if (notOpen != null) return notOpen;
-                    int count = m().labelCount("Diagnosis");
-                    String seen = count + " visible 'Diagnosis' labels (the tick box and the text box each have one)";
-                    if (count == 1) return passed(seen + " - the duplicate label is fixed");
-                    if (count == 2) return defect("Diagnosis label appears twice" + KNOWN + " | " + seen);
-                    return defect(seen);
-                });
-    }
-
-    // ---- search --------------------------------------------------------------------------------
-
-    @Test @Order(6) @DisplayName("Verify Default MRD Search")
-    void verifyDefaultMrdSearch() {
-        scenario("Verify Default MRD Search",
-                "Fresh screen; no filters; click Search",
-                "MRD files are listed and the grid pager shows the total",
-                () -> {
-                    String[] notReady = defaultSearch();
-                    if (notReady != null) return notReady;
-                    List<Map<String, String>> files = m().files();
-                    String seen = files.size() + " files; pager '" + m().pagerText() + "'; first " + files.get(0).get("mrno") + " " + files.get(0).get("patientname") + " " + files.get(0).get("fileno");
-                    return m().pagerText().contains("of " + files.size()) ? passed(seen) : defect(seen + " - the pager does not match the list");
-                });
-    }
-
-    @Test @Order(7) @DisplayName("Verify Single File MRN Search")
-    void verifySingleFileMrnSearch() {
-        scenario("Verify Single File MRN Search",
-                "Fresh screen; MRN = " + MRN_ONE + "; click Search",
-                "Exactly one file, belonging to MRN " + MRN_ONE,
-                () -> {
-                    String[] notReady = searchedMrn(MRN_ONE);
-                    if (notReady != null) return notReady;
-                    List<Map<String, String>> files = m().files();
-                    List<String> mrns = field(files, "mrno");
-                    String seen = files.size() + " files " + field(files, "fileno") + " for MRNs " + mrns;
-                    if (files.isEmpty()) return dataMissing("MRN " + MRN_ONE + " has no MRD file on " + BASE);
-                    if (mrns.stream().anyMatch(x -> !x.equalsIgnoreCase(MRN_ONE))) return defect("files of other patients listed | " + seen);
-                    return files.size() == 1 ? passed(seen) : passed(seen + " (the data now has " + files.size() + " files for this MRN)");
-                });
-    }
-
-    @Test @Order(8) @DisplayName("Verify Multiple File MRN Search")
-    void verifyMultipleFileMrnSearch() {
-        scenario("Verify Multiple File MRN Search",
-                "Fresh screen; MRN = " + MRN_TWO + "; click Search",
-                "Both files of MRN " + MRN_TWO + " are listed and nothing else",
-                () -> {
-                    String[] notReady = searchedMrn(MRN_TWO);
-                    if (notReady != null) return notReady;
-                    List<Map<String, String>> files = m().files();
-                    List<String> mrns = field(files, "mrno");
-                    String seen = files.size() + " files " + field(files, "fileno");
-                    if (files.size() < 2) return dataMissing("MRN " + MRN_TWO + " has " + files.size() + " MRD file(s) on " + BASE + " | " + seen);
-                    if (mrns.stream().anyMatch(x -> !x.equalsIgnoreCase(MRN_TWO))) return defect("files of other patients listed | " + seen + " MRNs " + mrns);
-                    return passed(seen);
-                });
-    }
-
-    @Test @Order(9) @DisplayName("Verify Empty MRD Search Results")
-    void verifyEmptyMrdSearchResults() {
-        scenario("Verify Empty MRD Search Results",
-                "Fresh screen; MRN = " + MRN_NONE + " (registered, no MRD file); click Search",
-                "Grid empty and a 'No Records Found' message is shown",
-                () -> {
-                    String[] notReady = searchedMrn(MRN_NONE);
-                    if (notReady != null) return notReady;
-                    List<String> messages = m().waitForAlert(3000);
-                    int files = m().files().size();
-                    String seen = files + " files; messages " + messages;
-                    if (files > 0) return dataMissing("MRN " + MRN_NONE + " now has MRD files, so an empty result cannot be shown | " + seen);
-                    if (messages.stream().anyMatch(x -> x.toLowerCase().contains("no record"))) return passed(seen + " - the missing message is fixed");
-                    return defect("empty result shows no 'No Records Found' message" + KNOWN + " | " + seen);
-                });
-    }
-
-    @Test @Order(10) @DisplayName("Verify Invalid MRN Search")
-    void verifyInvalidMrnSearch() {
-        scenario("Verify Invalid MRN Search",
-                "Fresh screen; MRN = " + MRN_UNKNOWN + "; click Search",
-                "Grid empty and a 'No Records Found' message is shown",
-                () -> {
-                    String[] notReady = searchedMrn(MRN_UNKNOWN);
-                    if (notReady != null) return notReady;
-                    List<String> messages = m().waitForAlert(3000);
-                    int files = m().files().size();
-                    String seen = files + " files; messages " + messages;
-                    if (files > 0) return defect("files listed for an unknown MRN | " + seen);
-                    if (messages.stream().anyMatch(x -> x.toLowerCase().contains("no record") || x.toLowerCase().contains("not found"))) return passed(seen);
-                    return defect("unknown MRN shows no 'No Records Found' message" + KNOWN + " | " + seen);
-                });
-    }
-
-    @Test @Order(11) @DisplayName("Verify New Search Replaces Previous Results")
-    void verifyNewSearchReplacesPreviousResults() {
-        scenario("Verify New Search Replaces Previous Results",
-                "Fresh screen; default search; then MRN = " + MRN_ONE + "; click Search",
-                "Only MRN " + MRN_ONE + "'s files remain - none of the earlier rows",
-                () -> {
-                    String[] notReady = defaultSearch();
-                    if (notReady != null) return notReady;
-                    int before = m().files().size();
-                    m().setMrn(MRN_ONE);
-                    int status = m().search();
-                    if (status != 200) return status == 0 ? automationFailure("second Search sent no request") : defect("second search answered HTTP " + status);
-                    List<Map<String, String>> after = m().files();
-                    List<String> others = new ArrayList<>();
-                    after.forEach(r -> { if (!MRN_ONE.equalsIgnoreCase(r.get("mrno"))) others.add(r.get("mrno")); });
-                    String seen = "Before " + before + " files; after " + after.size() + " " + field(after, "fileno") + "; pager '" + m().pagerText() + "'";
-                    if (after.isEmpty()) return dataMissing("MRN " + MRN_ONE + " has no MRD file | " + seen);
-                    return others.isEmpty() ? passed(seen) : defect("earlier rows kept " + others + " | " + seen);
-                });
-    }
-
-    @Test @Order(12) @DisplayName("Verify Find Patient")
-    void verifyFindPatient() {
-        scenario("Verify Find Patient",
-                "Fresh screen; Find Patient with MRN empty; then MRN = " + MRN_ONE + " and Find Patient",
-                "Empty: warning 'Please Enter MRN No.'. Valid: the patient's details load for MRN " + MRN_ONE,
-                () -> {
-                    String[] notOpen = freshScreen();
-                    if (notOpen != null) return notOpen;
-                    int emptyStatus = m().findPatient();
-                    List<String> emptyMsgs = m().waitForAlert(3000);
-                    m().setMrn(MRN_ONE);
-                    int status = m().findPatient();
-                    String banner = m().patientBanner(), mrnAfter = m().inputValue(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.MRN);
-                    String seen = "Empty: request " + (emptyStatus != 0) + ", messages " + emptyMsgs + " | valid: HTTP " + status + ", MRN box '" + mrnAfter
-                            + "', banner '" + trim(banner, 120) + "'";
-                    List<String> wrong = new ArrayList<>();
-                    if (emptyStatus != 0 || emptyMsgs.stream().noneMatch(x -> x.contains("Please Enter MRN"))) wrong.add("empty MRN not stopped with 'Please Enter MRN No.'");
-                    if (status == 0) return automationFailure("Find Patient sent no lookup for " + MRN_ONE + " | " + seen);
-                    if (!banner.contains(MRN_ONE) && !MRN_ONE.equalsIgnoreCase(mrnAfter)) wrong.add("patient details not loaded");
-                    return wrong.isEmpty() ? passed(seen) : defect(String.join("; ", wrong) + " | " + seen);
-                });
-    }
-
-    @Test @Order(13) @DisplayName("Verify Search Patient Popup Selection")
-    void verifySearchPatientPopupSelection() {
-        scenario("Verify Search Patient Popup Selection",
-                "Fresh screen; click Search Patient; search MRN " + MRN_ONE + " in the pop-up; press Select on the result",
-                "The 'Patient Search' pop-up opens, lists the patient, and Select closes it and fills MRN " + MRN_ONE,
-                () -> {
-                    String[] notOpen = freshScreen();
-                    if (notOpen != null) return notOpen;
-                    boolean picked = m().pickPatientInSearchPopup(MRN_ONE);
-                    String mrn = m().inputValue(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.MRN);
-                    int open = m().openModals();
-                    if (open > 0) m().closePopup();
-                    String seen = "Pop-up used " + picked + "; MRN box '" + mrn + "'; pop-ups still open " + open;
-                    if (!picked) return automationFailure("Patient Search pop-up did not open or listed no patient for " + MRN_ONE + " | " + seen);
-                    return MRN_ONE.equalsIgnoreCase(mrn) && open == 0 ? passed(seen) : defect(seen);
-                });
-    }
-
-    // ---- filters -------------------------------------------------------------------------------
-
-    @Test @Order(14) @DisplayName("Verify Date Filtering")
-    void verifyDateFiltering() {
-        scenario("Verify Date Filtering",
-                "Fresh screen; tick Select Date (dates become editable); From " + FROM + " To " + TO + " -> Search; From " + TO + " To " + FROM
-                        + " -> Search; untick Select Date",
-                "Dates editable only while ticked; the range lists fewer files than the full list; From later than To shows "
-                        + "'From-date cannot be later than the To-date' and leaves the grid empty",
-                () -> {
-                    String[] notReady = defaultSearch();
-                    if (notReady != null) return notReady;
-                    int all = m().files().size();
-                    m().setDateFilter(true);
-                    boolean editable = !m().isDisabled("[ng-model='MRDFileList.fromdate']");
-                    m().setNgInput(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.FROM, FROM);
-                    m().setNgInput(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.TO, TO);
-                    int status = m().search();
-                    if (status != 200) return status == 0 ? automationFailure("date-range Search sent no request (messages " + m().alerts() + ")") : defect("date search answered HTTP " + status);
-                    int ranged = m().files().size();
-                    m().setNgInput(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.FROM, TO);
-                    m().setNgInput(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.TO, FROM);
-                    int reversedStatus = m().search();
-                    List<String> reversedMsgs = m().waitForAlert(3000);
-                    int reversed = m().files().size();
-                    m().setDateFilter(false);
-                    boolean disabledAgain = m().isDisabled("[ng-model='MRDFileList.fromdate']");
-                    String seen = "Editable when ticked " + editable + "; all " + all + ", range " + ranged + "; reversed: request " + (reversedStatus != 0)
-                            + ", messages " + reversedMsgs + ", rows " + reversed + "; disabled after untick " + disabledAgain;
-                    List<String> wrong = new ArrayList<>();
-                    if (!editable || !disabledAgain) wrong.add("Select Date does not enable / disable the dates");
-                    if (ranged > all) wrong.add("the range lists more files than the full list");
-                    if (reversedMsgs.stream().noneMatch(x -> x.contains("From-date cannot be later than the To-date"))) wrong.add("no From/To order warning");
-                    if (reversed > 0) wrong.add("grid not emptied for a reversed range");
-                    if (ranged == 0) return dataMissing("no MRD file in " + FROM + " - " + TO + " | " + seen);
-                    return wrong.isEmpty() ? passed(seen) : defect(String.join("; ", wrong) + " | " + seen);
-                });
-    }
-
-    @Test @Order(15) @DisplayName("Verify Registration Type Filtering")
-    void verifyRegistrationTypeFiltering() {
-        scenario("Verify Registration Type Filtering",
-                "Fresh screen; default search (All); Reg. Type OPD -> Search; Reg. Type IPD -> Search",
-                "OPD lists only OPD files; IPD lists only IPD files; together they match the All list",
-                () -> {
-                    String[] notReady = defaultSearch();
-                    if (notReady != null) return notReady;
-                    List<Map<String, String>> all = m().files();
-                    long allOpd = all.stream().filter(r -> "0".equals(r.get("opd_ipd"))).count(), allIpd = all.stream().filter(r -> "1".equals(r.get("opd_ipd"))).count();
-                    m().setRegType("0");
-                    if (m().search() != 200) return automationFailure("OPD Search did not complete");
-                    List<Map<String, String>> opd = m().files();
-                    m().setRegType("1");
-                    if (m().search() != 200) return automationFailure("IPD Search did not complete");
-                    List<Map<String, String>> ipd = m().files();
-                    long opdWrong = opd.stream().filter(r -> !"0".equals(r.get("opd_ipd"))).count(), ipdWrong = ipd.stream().filter(r -> !"1".equals(r.get("opd_ipd"))).count();
-                    String seen = "All " + all.size() + " (OPD " + allOpd + ", IPD " + allIpd + "); OPD search " + opd.size() + " (non-OPD " + opdWrong + "); IPD search "
-                            + ipd.size() + " (non-IPD " + ipdWrong + ")";
-                    List<String> wrong = new ArrayList<>();
-                    if (opdWrong > 0) wrong.add("OPD search lists non-OPD files");
-                    if (ipdWrong > 0) wrong.add("IPD search lists non-IPD files");
-                    if (opd.size() != allOpd || ipd.size() != allIpd) wrong.add("OPD / IPD counts do not match the All list");
-                    return wrong.isEmpty() ? passed(seen) : defect(String.join("; ", wrong) + " | " + seen);
-                });
-    }
-
-    @Test @Order(16) @DisplayName("Verify File Type Filtering")
-    void verifyFileTypeFiltering() {
-        scenario("Verify File Type Filtering",
-                "Fresh screen; File Type = Discharge -> Search; then add MRN = " + MRN_TWO + " -> Search",
-                "Only Discharge files are listed; with the MRN as well, only " + MRN_TWO + "'s Discharge files",
-                () -> {
-                    String[] notOpen = freshScreen();
-                    if (notOpen != null) return notOpen;
-                    if (m().pickOption(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.FILE_TYPE, "Discharge").isEmpty()) return dataMissing("no 'Discharge' File Type configured");
-                    if (m().search() != 200) return automationFailure("File Type Search did not complete");
-                    List<Map<String, String>> discharge = m().files();
-                    long notDischarge = discharge.stream().filter(r -> !"Discharge".equalsIgnoreCase(r.get("filetype"))).count();
-                    m().setMrn(MRN_TWO);
-                    if (m().search() != 200) return automationFailure("combined Search did not complete");
-                    List<Map<String, String>> combined = m().files();
-                    long combinedWrong = combined.stream().filter(r -> !"Discharge".equalsIgnoreCase(r.get("filetype")) || !MRN_TWO.equalsIgnoreCase(r.get("mrno"))).count();
-                    String seen = "Discharge " + discharge.size() + " (other types " + notDischarge + "); with MRN " + MRN_TWO + ": " + combined.size() + " " + field(combined, "fileno")
-                            + " (not matching both " + combinedWrong + ")";
-                    if (discharge.isEmpty()) return dataMissing("no Discharge files | " + seen);
-                    if (notDischarge > 0 || combinedWrong > 0) return defect(seen);
-                    return passed(seen);
-                });
-    }
-
-    @Test @Order(17) @DisplayName("Verify Rack Row and Box Filtering")
-    void verifyRackRowAndBoxFiltering() {
-        scenario("Verify Rack Row and Box Filtering",
-                "Default search; take a file stored in a rack / row / box; filter by that Rack, then Rack + Row + Box",
-                "Only files stored in that location are listed",
-                () -> {
-                    String[] notReady = defaultSearch();
-                    if (notReady != null) return notReady;
-                    Map<String, String> stored = m().files().stream().filter(r -> !r.get("rackid").isEmpty() && !"0".equals(r.get("rackid"))).findFirst().orElse(null);
-                    if (stored == null) return dataMissing("no MRD file is allocated to a rack on " + BASE + ", so the location filters cannot be shown");
-                    Object picked = page.evaluate("([r, w, b]) => { const pick = (ng, v) => { const s = document.querySelector('select[ng-model=\"' + ng + '\"]'); if (!s || !v || v === '0') return '';"
-                            + " const o = [...s.options].find(x => x.value === v || x.value.endsWith(':' + v)); if (!o) return ''; s.value = o.value; s.dispatchEvent(new Event('change', {bubbles: true}));"
-                            + " if (window.jQuery) window.jQuery(s).trigger('change'); return o.text.trim(); };"
-                            + " return [pick('MRDFileList.rackid', r), pick('MRDFileList.rowid', w), pick('MRDFileList.boxid', b)].join(' / '); }",
-                            List.of(stored.get("rackid"), stored.get("rowid"), stored.get("boxid")));
-                    if (m().search() != 200) return automationFailure("location Search did not complete");
-                    List<Map<String, String>> files = m().files();
-                    long elsewhere = files.stream().filter(r -> !stored.get("rackid").equals(r.get("rackid"))).count();
-                    String seen = "Location " + picked + " (file " + stored.get("fileno") + "); " + files.size() + " files listed, " + elsewhere + " in another rack";
-                    if (files.isEmpty()) return defect("the file stored there is not listed | " + seen);
-                    return elsewhere == 0 ? passed(seen) : defect(seen);
-                });
-    }
-
-    @Test @Order(18) @DisplayName("Verify File Number Search")
-    void verifyFileNumberSearch() {
-        scenario("Verify File Number Search",
-                "Fresh screen; File No. = " + FILE_NO + "; click Search",
-                "Only file " + FILE_NO + " is listed",
-                () -> {
-                    String[] notOpen = freshScreen();
-                    if (notOpen != null) return notOpen;
-                    m().setNgInput(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.FILE_NO, FILE_NO);
-                    if (m().search() != 200) return automationFailure("File No. Search did not complete");
-                    List<String> files = field(m().files(), "fileno");
-                    String seen = files.size() + " files " + files;
-                    if (files.isEmpty()) return dataMissing("file " + FILE_NO + " not found on " + BASE);
-                    return files.stream().allMatch(FILE_NO::equalsIgnoreCase) ? passed(seen) : defect(seen);
-                });
-    }
-
-    @Test @Order(19) @DisplayName("Verify Diagnosis Filter")
-    void verifyDiagnosisFilter() {
-        scenario("Verify Diagnosis Filter",
-                "Default search; tick the Diagnosis filter; type a diagnosis taken from the list; Search; untick the filter",
-                "The Diagnosis box is editable only while ticked; only files with that diagnosis are listed; unticking clears the box",
-                () -> {
-                    String[] notReady = defaultSearch();
-                    if (notReady != null) return notReady;
-                    String sample = m().files().stream().map(r -> r.get("diagnosis")).filter(x -> x != null && !x.isBlank()).findFirst().orElse("");
-                    m().setDiagnosisFilter(true);
-                    boolean editable = !m().isDisabled("#Diagnosis");
-                    String term = sample.split("[,;]")[0].trim();
-                    if (term.length() > 25) term = term.substring(0, 25);
-                    int listed = -1;
-                    long without = 0;
-                    if (!term.isEmpty()) {
-                        m().setNgInput(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.DIAGNOSIS, term);
-                        if (m().search() != 200) return automationFailure("Diagnosis Search did not complete");
-                        List<Map<String, String>> files = m().files();
-                        listed = files.size();
-                        final String t = term.toLowerCase();
-                        without = files.stream().filter(r -> !r.get("diagnosis").toLowerCase().contains(t)).count();
-                    }
-                    m().setDiagnosisFilter(false);
-                    boolean disabledAgain = m().isDisabled("#Diagnosis");
-                    String cleared = m().inputValue(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.DIAGNOSIS);
-                    String seen = "Editable when ticked " + editable + "; term '" + term + "' -> " + listed + " files (" + without + " without it); disabled after untick "
-                            + disabledAgain + ", box '" + cleared + "'";
-                    if (!editable || !disabledAgain) return defect("the tick box does not enable / disable the Diagnosis box | " + seen);
-                    if (term.isEmpty()) return dataMissing("no MRD file has a diagnosis, so the filter result cannot be shown (toggle verified) | " + seen);
-                    if (cleared != null && !cleared.isBlank()) return defect("the Diagnosis box is not cleared when unticked | " + seen);
-                    return listed > 0 && without == 0 ? passed(seen) : defect(seen);
-                });
-    }
-
-    @Test @Order(20) @DisplayName("Verify Scanning Status Filtering")
-    void verifyScanningStatusFiltering() {
-        scenario("Verify Scanning Status Filtering",
-                "Fresh screen; Scanning Status = Yes -> Search; Scanning Status = No -> Search",
-                "Yes lists only scanned files; No lists only files marked not scanned",
-                () -> {
-                    String[] notOpen = freshScreen();
-                    if (notOpen != null) return notOpen;
-                    m().pickOption(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.SCANNING, "Yes");
-                    if (m().search() != 200) return automationFailure("Scanning Status Yes Search did not complete");
-                    List<String> yes = field(m().files(), "scanningstatus");
-                    m().pickOption(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.SCANNING, "No");
-                    if (m().search() != 200) return automationFailure("Scanning Status No Search did not complete");
-                    List<String> no = field(m().files(), "scanningstatus");
-                    long yesWrong = yes.stream().filter(x -> !"1".equals(x) && !"true".equalsIgnoreCase(x)).count();
-                    long noWrong = no.stream().filter(x -> !"0".equals(x) && !"false".equalsIgnoreCase(x)).count();
-                    String seen = "Yes: " + yes.size() + " files (" + yesWrong + " not scanned); No: " + no.size() + " files (" + noWrong + " scanned or unset)";
-                    if (yes.isEmpty() && no.isEmpty()) return dataMissing("no file has a scanning status | " + seen);
-                    return yesWrong == 0 && noWrong == 0 ? passed(seen) : defect(seen);
-                });
-    }
-
-    // ---- grid and pop-ups ------------------------------------------------------------------------
-
-    @Test @Order(21) @DisplayName("Verify Grid Pagination and Page Size")
-    void verifyGridPaginationAndPageSize() {
-        scenario("Verify Grid Pagination and Page Size",
-                "Default search; read the pager; Page forward; Page back; page size 50",
-                "Page forward shows page 2 and the next 25 files; Page back returns to page 1; page size 50 shows up to 50 rows",
-                () -> {
-                    String[] notReady = defaultSearch();
-                    if (notReady != null) return notReady;
-                    int total = m().files().size();
-                    if (total <= 25) return dataMissing("only " + total + " files - paging needs more than 25");
-                    String first = m().pagerText();
-                    m().clickPager("ui-grid-pager-next");
-                    String second = m().pagerText(), pageNo = m().currentPage();
-                    m().clickPager("ui-grid-pager-previous");
-                    String back = m().pagerText();
-                    m().setPageSize("50");
-                    String fifty = m().pagerText();
-                    String seen = "'" + first + "' -> next '" + second + "' (page " + pageNo + ") -> back '" + back + "' -> size 50 '" + fifty + "'";
-                    List<String> wrong = new ArrayList<>();
-                    if (!second.startsWith("26 - ")) wrong.add("Page forward did not show rows 26+");
-                    if (!back.startsWith("1 - 25")) wrong.add("Page back did not return to rows 1 - 25");
-                    if (!fifty.startsWith("1 - 50") && !(total < 50 && fifty.startsWith("1 - " + total))) wrong.add("page size 50 not applied");
-                    return wrong.isEmpty() ? passed(seen) : defect(String.join("; ", wrong) + " | " + seen);
-                });
-    }
-
-    @Test @Order(22) @DisplayName("Verify EMR View")
-    void verifyEmrView() {
-        scenario("Verify EMR View",
-                "Search MRN " + MRN_TWO + "; click EMR on the first file; read where it goes; return to MRD",
-                "The patient's EMR opens (Nursing EMR or group-wise EMR) for that visit",
-                () -> {
-                    String[] notReady = searchedMrn(MRN_TWO);
-                    if (notReady != null) return notReady;
-                    if (m().files().isEmpty()) return dataMissing("no MRD file for " + MRN_TWO);
-                    int failuresBefore = m().apiFailures.size();
-                    m().clickFirstRowButton("Show EMR");
-                    try {
-                        page.waitForFunction("() => /EMR/i.test(location.hash)", null, new Page.WaitForFunctionOptions().setTimeout(20000));
-                    } catch (Exception e) { /* reported below */ }
-                    page.waitForTimeout(3000);
-                    String route = m().route(), header = m().headerText(), error = m().visibleErrorText();
-                    List<String> apiErrors = new ArrayList<>(m().apiFailures.subList(failuresBefore, m().apiFailures.size()));
-                    apiErrors.removeIf(f -> !f.contains("/api/"));
-                    String seen = "Route " + route + "; header '" + header + "'";
-                    m().goHome();
-                    if (!route.matches("(?i).*EMR.*")) return defect("EMR did not open | " + seen);
-                    return error.isEmpty() && apiErrors.isEmpty() ? passed(seen) : defect(seen + "; error '" + error + "'; failed API calls " + apiErrors);
-                });
-    }
-
-    @Test @Order(23) @DisplayName("Verify File Linking View")
-    void verifyFileLinkingView() {
-        scenario("Verify File Linking View",
-                "Search MRN " + MRN_TWO + "; click File Linking without selecting a row; select the first row; click File Linking; return to MRD",
-                "Without a row: warning to select the patient row first. With a row: the File Linking screen opens for MRN " + MRN_TWO + " (Add / Submit not clicked)",
-                () -> {
-                    String[] notReady = searchedMrn(MRN_TWO);
-                    if (notReady != null) return notReady;
-                    if (m().files().isEmpty()) return dataMissing("no MRD file for " + MRN_TWO);
-                    m().clearCaptured();
-                    m().clickFirstRowButton("File Linking");
-                    List<String> noRowMsgs = m().waitForAlert(3000);
-                    boolean stayed = m().route().startsWith("#/MRDFileList");
-                    m().selectFirstRow();
-                    m().clickFirstRowButton("File Linking");
-                    try {
-                        page.waitForFunction("() => /FileLinking/i.test(location.hash)", null, new Page.WaitForFunctionOptions().setTimeout(20000));
-                    } catch (Exception e) { /* reported below */ }
-                    page.waitForTimeout(3000);
-                    String route = m().route(), header = m().headerText(), banner = m().patientBanner();
-                    String seen = "No row: messages " + noRowMsgs + ", stayed " + stayed + " | with row: route " + route + ", header '" + header + "', banner '" + trim(banner, 80) + "'";
-                    m().goHome();
-                    List<String> wrong = new ArrayList<>();
-                    if (!stayed || noRowMsgs.stream().noneMatch(x -> x.toLowerCase().contains("select the patient row"))) wrong.add("File Linking without a row was not stopped");
-                    if (!route.contains("FileLinking")) wrong.add("File Linking screen did not open");
-                    else if (!banner.contains(MRN_TWO)) wrong.add("File Linking does not show MRN " + MRN_TWO);
-                    return wrong.isEmpty() ? passed(seen) : defect(String.join("; ", wrong) + " | " + seen);
-                });
-    }
-
-    @Test @Order(24) @DisplayName("Verify MRD Non Allocated List")
-    void verifyMrdNonAllocatedList() {
-        scenario("Verify MRD Non Allocated List",
-                "Fresh screen; click MRD Non Allocated List; read the pop-up; close with x (Print not clicked)",
-                "'MRD Non Allocated List' pop-up with MRN, Patient Name, OPD/IPD NO, Visit/Addmission Date, Department, Discharge Date; closes cleanly",
-                () -> {
-                    String[] notOpen = freshScreen();
-                    if (notOpen != null) return notOpen;
-                    if (!m().openPopup("nonallocatedlist()")) return automationFailure("Non Allocated List pop-up did not open (messages " + m().alerts() + ")");
-                    Map<String, Object> view = m().modalView(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.NON_ALLOCATED_MODAL);
-                    boolean closed = m().closePopup();
-                    String seen = "Title '" + view.get("title") + "'; headers " + view.get("headers") + "; rows " + view.get("rows") + "; closed " + closed;
-                    if (!closed) return automationFailure("pop-up did not close | " + seen);
-                    @SuppressWarnings("unchecked") List<String> headers = (List<String>) view.getOrDefault("headers", List.of());
-                    List<String> miss = missing(List.of("MRN", "Patient Name", "OPD/IPD NO", "Department", "Discharge Date"), headers);
-                    if (!String.valueOf(view.get("title")).contains("Non Allocated")) return defect("unexpected title | " + seen);
-                    return miss.isEmpty() ? passed(seen) : defect("columns missing " + miss + " | " + seen);
-                });
-    }
-
-    @Test @Order(25) @DisplayName("Verify MRD File Movement History")
-    void verifyMrdFileMovementHistory() {
-        scenario("Verify MRD File Movement History",
-                "Fresh screen; click File Movement History; read it; filter by the first listed patient's MRN with the pop-up's Find Patient; close with x",
-                "'MRD File Movement History' lists movements (Date & Time, Patient Name, MRN No., File No., File Status, From / To Department, Action By); "
-                        + "the MRN filter leaves only that patient's movements",
-                () -> {
-                    String[] notOpen = freshScreen();
-                    if (notOpen != null) return notOpen;
-                    if (!m().openPopup("openFileMovementHistory()")) return automationFailure("File Movement History did not open (messages " + m().alerts() + ")");
-                    Map<String, Object> view = m().modalView(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.FILE_MOVEMENT_MODAL);
-                    List<String> rows = m().modalRows(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.FILE_MOVEMENT_MODAL);
-                    String mrn = rows.isEmpty() ? "" : java.util.Arrays.stream(rows.get(0).split(" ")).filter(x -> x.matches("[A-Z]{0,4}-?\\d{6,}|\\d{8,}|ED\\d{6}")).findFirst().orElse("");
-                    List<String> filtered = new ArrayList<>();
-                    if (!mrn.isEmpty()) {
-                        m().fileMovementFilterByMrn(mrn);
-                        filtered = m().modalRows(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.FILE_MOVEMENT_MODAL);
-                    }
-                    boolean closed = m().closePopup();
-                    final String fm = mrn;
-                    long others = filtered.stream().filter(r -> !r.contains(fm)).count();
-                    String seen = "Title '" + view.get("title") + "'; headers " + view.get("headers") + "; " + rows.size() + " rows on page 1 (pager '" + view.get("pager")
-                            + "'); filter '" + mrn + "' -> " + filtered.size() + " rows (" + others + " other patients); closed " + closed;
-                    if (!closed) return automationFailure("pop-up did not close | " + seen);
-                    if (rows.isEmpty()) return dataMissing("no file movement recorded | " + seen);
-                    if (mrn.isEmpty()) return automationFailure("could not read an MRN from the first movement row | " + seen);
-                    return !filtered.isEmpty() && others == 0 ? passed(seen) : defect(seen);
-                });
-    }
-
-    @Test @Order(26) @DisplayName("Verify Investigation View")
-    void verifyInvestigationView() {
-        scenario("Verify Investigation View",
-                "Search MRN " + MRN_TWO + "; click Investigation View without a selected row; select the first row; click Investigation View; close with x",
-                "Without a row: 'Please Select MRD Record from the List'. With a row: the 'Investigation View' pop-up opens with the investigation table (Show not clicked)",
-                () -> {
-                    String[] notReady = searchedMrn(MRN_TWO);
-                    if (notReady != null) return notReady;
-                    if (m().files().isEmpty()) return dataMissing("no MRD file for " + MRN_TWO);
-                    m().clearCaptured();
-                    m().clickNg("ViewInvestigation()");
-                    List<String> noRowMsgs = m().waitForAlert(3000);
-                    int openedWithoutRow = m().openModals();
-                    m().selectFirstRow();
-                    boolean opened = m().openPopup("ViewInvestigation()");
-                    Map<String, Object> view = opened ? m().modalView(null) : Map.of();
-                    boolean closed = !opened || m().closePopup();
-                    String seen = "No row: messages " + noRowMsgs + ", pop-up " + openedWithoutRow + " | with row: opened " + opened + ", title '" + view.get("title")
-                            + "', headers " + view.get("headers") + ", rows " + view.get("rows") + "; closed " + closed;
-                    if (!closed) return automationFailure("pop-up did not close | " + seen);
-                    List<String> wrong = new ArrayList<>();
-                    if (openedWithoutRow > 0 || noRowMsgs.stream().noneMatch(x -> x.contains("Please Select MRD Record"))) wrong.add("no-row case not stopped");
-                    if (!opened || !String.valueOf(view.get("title")).contains("Investigation View")) wrong.add("Investigation View did not open");
-                    return wrong.isEmpty() ? passed(seen) : defect(String.join("; ", wrong) + " | " + seen);
-                });
-    }
-
-    @Test @Order(27) @DisplayName("Verify Pending File Return List")
-    void verifyPendingFileReturnList() {
-        scenario("Verify Pending File Return List",
-                "Fresh screen; click Pending File Return List; read it; filter by the first listed patient's MRN (Enter); close with x",
-                "'Pending File Return List' lists files not yet returned (Patient Name, MRN, File No., Visit No., Discharge Date, Holding Department, "
-                        + "File Accepted Date & Time); the MRN filter leaves only that patient's files",
-                () -> {
-                    String[] notOpen = freshScreen();
-                    if (notOpen != null) return notOpen;
-                    if (!m().openPopup("fnOpenPendingFileReturnList()")) return automationFailure("Pending File Return List did not open (messages " + m().alerts() + ")");
-                    Map<String, Object> view = m().modalView(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.PENDING_RETURN_MODAL);
-                    List<String> rows = m().modalRows(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.PENDING_RETURN_MODAL);
-                    String mrn = rows.isEmpty() ? "" : java.util.Arrays.stream(rows.get(0).split(" ")).filter(x -> x.matches("[A-Z]{0,4}-?\\d{6,}|\\d{8,}|ED\\d{6}")).findFirst().orElse("");
-                    List<String> filtered = new ArrayList<>();
-                    if (!mrn.isEmpty()) {
-                        m().pendingReturnFilterByMrn(mrn);
-                        filtered = m().modalRows(com.kpj.pages.AncillaryServices_page.MRD_page.MRD.PENDING_RETURN_MODAL);
-                    }
-                    boolean closed = m().closePopup();
-                    final String pm = mrn;
-                    long others = filtered.stream().filter(r -> !r.contains(pm)).count();
-                    String seen = "Title '" + view.get("title") + "'; headers " + view.get("headers") + "; " + rows.size() + " rows; filter '" + mrn + "' -> " + filtered.size()
-                            + " rows (" + others + " other patients); closed " + closed;
-                    if (!closed) return automationFailure("pop-up did not close | " + seen);
-                    if (rows.isEmpty()) return dataMissing("no pending file return | " + seen);
-                    if (mrn.isEmpty()) return automationFailure("could not read an MRN from the first pending row | " + seen);
-                    return !filtered.isEmpty() && others == 0 ? passed(seen) : defect(seen);
-                });
-    }
-
-    @Test @Order(28) @DisplayName("Verify Clear Functionality")
-    void verifyClearFunctionality() {
-        scenario("Verify Clear Functionality",
-                "Fresh screen; look for a Clear / Reset button on the MRD search panel",
-                "If the screen has a Clear button: it resets the filters and the grid",
-                () -> {
-                    String[] notOpen = freshScreen();
-                    if (notOpen != null) return notOpen;
-                    Object clear = page.evaluate("() => [...document.querySelectorAll('[ui-view] button')].filter(b => b.offsetParent !== null"
-                            + " && /^(clear|reset)$/i.test(b.innerText.trim())).map(b => b.getAttribute('ng-click'))");
-                    if (clear instanceof List && !((List<?>) clear).isEmpty())
-                        return automationFailure("a Clear button now exists (" + clear + ") - extend this scenario to exercise it");
-                    return new String[]{"SKIPPED", "SKIPPED - NOT APPLICABLE: the MRD screen has no Clear / Reset button (verified on the live screen)"};
-                });
-    }
-
-    @Test @Order(29) @DisplayName("Confirm No Write Request Was Sent")
-    void confirmNoWriteRequestWasSent() {
-        scenario("Confirm No Write Request Was Sent",
-                "After all scenarios, read the write guard's log",
-                "No add / edit / update / scrap request was attempted by this suite",
-                () -> m().blockedWrites.isEmpty() ? passed("No write request attempted; " + m().apiLog.size() + " read calls made")
-                        : automationFailure("write requests were attempted (and aborted): " + m().blockedWrites));
+    private void finish() {
+        addSummary("Patient", newMrn.isEmpty() ? "(none)" : "MRN " + newMrn);
+        addSummary("New MRD file", fileNo.isEmpty() ? "none created" : fileNo + " (id " + fileId + ")");
+        addSummary("Data saved", mrd == null || mrd.writeLog.isEmpty() ? "none" : String.join(" ; ", mrd.writeLog));
+        addSummary("Bugs found", bugs.isEmpty() ? "none" : String.join(" | ", bugs));
+        if (mrd != null) {
+            addSummary("API failures", mrd.apiFailures.isEmpty() ? "none" : String.join(" ; ", mrd.apiFailures.subList(0, Math.min(15, mrd.apiFailures.size()))));
+            addSummary("Console errors", mrd.consoleErrors.isEmpty() ? "none" : String.join(" ; ", mrd.consoleErrors.subList(0, Math.min(10, mrd.consoleErrors.size()))));
+        }
     }
 }
