@@ -263,6 +263,56 @@ public class AcceptRadiologyOrder extends BasePage {
         return lastSearch;
     }
 
+    // ---- List of Orders panel ---------------------------------------------
+    //
+    // The screen holds the records inside a Bootstrap accordion with two panels sharing one group —
+    // "List of Orders" (collapsed by default even after a successful Search) and "Test" (empty until a
+    // List of Orders row is clicked). rowCount()/describeRows() above read whatever ui-grid rows are
+    // currently IN THE DOM, which is 0 for a collapsed panel even though the data already loaded — this
+    // was the real cause of "the search returned nothing" on an otherwise successful Search. Expanding
+    // List of Orders and clicking one of its rows (NOT the selection-button cell) calls the screen's own
+    // getorderbookingdetails(row), which fills Test with the row carrying the real checkbox Accept/Reject
+    // act on.
+
+    public String expandListOfOrders() {
+        Object r = page.evaluate("() => {" + JS
+                + " const p=[...document.querySelectorAll('.panel')].find(x=>{"
+                + "   const h=x.querySelector('.panel-heading'); return h && norm(h.textContent)==='List of Orders'; });"
+                + " if(!p) return '(no List of Orders panel)';"
+                + " const link=p.querySelector('.panel-heading a');"
+                + " if(link && /collapsed/.test(link.className)) link.click();"
+                + " return 'ok'; }");
+        waitForAngular(1200);
+        return r == null ? "" : r.toString();
+    }
+
+    public int listOfOrdersRowCount() {
+        Object n = page.evaluate("() => {" + JS
+                + " const p=[...document.querySelectorAll('.panel')].find(x=>{"
+                + "   const h=x.querySelector('.panel-heading'); return h && norm(h.textContent)==='List of Orders'; });"
+                + " if(!p) return 0;"
+                + " return [...p.querySelectorAll('.ui-grid-row')].filter(vis).length; }");
+        return n instanceof Number ? ((Number) n).intValue() : 0;
+    }
+
+    /** Click a row's own cell (not the Select-column button) to fill Test with that order's items. */
+    public String selectListOfOrdersRow(int index) {
+        Object r = page.evaluate("(i) => {" + JS
+                + " const p=[...document.querySelectorAll('.panel')].find(x=>{"
+                + "   const h=x.querySelector('.panel-heading'); return h && norm(h.textContent)==='List of Orders'; });"
+                + " if(!p) return '(no List of Orders panel)';"
+                + " const rows=[...p.querySelectorAll('.ui-grid-row')].filter(vis);"
+                + " if(!rows[i]) return '(only '+rows.length+' row(s))';"
+                + " const cell=rows[i].querySelector(\"[ng-click*='getorderbookingdetails']\");"
+                + " if(!cell) return '(no clickable cell on row '+(i+1)+')';"
+                + " cell.click();"
+                + " return 'clicked row '+(i+1)+' of '+rows.length; }", index);
+        waitForAngular(2000);
+        String s = r == null ? "" : r.toString();
+        System.out.println("AcceptRadiologyOrder: select List of Orders row -> " + s);
+        return s;
+    }
+
     public int rowCount() {
         Object n = page.evaluate("() => {" + JS
                 + " return [...document.querySelectorAll('.ui-grid-row')].filter(vis)"

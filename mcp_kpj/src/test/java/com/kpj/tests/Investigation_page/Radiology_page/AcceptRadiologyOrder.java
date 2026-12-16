@@ -15,20 +15,21 @@ import com.kpj.pages.LoginPage;
  * <ol>
  *   <li>Login (shared {@link LoginPage}, on an OPD counter so the menu exists).</li>
  *   <li>Open <b>Investigation</b> → <b>Radiology</b> → <b>Accept Radiology Order</b>.</li>
- *   <li><b>Accept tab</b>: enter the From/To date, click <b>Search</b>, select a Sub Group that returns
- *       records, verify records exist in <b>Test</b>, tick the checkbox on one record, click
- *       <b>Accept</b> then <b>Yes</b> on the confirmation, fill <b>Mark Visit</b> (Department, Sub
- *       Department, Patient Type) then click <b>Mark Visit</b>, fill the <b>Acceptance Remark</b>
- *       (Remark, No of Films), click <b>OK</b>, verify the success toast.</li>
- *   <li><b>Reject tab</b>: re-search under its own Sub Group, verify records exist, tick a record, click
- *       <b>Reject</b>, select the <b>Rejection Reason</b> and enter the <b>Remark</b>, click <b>OK</b>,
- *       verify the success toast.</li>
+ *   <li><b>Accept tab</b>: enter the From/To date, click <b>Search</b> (Sub Group is left on "-Select-" —
+ *       confirmed live that it is not required: Search still lists records with it unselected), verify
+ *       records exist in <b>Test</b>, tick the checkbox on one record, click <b>Accept</b> then
+ *       <b>Yes</b> on the confirmation, fill <b>Mark Visit</b> (Department, Sub Department, Patient
+ *       Type) then click <b>Mark Visit</b>, fill the <b>Acceptance Remark</b> (Remark, No of Films),
+ *       click <b>OK</b>, verify the success toast.</li>
+ *   <li><b>Reject tab</b>: re-search (Sub Group again left unselected), verify records exist, tick a
+ *       record, click <b>Reject</b>, select the <b>Rejection Reason</b> and enter the <b>Remark</b>,
+ *       click <b>OK</b>, verify the success toast.</li>
  * </ol>
  *
- * <p>Both tabs are DATA-DEPENDENT: each needs a radiology order in the window searched, under whichever
- * sub group actually carries one. The flow will NOT click Accept/Reject unless a record is really
- * ticked — this screen opens its dialogs even with nothing selected, acting on the last patient it
- * holds, so a tab stops rather than acting on a record it never chose.</p>
+ * <p>Both tabs are DATA-DEPENDENT: each needs a radiology order in the window searched. The flow will
+ * NOT click Accept/Reject unless a record is really ticked — this screen opens its dialogs even with
+ * nothing selected, acting on the last patient it holds, so a tab stops rather than acting on a record
+ * it never chose.</p>
  *
  * <p>Pin values with {@code -Dfrom=}, {@code -Dto=}, {@code -Dremark=}, {@code -Dfilms=} (Accept),
  * {@code -DrejectRemark=} (Reject).</p>
@@ -104,34 +105,33 @@ public class AcceptRadiologyOrder extends DevHisBase {
                     : "FAILS — a date did not stay in its box: " + dates),
                 datesOk ? "PASS" : "FAIL");
 
+        // Sub Group is left on "-Select-": confirmed live that Search still lists records without it
+        // (the earlier assumption that it was mandatory was wrong — the real blocker was Reg. Type /
+        // Sample Status, both of which clickSearch() already corrects for).
         String search = ar.clickSearch();
-        // The Sub Group is REQUIRED: without it the screen answers "Please select sub group!" and
-        // never searches, so an empty grid would say nothing about the data. Each sub group is tried
-        // until one returns records, and the report says which were empty.
-        String subGroup = ar.selectSubGroupWithRecords();
-        boolean subOk = ar.subGroupSelected();
 
-        int acceptRows = ar.rowCount();
-        step(page, "[Accept] Click Search", "Click Search",
-                "The Test grid is filled",
+        // The records load into "List of Orders", a Bootstrap accordion panel COLLAPSED by default even
+        // after a successful Search — so no ui-grid row exists in the DOM to count until it is expanded.
+        // "Test" (read by rowCount()/tickFirstRecord()) stays empty until a List of Orders row is
+        // clicked, which calls the screen's own getorderbookingdetails() to fill it.
+        String expand = ar.expandListOfOrders();
+        int acceptRows = ar.listOfOrdersRowCount();
+        step(page, "[Accept] Click Search", "Click Search; expand List of Orders",
+                "List of Orders is filled",
                 (acceptRows > 0 ? "PASSES because the search returned records: " + search
-                          : "FAILS because the search returned nothing: " + search
-                            + (subOk ? "" : "  ||  " + subGroup
-                               + "  ||  the screen refuses to search without a sub group, answering "
-                               + "\"Please select sub group!\", so nothing could be listed.")),
+                          : "FAILS because the search returned nothing: " + search + " (" + expand + ")"),
                 acceptRows > 0 ? "PASS" : "FAIL");
 
-        String acceptRowsText = ar.describeRows();
         if (acceptRows == 0) {
             // Say WHY it is empty: which statuses hold anything at all.
             addSummary("[Accept] Records per Sample Status", ar.describeStatusCounts());
         }
-        step(page, "[Accept] Verify records exist in Test",
-                "Read the Test grid",
+        step(page, "[Accept] Verify records exist in List of Orders",
+                "Read the List of Orders grid",
                 "At least one record is listed",
                 (acceptRows > 0
-                    ? "PASSES because the Test grid lists " + acceptRowsText
-                    : "FAILS because the Test grid is empty: " + acceptRowsText
+                    ? "PASSES because List of Orders lists " + acceptRows + " record(s)"
+                    : "FAILS because List of Orders is empty"
                       + "  ||  WHAT THIS MEANS: no radiology order exists in this window under ANY of "
                       + "the screen's status filters — see the per-status counts in the summary. There "
                       + "is nothing to accept in this environment; order a radiology test to give this "
@@ -143,8 +143,18 @@ public class AcceptRadiologyOrder extends DevHisBase {
         if (acceptRows == 0) {
             addSummary("Result (Accept)", "FAILED — no radiology order to accept");
         } else {
-            String tick = ar.tickFirstRecord();
-            boolean ticked = ar.recordTicked();
+            String picked = ar.selectListOfOrdersRow(0);
+            int testRowsAfterPick = ar.rowCount();
+            step(page, "[Accept] Select a record from List of Orders",
+                    "Click a row in List of Orders to load it into Test",
+                    "The Test grid fills with that order's item(s)",
+                    (testRowsAfterPick > 0
+                        ? "PASSES: " + picked + "; Test now lists " + ar.describeRows()
+                        : "FAILS: " + picked + "; Test is still empty after the click"),
+                    testRowsAfterPick > 0 ? "PASS" : "FAIL");
+
+            String tick = testRowsAfterPick > 0 ? ar.tickFirstRecord() : "(no record selected into Test)";
+            boolean ticked = testRowsAfterPick > 0 && ar.recordTicked();
             step(page, "[Accept] Tick the checkbox on one record",
                     "Click the tick in the Select column of one record",
                     "The record is ticked",
@@ -226,39 +236,38 @@ public class AcceptRadiologyOrder extends DevHisBase {
         // A fresh, independent search: the record Accept just saved (if any) no longer qualifies, so
         // Reject cannot reuse it and must find its own.
 
-        String rejectSubGroup = ar.selectSubGroupWithRecords();
-        boolean rejectSubOk = ar.subGroupSelected();
-        step(page, "[Reject] Select the sub group", "Select the Sub Group",
-                "A sub group is selected",
-                (rejectSubOk
-                    ? "PASSES because the dropdown holds the choice: " + rejectSubGroup
-                    : "FAILS: " + rejectSubGroup
-                      + "  ||  the screen refuses to search without a sub group, answering \"Please "
-                      + "select sub group!\", so nothing could be listed."),
-                rejectSubOk ? "PASS" : "FAIL");
-
         String rejectSearch = ar.clickSearch();
-        int rejectRows = ar.rowCount();
-        step(page, "[Reject] Click Search", "Click Search",
-                "The Test grid is filled",
+        String rejectExpand = ar.expandListOfOrders();
+        int rejectRows = ar.listOfOrdersRowCount();
+        step(page, "[Reject] Click Search", "Click Search; expand List of Orders",
+                "List of Orders is filled",
                 (rejectRows > 0 ? "PASSES because the search returned records: " + rejectSearch
-                          : "FAILS because the search returned nothing: " + rejectSearch),
+                          : "FAILS because the search returned nothing: " + rejectSearch + " (" + rejectExpand + ")"),
                 rejectRows > 0 ? "PASS" : "FAIL");
 
-        String rejectRowsText = ar.describeRows();
-        step(page, "[Reject] Verify records exist in Test",
-                "Read the Test grid",
+        step(page, "[Reject] Verify records exist in List of Orders",
+                "Read the List of Orders grid",
                 "At least one record is listed",
-                (rejectRows > 0 ? "PASSES because Test lists " + rejectRowsText
-                          : "FAILS because Test is empty: " + rejectRowsText
+                (rejectRows > 0 ? "PASSES because List of Orders lists " + rejectRows + " record(s)"
+                          : "FAILS because List of Orders is empty"
                             + "  ||  " + ar.describeStatusCounts()),
                 rejectRows > 0 ? "PASS" : "FAIL");
 
         if (rejectRows == 0) {
             addSummary("Result (Reject)", "FAILED — nothing to reject");
         } else {
-            String tick = ar.tickFirstRecord();
-            boolean ticked = ar.recordTicked();
+            String rejectPicked = ar.selectListOfOrdersRow(0);
+            int rejectTestRows = ar.rowCount();
+            step(page, "[Reject] Select a record from List of Orders",
+                    "Click a row in List of Orders to load it into Test",
+                    "The Test grid fills with that order's item(s)",
+                    (rejectTestRows > 0
+                        ? "PASSES: " + rejectPicked + "; Test now lists " + ar.describeRows()
+                        : "FAILS: " + rejectPicked + "; Test is still empty after the click"),
+                    rejectTestRows > 0 ? "PASS" : "FAIL");
+
+            String tick = rejectTestRows > 0 ? ar.tickFirstRecord() : "(no record selected into Test)";
+            boolean ticked = rejectTestRows > 0 && ar.recordTicked();
             step(page, "[Reject] Tick the checkbox on one record",
                     "Click the tick in the Select column of the first record",
                     "The record is ticked",
@@ -315,7 +324,6 @@ public class AcceptRadiologyOrder extends DevHisBase {
                             rejectOk ? "PASS" : "FAIL");
 
                     addSummary("[Reject] Date range", from + " to " + to);
-                    addSummary("[Reject] Sub group", ar.lastSubGroup);
                     addSummary("[Reject] Test records", ar.lastRows);
                     addSummary("[Reject] Selected record", ar.lastTick);
                     addSummary("[Reject] Rejection details", ar.lastRejectDialog);
