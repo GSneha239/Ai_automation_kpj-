@@ -103,6 +103,9 @@ public final class HtmlReport {
       "@media (max-width:760px){.header{padding:24px 18px}.header h1{font-size:22px}.container{padding:0 10px 40px}" +
       ".summary-table td:first-child,.details td:first-child{width:auto}th,td{padding:9px 10px;font-size:13px}}";
 
+    /** The stylesheet of the REPORT_TEMPLATE.html layout (base + template additions), so other report writers can reuse the framework's design instead of copying it. */
+    public static String templateStyles() { return CSS + TEMPLATE_CSS; }
+
     /** Plain reports only (presentation): drop the "Steps:" label and the "1." / "2." step numbers from a description; the wording itself is untouched. */
     private static String unlabel(String s) {
         if (s == null) return "";
