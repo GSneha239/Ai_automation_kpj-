@@ -30,11 +30,11 @@ import java.util.regex.Pattern;
  * <h3>Data</h3>
  * <ul>
  *   <li>Popup checks use the admitted patient {@code -Dkod.mrn} (default 1100339440) and meal type {@code -Dkod.meal} (default Breakfast).</li>
- *   <li>Saves are <b>OFF by default</b>. {@code -Dkod.save=true} places one meal order (KD-23/24/25) and cancels it again (KD-31, also run in a clean-up after the run if an order was left). {@code -Dkod.prep=true} (with save) also does the Preparation Save KD-28, which cancelling the order does NOT undo. {@code -Dkod.special=} sets the special instructions.</li>
+ *   <li>The full workflow is <b>ON by default</b>: one meal order is placed (KD-23/24/25) and cancelled again (KD-31, also run in a clean-up after the run if an order was left); {@code -Dkod.save=false} turns the order and cancel cases off. {@code -Dkod.prep=true} (with save) also does the Preparation Save KD-28, which cancelling the order does NOT undo. {@code -Dkod.special=} sets the special instructions.</li>
  *   <li>The Date Range case uses {@code -Dkod.from} (default: 30 days ago) to today.</li>
  * </ul>
  *
- * <p>&#9888; Only with {@code -Dkod.save=true} (and when today has a menu): one meal order (NEWORDER), which is then cancelled (CANCELORDER);
+ * <p>&#9888; By default (when today has a menu; {@code -Dkod.save=false} skips it): one meal order (NEWORDER), which is then cancelled (CANCELORDER);
  * with {@code -Dkod.prep=true} also its preparation details (UPDATEPREPDETAIL), which stay saved.</p>
  *
  * <pre>
@@ -62,8 +62,8 @@ public class KitchenOrderDispatch extends DevHisBase {
     /** Patient for the New Order popup checks; when it is not admitted any more KD-17 falls back to a patient from today's list. */
     private String mrn = System.getProperty("kod.mrn", "1100339440");
     private final String meal = System.getProperty("kod.meal", "Breakfast");
-    /** SAVES are OFF by default: -Dkod.save=true places one meal order (KD-23) and cancels it again (KD-31). */
-    private final boolean doSave = "true".equalsIgnoreCase(System.getProperty("kod.save", "false"));
+    /** The full workflow is ON by default: one meal order is placed (KD-23) and cancelled again (KD-31); -Dkod.save=false turns it off. */
+    private final boolean doSave = !"false".equalsIgnoreCase(System.getProperty("kod.save", "true"));
     /** The Preparation Save (KD-28) cannot be undone by cancelling the order: it needs its own switch -Dkod.prep=true (with -Dkod.save=true). */
     private final boolean doPrep = doSave && "true".equalsIgnoreCase(System.getProperty("kod.prep", "false"));
     private final String special = System.getProperty("kod.special", "Kurang garam, tanpa santan");
@@ -103,7 +103,7 @@ public class KitchenOrderDispatch extends DevHisBase {
         meta("Ancillary Services - Kitchen & Menu - Kitchen Order Dispatch", "Ancillary Services > Kitchen & Menu > Kitchen Order Dispatch",
                 "Functional test of the List of Orders (date range, filters, prints, meal labels), the New Order popup (validations, patient and menu) and the "
                         + "Preparation tab (queue and prints). Patient MRN " + mrn + "; " + (doSave ? "one meal order is SAVED and cancelled again" + (doPrep ? ", and its preparation is SAVED (cannot be undone)." : ".")
-                        : "no order is saved (-Dkod.save=true to include the order / cancel cases)."));
+                        : "no order is saved (-Dkod.save=false was given: the order / cancel cases are skipped)."));
         attachMonitors();
         login();
         step("Login", "Log in with the configured test account (values not shown)", "Authenticated; application shell loaded", "Logged in to " + BASE, "PASS");
@@ -808,7 +808,7 @@ public class KitchenOrderDispatch extends DevHisBase {
         addSummary("Run date", today.toString());
         addSummary("Today's orders", String.valueOf(todayOrders));
         addSummary("New Order popup checks", "patient " + mrn + " / " + meal);
-        addSummary("Full-workflow order", !doSave ? "saves are OFF (default); -Dkod.save=true places one order and cancels it, -Dkod.prep=true also saves the preparation"
+        addSummary("Full-workflow order", !doSave ? "saves are OFF (-Dkod.save=false was given); by default one order is placed and cancelled, -Dkod.prep=true also saves the preparation"
                 : slotMrn.isEmpty() ? "BLOCKED: " + noMenuReason
                 : "MRN " + slotMrn + " " + slotMeal + ", item " + orderedItem
                         + (orderSaved ? " (saved" + (doPrep ? ", prepared" : "") + (orderCancelled ? ", then cancelled)" : ", NOT cancelled - cancel it by hand)") : " (NOT saved)"));
