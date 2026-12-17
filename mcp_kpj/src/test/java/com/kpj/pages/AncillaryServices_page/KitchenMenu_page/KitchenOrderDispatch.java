@@ -112,6 +112,7 @@ public class KitchenOrderDispatch extends BasePage {
     // ---- List of Orders ----------------------------------------------------------------------------------------------
 
     public void tab(String name) {
+        closeExistingOrderAlert();
         page.locator("a[ng-click=\"fnSwitchTab('" + name + "')\"]").first().click(new Locator.ClickOptions().setTimeout(8000));
         waitForAngular(800);
         waitForHttpIdle(90000);
@@ -165,12 +166,99 @@ public class KitchenOrderDispatch extends BasePage {
         waitForAngular(600);
         waitForHttpIdle(60000);
         if (!on) return "";
+        // The dates are chosen in the calendar popup, as a person does: the picker discards typed characters, so typing leaves the
+        // screen's own date handling out of the picture.
+        String problem = pickDate("ListFilter.FromDate", from);
+        if (problem.isEmpty()) problem = pickDate("ListFilter.ToDate", to);
+        waitForHttpIdle(90000);
+        waitForAngular(500);
+        if (!problem.isEmpty()) return problem;
+        Map<String, Object> s = listState();
+        return String.valueOf(s.get("orderdate")).isEmpty() ? "the order date did not change" : "";
+    }
+
+    /** Tick (or untick) Date Range and TYPE From / To into the boxes (events dispatched). Only the recovery after the KD-04 defect uses this. */
+    public String dateRangeTyped(boolean on, String from, String to) {
+        Locator cb = page.locator("input[ng-model='ListFilter.DateRangeEnabled']");
+        if (cb.isChecked() != on) cb.click();
+        waitForAngular(600);
+        waitForHttpIdle(60000);
+        if (!on) return "";
         typeInto("input[ng-model='ListFilter.FromDate']", from);
         typeInto("input[ng-model='ListFilter.ToDate']", to);
         waitForHttpIdle(90000);
         waitForAngular(500);
-        Map<String, Object> s = listState();
-        return String.valueOf(s.get("orderdate")).isEmpty() ? "the order date did not change" : "";
+        return "";
+    }
+
+    private static final String[] MONTHS = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
+    private static final java.time.format.DateTimeFormatter DMY = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+    private String boxValue(String ng) {
+        Object v = page.evaluate("(n) => { const e=document.querySelector(\"[ng-model='\"+n+\"']\"); return e? (e.value||'') : ''; }", ng);
+        return v == null ? "" : v.toString().trim();
+    }
+
+    private boolean calendarOpen(String sel) {
+        Object r = page.evaluate("(s) => {" + JS + " const e=document.querySelector(s); const w=e && (e.closest('.datepicker, datepicker') || e.parentElement); const c=w && w.querySelector('._720kb-datepicker-calendar');"
+                + " return !!c && vis(c) && [...c.querySelectorAll('._720kb-datepicker-calendar-day')].some(vis); }", sel);
+        return Boolean.TRUE.equals(r);
+    }
+
+    /** {year, month} the open calendar shows, or null. */
+    private int[] shownMonth(String sel) {
+        Object r = page.evaluate("(s) => { const e=document.querySelector(s); const w=e && (e.closest('.datepicker, datepicker') || e.parentElement);"
+                + " const h=w && w.querySelector('._720kb-datepicker-calendar-header-middle'); return h? h.textContent : ''; }", sel);
+        String t = r == null ? "" : r.toString();
+        java.util.regex.Matcher y = java.util.regex.Pattern.compile("(\\d{4})").matcher(t);
+        if (!y.find()) return null;
+        for (int i = 0; i < 12; i++) if (t.contains(MONTHS[i])) return new int[]{Integer.parseInt(y.group(1)), i + 1};
+        return null;
+    }
+
+    /**
+     * Open the calendar of the box with this ng-model, move it to the target month with its Prev / Next links and click the target day. The days of the
+     * neighbouring months that fill the grid share their numbers with the real ones, so a day up to the 15th is the FIRST cell with that number and a
+     * later day the LAST. Returns "" when the box shows the date afterwards, otherwise what did not hold.
+     */
+    private String pickDate(String ng, String ddMMyyyy) {
+        java.time.LocalDate target;
+        try { target = java.time.LocalDate.parse(ddMMyyyy, DMY); } catch (Exception e) { return "the date \"" + ddMMyyyy + "\" is not dd/MM/yyyy"; }
+        String want = target.format(DMY);
+        if (want.equals(boxValue(ng))) return "";   // the box already shows it: nothing to pick
+        String sel = "input[ng-model='" + ng + "']";
+        try { page.locator(sel).first().click(new Locator.ClickOptions().setTimeout(5000)); }
+        catch (Exception e) { return "the " + ng + " box could not be clicked"; }
+        for (int i = 0; i < 20 && !calendarOpen(sel); i++) page.waitForTimeout(250);
+        if (!calendarOpen(sel)) return "the calendar of " + ng + " did not open";
+        for (int step = 0; step < 36; step++) {
+            int[] my = shownMonth(sel);
+            if (my == null) return "the month shown by the calendar of " + ng + " could not be read";
+            int diff = (target.getYear() - my[0]) * 12 + (target.getMonthValue() - my[1]);
+            if (diff == 0) break;
+            String link = diff < 0 ? "prevMonth()" : "nextMonth()";
+            Object tagged = page.evaluate("(a) => { const e=document.querySelector(a[0]); const w=e && (e.closest('.datepicker, datepicker') || e.parentElement);"
+                    + " const l=w && w.querySelector('a[ng-click=\"'+a[1]+'\"]'); if(!l) return false; l.id='__kdNav'; return true; }", Arrays.asList(sel, link));
+            if (!Boolean.TRUE.equals(tagged)) return "the calendar of " + ng + " has no " + link + " link";
+            try { page.locator("#__kdNav").click(new Locator.ClickOptions().setTimeout(4000)); }
+            catch (Exception e) { return "the " + link + " link of the " + ng + " calendar could not be clicked"; }
+            finally { page.evaluate("() => { const e=document.getElementById('__kdNav'); if(e) e.removeAttribute('id'); }"); }
+            page.waitForTimeout(500);
+        }
+        int[] now = shownMonth(sel);
+        if (now == null || now[0] != target.getYear() || now[1] != target.getMonthValue()) return "the calendar of " + ng + " did not reach " + MONTHS[target.getMonthValue() - 1] + " " + target.getYear();
+        Object tagged = page.evaluate("(a) => { const e=document.querySelector(a[0]); const w=e && (e.closest('.datepicker, datepicker') || e.parentElement); if(!w) return false;"
+                + " const d=[...w.querySelectorAll('._720kb-datepicker-calendar-day')].filter(x=>x.offsetWidth && !/disabled/.test(x.className) && x.textContent.trim()===a[1]);"
+                + " if(!d.length) return false; const x=(parseInt(a[1],10)<=15)? d[0] : d[d.length-1]; x.id='__kdDay'; return true; }", Arrays.asList(sel, String.valueOf(target.getDayOfMonth())));
+        if (!Boolean.TRUE.equals(tagged)) return "the day " + target.getDayOfMonth() + " is not offered by the calendar of " + ng;
+        try { page.locator("#__kdDay").click(new Locator.ClickOptions().setTimeout(5000)); }
+        catch (Exception e) { return "the day " + target.getDayOfMonth() + " could not be clicked in the calendar of " + ng; }
+        finally { page.evaluate("() => { const e=document.getElementById('__kdDay'); if(e) e.removeAttribute('id'); }"); }
+        waitForAngular(600);
+        waitForHttpIdle(60000);
+        String box = boxValue(ng);
+        if (calendarOpen(sel)) dismissDatePicker();
+        return want.equals(box) ? "" : "the " + ng + " box shows \"" + box + "\" instead of \"" + want + "\" after picking it";
     }
 
     private void typeInto(String selector, String value) {
@@ -196,7 +284,7 @@ public class KitchenOrderDispatch extends BasePage {
     /** Pick a value in a column filter select ({@code DietType}, {@code TherapeuticDiet}, {@code ConsistencyTexture}); "All" clears it. */
     public String filterSelect(String field, String label) {
         try {
-            page.locator("select[ng-model='Search." + field + "']").first().selectOption(new com.microsoft.playwright.options.SelectOption().setLabel(label));
+            selectByText("select[ng-model='Search." + field + "']", label);
             waitForAngular(600);
             return "";
         } catch (Exception e) { return String.valueOf(e.getMessage()).split("\\R")[0]; }
@@ -270,6 +358,25 @@ public class KitchenOrderDispatch extends BasePage {
 
     // ---- New Order popup ------------------------------------------------------------------------------------------------
 
+    /**
+     * Clicking the icon of a meal that already has an ACTIVE order first shows "ALERT - EXISTING ORDER!" ({@code #ExistingOrderModal}); "No, Keep Existing Order
+     * Only!" opens that order itself (View Order, with its Cancel Order button). Without this the order never opens and a saved order cannot be cancelled.
+     */
+    private void keepExistingOrderIfAsked() {
+        try {
+            Locator b = page.locator("#ExistingOrderModal button[ng-click='fnKeepExistingOrder();']:visible").first();
+            if (b.count() > 0) { b.click(new Locator.ClickOptions().setTimeout(4000)); waitForAngular(800); waitForHttpIdle(30000); }
+        } catch (Exception ignore) { }
+    }
+
+    /** Closes the "existing order" prompt if it was left open, so it cannot cover the tabs. */
+    private void closeExistingOrderAlert() {
+        try {
+            Locator b = page.locator("#ExistingOrderModal button[ng-click='fnCloseExistingOrderAlert();']:visible").first();
+            if (b.count() > 0) { b.click(new Locator.ClickOptions().setTimeout(4000)); waitForAngular(500); }
+        } catch (Exception ignore) { }
+    }
+
     public boolean popupOpen() {
         return Boolean.TRUE.equals(page.evaluate("() => {" + JS + " const m=pop(); return !!m && vis(m) && getComputedStyle(m).display!=='none'; }"));
     }
@@ -324,7 +431,7 @@ public class KitchenOrderDispatch extends BasePage {
 
     public String pickMealType(String label) {
         try {
-            page.locator("#OrderPopupModal select[ng-model='OrderPopup.MealTypeId']").first().selectOption(new com.microsoft.playwright.options.SelectOption().setLabel(label));
+            selectByText("#OrderPopupModal select[ng-model='OrderPopup.MealTypeId']", label);
             waitForAngular(800);
             waitForHttpIdle(30000);
             waitForAngular(600);
@@ -366,9 +473,20 @@ public class KitchenOrderDispatch extends BasePage {
         return r instanceof List ? new ArrayList<>((List<String>) r) : new ArrayList<>();
     }
 
+    /**
+     * Select the option whose TRIMMED text equals {@code label}, by its value. The meal type "Lunch" carries a trailing space in its label attribute
+     * ("Lunch "), so Playwright's exact label match for "Lunch" finds nothing; the option lists the script reads are trimmed.
+     */
+    private void selectByText(String selector, String label) {
+        Object value = page.evaluate("(a) => { const e=document.querySelector(a[0]); const o=e && [...e.options].find(x=>x.text.trim()===a[1].trim()); return o ? o.value : null; }",
+                Arrays.asList(selector, label));
+        if (value == null) throw new IllegalStateException("no option with the text \"" + label + "\" in " + selector);
+        page.locator(selector).first().selectOption(new com.microsoft.playwright.options.SelectOption().setValue(String.valueOf(value)));
+    }
+
     public String pickPrepMeal(String label) {
         try {
-            page.locator("select[ng-model='PreparationFilter.mealTypeId']").first().selectOption(new com.microsoft.playwright.options.SelectOption().setLabel(label));
+            selectByText("select[ng-model='PreparationFilter.mealTypeId']", label);
             waitForAngular(800);
             waitForHttpIdle(60000);
             return "";
@@ -461,7 +579,10 @@ public class KitchenOrderDispatch extends BasePage {
                 + " if(!i) return false; i.id='__kodCell'; i.scrollIntoView({block:'center',inline:'center'}); return true; }", Arrays.asList(mrn, String.valueOf(mealTypeId)));
         if (!Boolean.TRUE.equals(ok)) return false;
         try { page.locator("#__kodCell").click(new Locator.ClickOptions().setTimeout(8000)); } catch (Exception e) { return false; }
-        for (int i = 0; i < 40 && !popupOpen(); i++) page.waitForTimeout(250);
+        for (int i = 0; i < 40 && !popupOpen(); i++) {
+            keepExistingOrderIfAsked();
+            page.waitForTimeout(250);
+        }
         waitForHttpIdle(30000);
         waitForAngular(800);
         return popupOpen();
