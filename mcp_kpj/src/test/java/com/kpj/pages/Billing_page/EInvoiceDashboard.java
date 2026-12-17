@@ -12,10 +12,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Billing &gt; E-Invoice Dashboard &gt; <b>E-Invoice Dashboard</b> — Page Object ({@code #/EinvoiceList}). READ-ONLY: this class
- * types dates and text filters, picks dropdown values, clicks Search, the MRN search button, the three tabs, a Transaction
- * No. link, a Status log "View" link and Print Master Report. It has NO method for the row <b>Re-Submit</b> button (it sends
- * the e-invoice to BeaconX / LHDN again and saves the status through {@code POST /api/EInvoiceList/IUD}).
+ * Billing &gt; E-Invoice Dashboard &gt; <b>E-Invoice Dashboard</b> — Page Object ({@code #/EinvoiceList}), FULL WORKFLOW: this class
+ * types dates and text filters, picks every dropdown value, clicks Search (and each tab's own Search), the MRN search button and the
+ * Patient Search popup, the three tabs, the row Print icon, a Transaction No. link (and its Close), a Status log "View" link,
+ * Export to Excel and Print Master Report. The row <b>Re-Submit</b> button (it sends the e-invoice to BeaconX / LHDN again and
+ * saves the status through {@code POST /api/EInvoiceList/IUD}) is reached with {@link #markRowControl} + {@link #clickMarked} —
+ * the test clicks it ONLY when {@code -Dei.resubmit=true} is given, and only on an e-invoice that has failed.
  *
  * <p>Confirmed live on devhis (v2026.11.25.534) and against {@code App/Billing/controller/EinvoiceListController.js},
  * {@code App/Billing/factory/EInvoiceFactory.js} and the view {@code Billing/Load/EinvoiceList}:</p>
@@ -250,8 +252,41 @@ public class EInvoiceDashboard extends BasePage {
 
     /** Clear the text filters (MRN, Patient Name, Original Invoice No). */
     public void clearTextFilters() {
-        for (String s : new String[]{SEL_MRN, SEL_NAME, SEL_ORIG}) typeText(s, "");
-        page.evaluate("() => {" + JS + " const s=sc(); s.$apply(()=>{ s.einvoice.PatientFullDtl=''; }); }");
+        // NOT typeText(box, ""): an emptied Original Invoice No box is sent as "" and the server then returns 0 rows for every later search
+        // (the application defect EI-34), so the models are removed instead — the state a freshly opened screen has.
+        page.evaluate("() => {" + JS + " const s=sc(); s.$apply(()=>{ delete s.einvoice.MRNo; delete s.einvoice.PatientName; delete s.einvoice.OriginalEinvoiceNo; s.einvoice.PatientFullDtl=''; }); }");
+    }
+
+    /**
+     * The "Export to Excel" link sits in a hidden menu behind the tab's hamburger "=" button ({@code .colapswrap button.hamburger},
+     * {@code toggleMenu(this, ...)}): open it when the link is not visible. True when the link is visible afterwards.
+     */
+    public boolean openExportMenu(Tab t) {
+        exportNote = "";
+        String sel = exportSelector(t);
+        if (visible(sel)) return true;
+        Locator h = page.locator("#" + t.paneId + " .colapswrap button.hamburger").first();
+        try {
+            if (h.count() == 0) { exportNote = exportDiagnosis(t); return false; }
+            h.click(new Locator.ClickOptions().setTimeout(5000));
+        } catch (Exception e) { exportNote = "hamburger not clickable: " + String.valueOf(e.getMessage()).split("\\R")[0] + "; " + exportDiagnosis(t); return false; }
+        page.waitForTimeout(400);
+        boolean ok = visible(sel);
+        if (!ok) exportNote = exportDiagnosis(t);
+        return ok;
+    }
+
+    /** What the tab holds for Export to Excel, to say WHY the link cannot be shown (hamburger count, menu id, duplicated ids). */
+    public String exportNote = "";
+
+    private String exportDiagnosis(Tab t) {
+        try {
+            return String.valueOf(page.evaluate("(p) => { const pane=document.getElementById(p); if(!pane) return 'pane not found';"
+                    + " const links=[...pane.querySelectorAll('a')].filter(a=>/export/i.test(a.textContent)); const hb=pane.querySelectorAll('.colapswrap button.hamburger').length;"
+                    + " const info=links.map(a=>{ const m=a.closest('.menu'); const id=m?m.id:''; return 'menu id \"'+id+'\" display '+(m?getComputedStyle(m).display:'-')+', elements with that id: '+(id?document.querySelectorAll('#'+id).length:0); });"
+                    + " const oc=[...pane.querySelectorAll('.colapswrap button')].map(b=>b.getAttribute('onclick')).join(' | ');"
+                    + " return hb+' hamburger button(s) in the tab, onclick ['+oc+']; '+links.length+' Export link(s): '+info.join('; '); }", t.paneId));
+        } catch (Exception e) { return "diagnosis failed"; }
     }
 
     // ---- tabs and the Transaction Summary ---------------------------------------------------------------------------
@@ -366,6 +401,166 @@ public class EInvoiceDashboard extends BasePage {
         page.evaluate("(s) => { const e=document.querySelector(s); if(e){ e.scrollIntoView({block:'center'}); } }", selector);
         waitForAngular(250);
     }
+
+    // ---- FULL WORKFLOW: row actions, tab buttons, export, patient search, Re-Submit ---------------------------------
+
+    /** Row controls (relative to the tab's table body). */
+    public static final String ROW_PRINT = "i.fa-print";
+    public static final String ROW_DETAILS_BILL = "a[ng-click^='fnGetEInvoiceDetSearchList']";
+    public static final String ROW_DETAILS_CANCEL = "a[ng-click^='fnGetEInvoiceDetCancelSearchList']";
+    public static final String ROW_STATUS_LOG = "a[ng-click^='viewStatus']";
+    public static final String ROW_RESUBMIT = "button[ng-click^='fnIUDEInvoiceStatus']";
+    public static final String SEL_PATIENT_SEARCH = "#btnSearchPatient";
+    private static final String TAG = "data-ei-pick";
+
+    /** The "Export to Excel" link of a tab (ng-click) — Cancel Bill List has its own function. */
+    public String exportSelector(Tab t) {
+        return "#" + t.paneId + " a[ng-click='" + (t == Tab.CANCEL ? "CancelBillExportToExcel();" : "ExportToExcel();") + "']";
+    }
+
+    /**
+     * What re-searches one list: the tab HEADER link itself ({@code ng-click="fnGetEInvoiceSearchList();"} on the Bill List tab,
+     * {@code fnGetEInvoiceCancelSearchList();} on the Cancel list tab) — the tabs have no Search button inside them.
+     */
+    public String tabSearchSelector(Tab t) {
+        return "a[data-toggle='tab'][data-target='#" + t.paneId + "']";
+    }
+
+    /** True when the selector matches a visible element. */
+    public boolean visible(String selector) {
+        return Boolean.TRUE.equals(page.evaluate("(s) => { " + JS + " return [...document.querySelectorAll(s)].some(vis); }", selector));
+    }
+
+    /** Click the first visible element of a selector (a tab's own Search or Export button). */
+    public boolean clickFirst(String selector) {
+        Locator l = page.locator(selector + ":visible").first();
+        try {
+            l.scrollIntoViewIfNeeded();
+            l.click(new Locator.ClickOptions().setTimeout(8000));
+            waitForAngular(500);
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
+    /**
+     * Mark the first control matching {@code sel} in the tab's table whose record status matches {@code statusRegex}
+     * (null = any) and which is enabled; returns "tranno | status" of its row, "" when none.
+     * The marked control is then clicked with {@link #clickMarked()}.
+     */
+    public String markRowControl(Tab t, String sel, String statusRegex) {
+        Object r = page.evaluate("([id,sel,rx]) => {" + JS + " document.querySelectorAll('[" + TAG + "]').forEach(e=>e.removeAttribute('" + TAG + "'));"
+                + " const els=[...document.querySelectorAll('#'+id+' table tbody '+sel)].filter(vis);"
+                + " for (const e of els) { if (e.disabled) continue; const s=angular.element(e).scope()||{}; const r=s.env||s.envc||s.envl||s.item||{};"
+                + "  const st=String(r.envoicestatus||''); if (rx && !new RegExp(rx,'i').test(st)) continue;"
+                + "  e.setAttribute('" + TAG + "','1'); return String(r.tranno||'?')+' | '+st; } return ''; }", Arrays.asList(t.paneId, sel, statusRegex == null ? "" : statusRegex));
+        return r == null ? "" : r.toString();
+    }
+
+    /** Number of visible, enabled controls matching {@code sel} in the tab's table. */
+    public int rowControls(Tab t, String sel) {
+        Object r = page.evaluate("([id,sel]) => {" + JS + " return [...document.querySelectorAll('#'+id+' table tbody '+sel)].filter(e=>vis(e)&&!e.disabled).length; }",
+                Arrays.asList(t.paneId, sel));
+        return r instanceof Number ? ((Number) r).intValue() : 0;
+    }
+
+    /** Click the control marked by {@link #markRowControl}. */
+    public void clickMarked() {
+        Locator l = page.locator("[" + TAG + "='1']").first();
+        l.scrollIntoViewIfNeeded();
+        try {
+            l.click(new Locator.ClickOptions().setTimeout(8000));
+        } catch (RuntimeException e) {
+            // The Action column sits at the far right of the wide grid: Playwright may refuse the click (covered by a sticky column, outside
+            // the viewport, not stable) BEFORE it clicks anything. Only then is the button clicked through the DOM — still exactly one click.
+            // Playwright's call log says how far it got: "performing click action" means the click WAS dispatched — never click again then.
+            String m = String.valueOf(e.getMessage());
+            if (m.contains("performing click action") || m.contains("click action done") || !m.contains("Timeout")) throw e;
+            l.evaluate("el => { el.scrollIntoView({block:'center', inline:'center'}); el.click(); }");
+        }
+        waitForAngular(800);
+        waitForHttpIdle(60000);
+    }
+
+    /** Close the Transaction No. details panel of a tab (its "Close" link); true when one was clicked. */
+    public boolean closeDetails(Tab t) {
+        String call = t == Tab.CANCEL ? "closedetailscancel()" : "closedetails()";
+        boolean open = Boolean.TRUE.equals(page.evaluate("(c) => { " + JS + " return [...document.querySelectorAll(\"[ng-click='\"+c+\";'],[ng-click='\"+c+\"']\")].some(vis); }", call));
+        if (!open) return false;
+        boolean ok = clickFirst("[ng-click='" + call + ";'], [ng-click='" + call + "']");
+        waitForAngular(400);
+        return ok;
+    }
+
+    /** Is the Transaction No. details panel of the Bill List shown? */
+    public boolean detailsPanelShown() {
+        // any scope flag called showDetails* (the Bill List and the Cancel Bill List each have their own)
+        Object r = page.evaluate("() => {" + JS + " let s=null; try{ s=sc(); }catch(e){} return !!(s && Object.keys(s).some(k=>/^showdetails/i.test(k) && !!s[k])); }");
+        return Boolean.TRUE.equals(r);
+    }
+
+    // ---- Patient Search popup (the magnifier button beside the MRN) -------------------------------------------------
+
+    private static final String MODAL = ".modal.in";
+
+    public boolean openPatientSearch() {
+        page.locator(SEL_PATIENT_SEARCH).click(new Locator.ClickOptions().setTimeout(8000));
+        waitForAngular(900);
+        return patientPopupOpen();
+    }
+
+    public boolean patientPopupOpen() {
+        return Boolean.TRUE.equals(page.evaluate("() => {" + JS + " return [...document.querySelectorAll('" + MODAL + "')].some(m=>vis(m) && /Patient Search/i.test(m.textContent)); }"));
+    }
+
+    /** Wait (polling) until the Patient Search popup is gone; true when it closed within the time. */
+    public boolean waitPatientPopupClosed(int ms) {
+        long end = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < end) {
+            if (!patientPopupOpen()) return true;
+            page.waitForTimeout(250);
+        }
+        return !patientPopupOpen();
+    }
+
+    /** Type an MRN into the popup, click its Search and return how many patients are listed. */
+    public int patientSearch(String mrn) {
+        Locator box = page.locator(MODAL + " input[ng-model='PatientData.MRNo']");
+        box.fill(mrn);
+        box.dispatchEvent("change");
+        page.locator(MODAL + " button[ng-click='SearchPatient(0);']").first().click(new Locator.ClickOptions().setTimeout(8000));
+        waitForAngular(600);
+        waitForHttpIdle(60000);
+        waitForAngular(400);
+        return patientRows();
+    }
+
+    public int patientRows() {
+        Object r = page.evaluate("() => {" + JS + " return [...document.querySelectorAll(\"" + MODAL + " [ng-click^='SetSearchPatient']\")].filter(vis).length; }");
+        return r instanceof Number ? ((Number) r).intValue() : 0;
+    }
+
+    /** Click the first listed patient (closes the popup and fills the MRN / banner); true when clicked. */
+    public boolean pickFirstPatient() {
+        Locator l = page.locator(MODAL + " [ng-click^='SetSearchPatient']:visible").first();
+        try { l.click(new Locator.ClickOptions().setTimeout(8000)); } catch (Exception e) { return false; }
+        waitForAngular(800);
+        waitForHttpIdle(30000);
+        return true;
+    }
+
+    /** Page the result list of the popup with its >> / << buttons; true when the button was clicked. */
+    public boolean patientPage(boolean next) {
+        Locator l = page.locator(MODAL + " button[ng-click^='" + (next ? "NextBtn" : "PreviousBtn") + "']").first();
+        try { l.click(new Locator.ClickOptions().setTimeout(5000)); waitForAngular(500); waitForHttpIdle(30000); return true; } catch (Exception e) { return false; }
+    }
+
+    public void closePatientSearch() {
+        try { page.locator(MODAL + " button[ng-click='CloseModel();']:visible").last().click(new Locator.ClickOptions().setTimeout(5000)); } catch (Exception ignore) { }
+        waitForAngular(500);
+    }
+
+    /** The MRN box value on the filter bar. */
+    public String mrnValue() { return page.locator(SEL_MRN).inputValue(); }
 
     // ---- toasts / alerts -------------------------------------------------------------------------------------------
 
