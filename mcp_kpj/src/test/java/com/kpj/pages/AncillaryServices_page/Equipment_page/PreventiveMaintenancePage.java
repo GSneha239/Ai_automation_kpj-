@@ -68,7 +68,8 @@ public class PreventiveMaintenancePage extends ReadOnlyScreen {
     public static final String FORM_STORE = "PreventiveMaintenance1.storeid";
     public static final String EQUIP_CODE = "#preventMaintEquipCode";
     public static final String EQUIP_NAME = "#preventMaintEquipNm";
-    public static final String SEARCH_BTN = "button[ng-click='fngetSearchEquipment()']";
+    // ng-click gained a "true" argument (fngetSearchEquipment(true)) since this was recorded - matched by prefix, not exact text.
+    public static final String SEARCH_BTN = "button[ng-click^='fngetSearchEquipment(']";
     public static final String RADIO_IN_HOUSE = "#inlineRadio1";
     public static final String RADIO_SERVICE_AGENT = "#inlineRadio2";
     public static final String MAINT_DATE = "input[ng-model='PreventiveMaintenance.maintenacedate']";

@@ -22,7 +22,9 @@ public class CurrentBloodBagStock extends BasePage {
 
     public CurrentBloodBagStock(Page page) { super(page); }
 
-    private static final String SEARCH = "button[ng-click='fnfetchlist()']";
+    // Server-side ng-click changed from fnfetchlist() to fnfetchlist(true) (confirmed live, build
+    // v2026.12.16.699) - a starts-with match survives this and any future argument change.
+    private static final String SEARCH = "button[ng-click^='fnfetchlist(']";
     private static final String PRINT = "button[ng-click='PrintReport()']";
     private static final String SEL = ".ui-grid-selection-row-header-buttons";
 

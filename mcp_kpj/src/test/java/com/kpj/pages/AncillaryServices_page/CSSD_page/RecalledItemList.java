@@ -139,8 +139,7 @@ public class RecalledItemList extends BasePage {
         try {
             page.waitForURL("**/RecalledItemList", new Page.WaitForURLOptions().setTimeout(15000));
         } catch (Exception ignore) { System.out.println("CSSD.RecalledItemList.nav: URL never reached #/RecalledItemList (got " + page.url() + ")"); }
-        waitForAngular(600);
-        return onListScreen();
+        return waitForListScreen(10000);
     }
 
     /** Click the hamburger to force the full labeled sidebar (not icon-only) — see {@link #navigateViaMenu()}. */
@@ -186,10 +185,23 @@ public class RecalledItemList extends BasePage {
         return false;
     }
 
-    /** True on the Recalled Item List screen (checked via URL — this screen has a real route, unlike CSSD &gt; Transfer). */
+    /**
+     * True on the Recalled Item List screen: the URL AND its own From Date field are both present. The URL alone
+     * is not enough — the hash changes before Angular has rendered the form, and {@code setFromDate}/{@code setToDate}
+     * called in that gap find no element at all ("(no-field)"), confirmed live (2026-12-17).
+     */
     public boolean onListScreen() {
         String url = page.url();
-        return url.contains("/RecalledItemList") && !url.contains("add-RecalledItem");
+        if (!url.contains("/RecalledItemList") || url.contains("add-RecalledItem")) return false;
+        Object r = page.evaluate("() => !![...document.querySelectorAll('[ng-model=\"RecalledItem.FromDate\"]')].find(e=>e.offsetParent!==null)");
+        return Boolean.TRUE.equals(r);
+    }
+
+    /** Poll {@link #onListScreen()} up to {@code ms} milliseconds (Angular renders the form fields a moment after the URL changes). */
+    public boolean waitForListScreen(int ms) {
+        long end = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < end) { if (onListScreen()) return true; page.waitForTimeout(250); }
+        return onListScreen();
     }
 
     /** True on the add-Recall form (checked via URL / the From Date field's presence). */
@@ -586,19 +598,24 @@ public class RecalledItemList extends BasePage {
 
     /**
      * Select the required <b>Recall Reason</b> ({@code #ddlRecallReason}, select2 bound to
-     * {@code RecalledItem.recallreasonid}) by visible option text (e.g. "Other", "Incorrect Set/Item",
-     * "Item Contamination").
+     * {@code RecalledItem.recallreasonid}) by visible option text. The dropdown's real options are environment
+     * data and churn (confirmed live 2026-12-17 — no "Other" exists, only "Equipment Malfunction 5700/7400",
+     * "Item is not sterilized/sterilized"), so when the requested text is not an option, the FIRST real option
+     * (skipping only the "Select" placeholder) is picked instead, rather than failing the whole flow over wording.
      */
     public String selectRecallReason(String optionText) {
         Object r = page.evaluate("(txt) => {" + JS + " const $=window.jQuery;"
                 + " const e=document.getElementById('ddlRecallReason'); if(!e) return '(no-field)';"
-                + " const o=[...e.options].find(x=>norm(x.textContent).toLowerCase()===String(txt).toLowerCase()); if(!o) return '(no-option)';"
+                + " let o=[...e.options].find(x=>norm(x.textContent).toLowerCase()===String(txt).toLowerCase());"
+                + " if(!o) o=[...e.options].find(x=>!/^select$/i.test(norm(x.textContent)) && norm(x.textContent));"
+                + " if(!o) return '(no-option)';"
                 + " e.value=o.value; const c=angular.element(e).controller('ngModel'); if(c){ c.$setViewValue(o.value); c.$render(); }"
                 + " if($){ try{ $(e).trigger('change'); $(e).select2('val', o.value); }catch(err){} }"
                 + " e.dispatchEvent(new Event('change',{bubbles:true})); return norm(o.textContent); }", optionText);
         lastRecallReason = r == null ? "" : r.toString();
         waitForAngular(300);
-        System.out.println("CSSD.RecalledItemList: Recall Reason = " + lastRecallReason);
+        System.out.println("CSSD.RecalledItemList: Recall Reason = " + lastRecallReason
+                + (lastRecallReason.equalsIgnoreCase(optionText) ? "" : " (requested \"" + optionText + "\" was not an option; picked the first real one instead)"));
         return lastRecallReason;
     }
 

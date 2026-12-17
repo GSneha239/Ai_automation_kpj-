@@ -19,11 +19,13 @@ import java.util.List;
  * PatientDetails = null, and SearchPatientByMRNo then throws at PatientDetails.MRNo (names stay empty, Add Bill Template throws).
  * OPD is the default, so the flow leaves the radio alone. The search fills First Name with the full name and leaves Last Name empty.</p>
  *
- * <pre>mvn test "-Dtest=com.kpj.tests.Inventory_page.POS_page.QuotationEstimationPrintTest" [-Dmrn=1100339336]</pre>
+ * <pre>mvn test "-Dtest=com.kpj.tests.Inventory_page.POS_page.QuotationEstimationPrintTest" [-Dmrn=1000240119]</pre>
  */
 public class QuotationEstimationPrintTest extends DevHisBase {
 
-    private static final String DEFAULT_MRN = "1100339336";
+    // 1100339336 was a KPJ Damansara-specific patient; the login now lands at KPJ Klang (confirmed live,
+    // build v2026.12.16.699) where that MRN no longer resolves. 1000240119 is confirmed valid there instead.
+    private static final String DEFAULT_MRN = "1000240119";
     private static final String TEMPLATE_NAME = System.getProperty("qe.billTemplate", "testing");
     private static final String TARIFF_NAME = System.getProperty("qe.tariff", "SELFPAY / CASH CUSTOMER");
     private static final String CLASS_NAME = System.getProperty("qe.class", "Out Patient");

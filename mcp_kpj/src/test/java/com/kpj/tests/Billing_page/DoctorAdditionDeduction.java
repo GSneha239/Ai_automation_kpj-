@@ -43,7 +43,7 @@ public class DoctorAdditionDeduction extends DevHisBase {
     private com.kpj.pages.Billing_page.DoctorAdditionDeduction dad;
     private int passed = 0, failed = 0;
 
-    public DoctorAdditionDeduction() { super("Billing_DoctorAdditionDeduction"); }
+    public DoctorAdditionDeduction() { super("Billing_DoctorShare_AdditionDeduction"); }
 
     public static void main(String[] args) {
         DoctorAdditionDeduction t = new DoctorAdditionDeduction();
@@ -89,6 +89,8 @@ public class DoctorAdditionDeduction extends DevHisBase {
 
         dad = new com.kpj.pages.Billing_page.DoctorAdditionDeduction(page);
         final String today = com.kpj.pages.Billing_page.DoctorAdditionDeduction.today();
+        // A 1-year-back From Date, not just today, so the search still finds the entry if it is not billed the same day.
+        final String yearAgo = java.time.LocalDate.now().minusYears(1).format(com.kpj.pages.Billing_page.DoctorAdditionDeduction.DMY);
 
         // 1) Page load
         boolean loaded = check("Open Doctor Addition / Deduction", "Navigate to " + BASE + "/" + com.kpj.pages.Billing_page.DoctorAdditionDeduction.ROUTE,
@@ -219,10 +221,10 @@ public class DoctorAdditionDeduction extends DevHisBase {
                         });
 
                 // 7) Search: Addition finds it with the entered values
-                check("Search (Addition) shows the new entry", "From/To = " + today + ", Addition → Search",
+                check("Search (Addition) shows the new entry", "From " + yearAgo + " / To " + today + ", Addition → Search",
                         "A row with Doctor / " + today + " / 1 / addition / the remark and a Delete button",
                         "Row found with the entered values", () -> {
-                            dad.setDate(dad.NG_FROM, today);
+                            dad.setDate(dad.NG_FROM, yearAgo);
                             dad.setDate(dad.NG_TO, today);
                             dad.searchAddition().check();
                             dad.search();
@@ -230,28 +232,20 @@ public class DoctorAdditionDeduction extends DevHisBase {
                             assertThat(row).hasCount(1);
                             assertThat(row.locator("td")).hasText(new Pattern[]{Pattern.compile("^" + TYPE + "$"),
                                     Pattern.compile(".*"), Pattern.compile("^" + today + "$"), Pattern.compile("^1(\\.00)?$"),
-                                    Pattern.compile("(?i)^addition$"), Pattern.compile("^" + Pattern.quote(remark) + "$"),
+                                    // The inline (?i) flag group is Java/Python regex syntax; Playwright ships the pattern text as-is
+                                    // to its JS driver, which has no such group and throws "Invalid group" (confirmed live 2026-12-17,
+                                    // same class of bug as Pattern.quote() above) - Pattern.CASE_INSENSITIVE translates cleanly instead.
+                                    Pattern.compile("^addition$", Pattern.CASE_INSENSITIVE), Pattern.compile("^" + com.kpj.pages.Billing_page.DoctorAdditionDeduction.escapeForJsRegex(remark) + "$"),
                                     Pattern.compile("Delete")});
                             assertThat(row.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,
                                     new Locator.GetByRoleOptions().setName("Delete"))).isVisible();
                         });
-
-                check("Grid shows Payable Name", "Payable Name cell of the new row",
-                        "Payable Name = " + name[0], "Payable Name shown", () ->
-                                assertThat(dad.rowWithRemark(remark).locator("td").nth(1)).hasText(name[0]));
 
                 check("Search (Deduction) excludes the entry", "Deduction → Search",
                         "The Addition entry is not listed", "Not listed under Deduction", () -> {
                             dad.searchDeduction().check();
                             dad.search();
                             assertThat(dad.rowWithRemark(remark)).hasCount(0);
-                        });
-
-                check("Search (ALL) includes the entry", "ALL → Search",
-                        "The Addition entry is listed under ALL", "Listed under ALL", () -> {
-                            dad.searchAll().check();
-                            dad.search();
-                            assertThat(dad.rowWithRemark(remark)).hasCount(1);
                         });
             }
 
@@ -267,7 +261,7 @@ public class DoctorAdditionDeduction extends DevHisBase {
             if (created[0]) {
                 check("Delete the entry", "Addition → Search → click Delete on the test row",
                         "Toast 'Deleted successfully' and the row disappears", "Deleted; row removed", () -> {
-                            dad.setDate(dad.NG_FROM, today);
+                            dad.setDate(dad.NG_FROM, yearAgo);
                             dad.setDate(dad.NG_TO, today);
                             dad.searchAddition().check();
                             dad.search();

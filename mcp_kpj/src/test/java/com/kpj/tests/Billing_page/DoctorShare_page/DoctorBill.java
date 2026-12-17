@@ -89,7 +89,7 @@ public class DoctorBill extends DevHisBase {
         // 5) Tick a charge (not in the written steps: Save needs one)
         String charge = db.tickFirstUnsettledCharge();
         boolean ticked = !charge.isEmpty() && db.ok() && db.billDetailsFilled();
-        step(page, "Tick a charge in Charges Details", "Tick the first charge that is not settled — not in the written steps: Bill Details and Save need a ticked charge",
+        step(page, "Select the record", "Tick the first charge that is not settled — not in the written steps: Bill Details and Save need a ticked charge",
                 "The charge is ticked and Bill Details shows its doctor and amounts",
                 ticked ? "Ticked: " + charge + "; " + db.lastBillDetails : "FAILED — " + (db.ok() ? "ticking did not fill Bill Details (" + db.billDetails() + ")" : db.problems), ticked ? "PASS" : "FAIL");
         if (!ticked) { addSummary("Result", "FAILED — no charge could be ticked"); return; }

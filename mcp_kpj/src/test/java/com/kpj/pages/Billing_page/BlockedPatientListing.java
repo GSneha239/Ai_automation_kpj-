@@ -55,8 +55,12 @@ public class BlockedPatientListing extends BasePage {
                     + " const a=[...root.querySelectorAll('a[href]')].filter(vis).find(x=>(x.getAttribute('href')||'').toLowerCase()===h);"
                     + " if(!a) return false; a.id='__bpLink'; return true; }", HREF);
             if (Boolean.TRUE.equals(tagged)) {
-                try { page.locator("#__bpLink").click(new Locator.ClickOptions().setTimeout(6000)); }
-                catch (Exception e) { System.out.println("BlockedPatientListing.nav: click failed - " + String.valueOf(e.getMessage()).split("\n")[0]); }
+                // The submenu's own <ul> is left with an inline max-height:8px by the sidebar's "treeview" widget even
+                // once "open" (confirmed live 2026-12-17, same genuine app-side rendering defect seen blocking
+                // navigation elsewhere this session) - a real Playwright Locator.click() refuses it ("Element is not
+                // visible") since there is no real clickable screen area, even though a plain JS click works.
+                Object clicked = page.evaluate("() => { const e=document.getElementById('__bpLink'); if(!e) return 'missing'; e.click(); return 'clicked'; }");
+                if (!"clicked".equals(clicked)) System.out.println("BlockedPatientListing.nav: click failed - " + clicked);
                 page.evaluate("() => { const e=document.getElementById('__bpLink'); if(e) e.removeAttribute('id'); }");
                 waitForAngular(2500);
             } else {

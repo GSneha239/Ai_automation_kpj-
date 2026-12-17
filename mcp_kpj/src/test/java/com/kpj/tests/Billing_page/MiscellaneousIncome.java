@@ -30,7 +30,7 @@ public class MiscellaneousIncome extends DevHisBase {
     private static final String AMOUNT = System.getProperty("mi.amount", "200").trim();
     private static final String COUNTER = System.getProperty("mi.counter", "").trim();
 
-    public MiscellaneousIncome() { super("Billing_MiscellaneousIncome"); }
+    public MiscellaneousIncome() { super("Billing_Miscellaneous_MiscellaneousIncome"); }
 
     public static void main(String[] args) {
         MiscellaneousIncome t = new MiscellaneousIncome();

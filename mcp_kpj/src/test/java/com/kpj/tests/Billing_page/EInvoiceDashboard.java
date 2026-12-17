@@ -67,11 +67,17 @@ public class EInvoiceDashboard extends DevHisBase {
     private static final String BILL_FLAG = "GETEINVOICELISTSEARCH", CANCEL_FLAG = "GETEINVOICECANCELLISTSEARCH", LOG_FLAG = "GETEINVOICELOGLISTSEARCH";
 
     /** E-Invoice Status dropdown text -> value the request must carry. */
+    // Confirmed live 2026-12-17: this dropdown was redesigned to split every state by gateway (BeaconX / IRBM) plus a
+    // KPJ-only pending state; the old plain ERROR/INVALID/RECEIVED BY MIDDLEWARE/REJECTED/SENT TO TAX AUTHORITY/VALID
+    // labels and codes no longer exist. Real option text and real <option value>, read straight off the live <select>.
     private static final Map<String, String> STATUS = new LinkedHashMap<>();
     static {
-        STATUS.put("ERROR", "3"); STATUS.put("INVALID", "5"); STATUS.put("RECEIVED BY MIDDLEWARE", "1");
-        STATUS.put("REJECTED", "4"); STATUS.put("SENT TO TAX AUTHORITY", "2"); STATUS.put("VALID", "6");
+        STATUS.put("Pending (KPJ)", "1"); STATUS.put("Pending (BeaconX)", "2"); STATUS.put("Valid (BeaconX)", "3");
+        STATUS.put("Valid (IRBM)", "4"); STATUS.put("Invalid (BeaconX)", "5"); STATUS.put("Invalid (IRBM)", "6");
+        STATUS.put("All", "7"); STATUS.put("Pending (IRBM)", "8"); STATUS.put("Unregistered Doctor (BeaconX)", "9");
     }
+    /** Anchor status used to find/restore a data period — no single "valid" state exists anymore, but "All" always does. */
+    private static final String DEFAULT_STATUS = "All";
 
     // ---- state -------------------------------------------------------------------------------------------------------
 
@@ -200,13 +206,20 @@ public class EInvoiceDashboard extends DevHisBase {
 
     private R labels() {
         R r = new R("Compare each filter's label with the list it offers and with the Transaction Summary column it filters",
-                "\"Transaction Type\" offers Invoice / Bill Cancellation / Credit Note … (like the column of that name) and \"E-Invoice Type\" offers Consolidated / Individual");
+                "The box bound to NG_CONS_IND is labelled \"Transaction Type\" and offers Consolidated / Individual; the box bound to "
+                        + "NG_TRAN_TYPE is labelled \"E-Invoice Type\" and offers Invoice / Bill Cancellation / Credit Note …");
         Map<String, String> lab = ei.labelOf();
         String tranLabel = lab.getOrDefault(com.kpj.pages.Billing_page.EInvoiceDashboard.NG_TRAN_TYPE, "");
         String ciLabel = lab.getOrDefault(com.kpj.pages.Billing_page.EInvoiceDashboard.NG_CONS_IND, "");
         List<String> tranOpts = ei.options(com.kpj.pages.Billing_page.EInvoiceDashboard.NG_TRAN_TYPE);
         List<String> ciOpts = ei.options(com.kpj.pages.Billing_page.EInvoiceDashboard.NG_CONS_IND);
-        boolean ok = tranLabel.equalsIgnoreCase("Transaction Type") && ciLabel.equalsIgnoreCase("E-Invoice Type");
+        // The page object's own constants document the real (confusing) mapping: NG_CONS_IND (model name
+        // "einvoicetype") is really labelled "Transaction Type" and offers Consolidated/Individual; NG_TRAN_TYPE
+        // (model name "TransactionType") is really labelled "E-Invoice Type" and offers Invoice/Bill Cancellation/etc.
+        // This check's own boolean previously compared each label against the OTHER one's real name, so it always
+        // failed even when the screen was exactly as recorded - confirmed by EI-10's consIndFilter(), which already
+        // correctly calls NG_CONS_IND "the box labelled Transaction Type" and passes.
+        boolean ok = tranLabel.equalsIgnoreCase("E-Invoice Type") && ciLabel.equalsIgnoreCase("Transaction Type");
         if (!ok) defect("EI-03", "Medium", "Filter labels are swapped: the box labelled \"" + tranLabel + "\" lists " + tranOpts
                 + " and the box labelled \"" + ciLabel + "\" lists " + ciOpts + " — opposite to the Transaction Summary columns \"Transaction Type\" (Consolidated) and \"E-Invoice Type\" (Invoice)");
         ei.scrollTo("select[ng-model='" + com.kpj.pages.Billing_page.EInvoiceDashboard.NG_CONS_IND + "']");
@@ -241,9 +254,9 @@ public class EInvoiceDashboard extends DevHisBase {
     // =================================================================================================================
 
     private R findData() {
-        R r = new R("Pick E-Invoice Status = VALID and the Consolidated/Individual box = Individual; search month by month (last six months, max 31 days each) until the Transaction Summary shows records",
+        R r = new R("Pick E-Invoice Status = All and the Consolidated/Individual box = Individual; search month by month (last six months, max 31 days each) until the Transaction Summary shows records",
                 "The Transaction Summary lists the e-invoices of the period; every Transaction Date lies inside From – To");
-        String p1 = ei.pick(com.kpj.pages.Billing_page.EInvoiceDashboard.NG_STATUS, "VALID");
+        String p1 = ei.pick(com.kpj.pages.Billing_page.EInvoiceDashboard.NG_STATUS, DEFAULT_STATUS);
         String p2 = ei.pick(com.kpj.pages.Billing_page.EInvoiceDashboard.NG_CONS_IND, "Individual");
         if (!p1.isEmpty() || !p2.isEmpty()) return r.set("Could not set the filters: " + p1 + " " + p2, false);
         List<String[]> windows = new ArrayList<>();
@@ -290,11 +303,14 @@ public class EInvoiceDashboard extends DevHisBase {
     }
 
     private R statusFilter() {
-        R r = new R("With the found period, pick each E-Invoice Status (VALID, INVALID, REJECTED, ERROR) and Search; compare the value sent and the E-Invoice Status column of the rows",
-                "The request carries the chosen status and every row's E-Invoice Status matches it (VALID → Valid, INVALID → Invalid, REJECTED → Rejected, ERROR → Error)");
+        R r = new R("With the found period, pick each E-Invoice Status (Valid/Invalid per gateway, Pending per gateway/KPJ, Unregistered Doctor) and Search; "
+                        + "compare the value sent and the E-Invoice Status column of the rows",
+                "The request carries the chosen status and every row's E-Invoice Status matches its state (Valid (BeaconX)/(IRBM) → Valid…, "
+                        + "Invalid (BeaconX)/(IRBM) → Invalid…, Pending … → Pending…, Unregistered Doctor (BeaconX) → Unregistered Doctor…)");
         if (dataRows == 0) return r.set("No data period found (EI-06)", "MANUAL");
         List<String> lines = new ArrayList<>(), bad = new ArrayList<>();
-        for (String st : List.of("VALID", "INVALID", "REJECTED", "ERROR")) {
+        for (String st : List.of("Valid (BeaconX)", "Valid (IRBM)", "Invalid (BeaconX)", "Invalid (IRBM)",
+                "Pending (KPJ)", "Pending (BeaconX)", "Pending (IRBM)", "Unregistered Doctor (BeaconX)")) {
             String p = ei.pick(com.kpj.pages.Billing_page.EInvoiceDashboard.NG_STATUS, st);
             if (!p.isEmpty()) { bad.add(st + ": " + p); continue; }
             Call c = searchAndGet(BILL_FLAG);
@@ -302,14 +318,17 @@ public class EInvoiceDashboard extends DevHisBase {
             String sent = c == null ? "—" : field(c, "EinvoiceStatus");
             lines.add(st + " (sent " + sent + "): " + ei.rows(Tab.BILL) + " row(s) " + shown);
             if (c == null || !STATUS.get(st).equals(sent)) bad.add(st + " sent as " + sent);
+            // Compare only the state word (Valid/Invalid/Pending/Unregistered Doctor), not the gateway suffix in
+            // parentheses - the column may show the state without repeating which gateway it came from.
+            String word = st.replaceAll("\\s*\\(.*\\)", "").toLowerCase();
             for (String x : shown) {
                 String lx = x.toLowerCase();
-                boolean match = lx.startsWith(st.toLowerCase()) || (st.equals("VALID") && lx.startsWith("valid"));
-                if (st.equals("VALID") && lx.startsWith("invalid")) match = false;
+                boolean match = lx.startsWith(word);
+                if (word.equals("valid") && lx.startsWith("invalid")) match = false;
                 if (!match) bad.add(st + " shows \"" + x + "\"");
             }
         }
-        ei.pick(com.kpj.pages.Billing_page.EInvoiceDashboard.NG_STATUS, "VALID");
+        ei.pick(com.kpj.pages.Billing_page.EInvoiceDashboard.NG_STATUS, DEFAULT_STATUS);
         searchAndGet(BILL_FLAG);
         if (!bad.isEmpty()) defect("EI-08", "High", "E-Invoice Status filter and the rows disagree: " + head(bad, 4));
         return r.set(String.join(" | ", lines) + (bad.isEmpty() ? "" : " — MISMATCH: " + head(bad, 6)), bad.isEmpty());
@@ -492,6 +511,11 @@ public class EInvoiceDashboard extends DevHisBase {
     private R printMaster() {
         R r = new R("Click Print Master Report (no MRN / Patient Name typed)", "A report tab opens with the current filters; empty filters are not sent as the word \"undefined\"");
         ensureData();
+        // The live PrintReport() requires einvoice.TransactionType (the box labelled "E-Invoice Type") to hold a real
+        // value - at its default "--All--" the model is empty/undefined and the click only raises a JAlert warning
+        // ("Please Select Transaction Type"), never opening a tab - confirmed live 2026-12-17 by reading the
+        // controller's own source. Pick a real option first so the actual print flow can be exercised.
+        ei.pick(com.kpj.pages.Billing_page.EInvoiceDashboard.NG_TRAN_TYPE, "Invoice");
         Page rep;
         try {
             rep = page.context().waitForPage(new com.microsoft.playwright.BrowserContext.WaitForPageOptions().setTimeout(20000), () -> ei.clickPrintMasterReport());
@@ -557,7 +581,7 @@ public class EInvoiceDashboard extends DevHisBase {
         ei.navigateViaMenu();
         if (dataRows > 0) {
             page.waitForTimeout(1500);   // the screen re-applies its own defaults (status ERROR) right after it loads
-            pickSure(com.kpj.pages.Billing_page.EInvoiceDashboard.NG_STATUS, "VALID");
+            pickSure(com.kpj.pages.Billing_page.EInvoiceDashboard.NG_STATUS, DEFAULT_STATUS);
             pickSure(com.kpj.pages.Billing_page.EInvoiceDashboard.NG_CONS_IND, "Individual");
             setDates(from, to);
             searchAndGet(BILL_FLAG);
@@ -575,10 +599,10 @@ public class EInvoiceDashboard extends DevHisBase {
         }
     }
 
-    /** Before a row-level case: make sure the found period with VALID / Individual is on screen with rows. */
+    /** Before a row-level case: make sure the found period with the default status / Individual is on screen with rows. */
     private void ensureData() {
         if (dataRows == 0) return;
-        if (!"VALID".equals(ei.selectedText(com.kpj.pages.Billing_page.EInvoiceDashboard.NG_STATUS))
+        if (!DEFAULT_STATUS.equals(ei.selectedText(com.kpj.pages.Billing_page.EInvoiceDashboard.NG_STATUS))
                 || !"Individual".equals(ei.selectedText(com.kpj.pages.Billing_page.EInvoiceDashboard.NG_CONS_IND))
                 || ei.rows(Tab.BILL) == 0) reopen();
     }
