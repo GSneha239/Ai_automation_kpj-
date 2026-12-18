@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
  *       General OT, Successful, Completed, Minor, the first Anesthesia Type. Use {@code -Dob.save=false} to skip the Save cases.</li>
  *   <li>The Status checkbox is clicked on one record and, if the change was saved, clicked again so the record ends Active.</li>
  *   <li>Bill only opens the OPD / IPD Bill screen and checks the patient was handed over — no bill is generated or saved.</li>
- *   <li>The list search range is {@code -Dob.from} (default: 25 days ago) to today.</li>
+ *   <li>The list search range is {@code -Dob.from} (default: 1 year ago) to today.</li>
  * </ul>
  *
  * <pre>
@@ -50,7 +50,7 @@ public class OTDetailsBill extends DevHisBase {
 
     private com.kpj.pages.OT_page.OTDetailsBill ob;
     private final LocalDate today = LocalDate.now();
-    private final String from = System.getProperty("ob.from", today.minusDays(25).format(DMY));
+    private final String from = System.getProperty("ob.from", today.minusYears(1).format(DMY));
     private final String mrnNew = System.getProperty("ob.mrn", "1100339440");
     private final boolean doSave = !"false".equalsIgnoreCase(System.getProperty("ob.save", "true"));
 

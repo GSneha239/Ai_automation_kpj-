@@ -222,6 +222,47 @@ public class Mortuary extends BasePage {
         return lastFormSearch;
     }
 
+    /**
+     * Attach a patient through the shared <b>Patient Search</b> popup ({@link #pickPatientFromSearch}) instead of
+     * typing a discovered MRN into the form's own MRN box. Same popup behind {@code openPopupScreen()} as
+     * Ambulance Usage/CRM Patient History; picking a row there sets {@code Mortuary.MRNo} directly.
+     *
+     * @param fragments short MRN fragments to try, NOT a full MRN (the popup's own box returns nothing for one)
+     * @param fromDate  Reg Date range start, {@code dd/MM/yyyy}
+     * @param toDate    Reg Date range end, {@code dd/MM/yyyy}
+     */
+    public String searchByPopup(java.util.List<String> fragments, String fromDate, String toDate) {
+        Runnable openPopup = () -> page.evaluate("() => { const vis=e=>!!e && !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);"
+                + " const b=[...document.querySelectorAll('button,a,i,span,img,input[type=button]')].filter(vis)"
+                + "   .find(x=>/openPopupScreen/i.test(x.getAttribute('ng-click')||'')); if(b) b.click(); }");
+        boolean picked = pickPatientFromSearch(openPopup, fragments, fromDate, toDate);
+        if (!picked) { lastFormSearch = "(popup) " + lastPopupPickLog; return lastFormSearch; }
+        // Confirmed live 2026-12-17: picking a row genuinely sets Mortuary.MRNo/PatientFullDtl on the host form,
+        // but the digest that writes it can still be settling right after the modal closes - a single fixed wait
+        // read "no Mortuary model" once even though the field itself already held the right value a moment later.
+        // Poll briefly instead of reading once. The real detail lives nested under PatientFullDtl, not as flat
+        // firstname/age/gender keys on Mortuary itself (confirmed live), so that is read as well.
+        String r = "";
+        for (int i = 0; i < 6; i++) {
+            waitForAngular(500);
+            Object v = page.evaluate("() => {" + JS
+                    + " const e=findInput('mrno|mr\\\\s*no|prn'); let patient='(no scope)';"
+                    + " try { const s=window.angular.element(e).scope(); const o=s && s.Mortuary;"
+                    + "   if(!o) patient='(no Mortuary model)';"
+                    + "   else if(!o.MRNo) patient='(popup row picked but MRNo not set)';"
+                    + "   else { const d=o.PatientFullDtl||{}; const keys=Object.keys(d).filter(k=>d[k]!==null && d[k]!=='' "
+                    + "        && typeof d[k]!=='object' && typeof d[k]!=='function');"
+                    + "     patient = 'MRNo='+o.MRNo+(o.patientid? ', patientid='+o.patientid : '')"
+                    + "             + (keys.length? ', '+keys.slice(0,6).map(k=>k+'='+String(d[k]).slice(0,24)).join(', ') : ''); } }"
+                    + " catch(err) { patient='(scope read failed: '+err.message+')'; } return 'patient: '+patient; }");
+            r = v == null ? "" : v.toString();
+            if (r.toLowerCase().startsWith("patient: mrno=")) break;
+        }
+        lastFormSearch = "(popup, picked \"" + lastPopupPickRow + "\") " + r;
+        System.out.println("Mortuary.searchByPopup -> " + lastFormSearch);
+        return lastFormSearch;
+    }
+
     public boolean patientAttached() {
         if (lastFormSearch == null || lastFormSearch.isEmpty()) return false;
         String s = lastFormSearch.toLowerCase();

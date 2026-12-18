@@ -3,6 +3,7 @@ package com.kpj.tests.AncillaryServices_page.CRM_page;
 import com.kpj.core.DevHisBase;
 import com.kpj.pages.LoginPage;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -13,7 +14,10 @@ import java.util.List;
  * Ancillary Services &gt; CRM &gt; <b>Patient History</b> ({@code #/PatientHelpDesk}).
  *
  * <ol>
- *   <li>Enter the MRN (default 1100339415, pin another with {@code -Dpatienthistory.mrn=}) and click search.</li>
+ *   <li>Find a patient through the screen's own <b>patient search</b> popup: a short MRN fragment plus the
+ *   <b>Reg Date</b> range, since a hardcoded MRN (or the popup's own exact-MRN field) is not reliable across
+ *   environments (confirmed live — see {@link com.kpj.pages.AncillaryServices_page.CRM_page.PatientHistory#pickPatientFromSearch}).
+ *   Pin an exact MRN instead with {@code -Dpatienthistory.mrn=}, which skips the popup and uses direct search.</li>
  *   <li>Click the <b>Patient Task</b> button (a button at the foot of the screen; there is no tab of that name).</li>
  *   <li>In the popup: enter a unique <b>Patient Task</b>, click <b>Add</b> (puts it in the list on screen), click <b>Save</b> and verify the success toast.</li>
  *   <li>Click <b>Close</b> (Save leaves the popup open).</li>
@@ -42,20 +46,36 @@ public class PatientHistory extends DevHisBase {
         step("Login", USER + " login", "Authenticated; Patient Dashboard", "Logged in", "PASS");
 
         com.kpj.pages.AncillaryServices_page.CRM_page.PatientHistory ph = new com.kpj.pages.AncillaryServices_page.CRM_page.PatientHistory(page);
-        String mrn = System.getProperty("patienthistory.mrn", "1100339415");
+        String pinnedMrn = System.getProperty("patienthistory.mrn", "");
 
         boolean on = ph.navigateViaMenu();
         step("Open Patient History", "Click Ancillary Services -> CRM -> Patient History", "The Patient History screen is shown",
                 on ? "Opened " + page.url() : "Did NOT reach the screen (" + page.url() + ")", on ? "PASS" : "FAIL");
         if (!on) { addSummary("Result", "FAILED — Patient History not reached"); return; }
 
-        boolean typed = ph.enterMrn(mrn);
-        step("Enter MRN", "Enter the MRN " + mrn, "The MRN is accepted", typed ? "MRN \"" + mrn + "\" entered; the box and the screen's model hold it" : "Problem — " + ph.problems, typed ? "PASS" : "FAIL");
-        if (!typed) { addSummary("Result", "FAILED — MRN: " + ph.problems); return; }
-
-        boolean searched = ph.clickSearch();
-        step("Click search", "Click the search button beside the MRN box", "The patient is loaded",
-                searched ? "Search clicked; patient \"" + ph.lastPatient + "\" (id " + ph.lastPatientId + ") loaded; the OPD table lists " + ph.opdVisits() + " visit(s)" : "Problem — " + ph.problems, searched ? "PASS" : "FAIL");
+        boolean searched;
+        String mrn;
+        if (!pinnedMrn.isEmpty()) {
+            mrn = pinnedMrn;
+            boolean typed = ph.enterMrn(mrn);
+            step("Enter MRN", "Enter the MRN " + mrn, "The MRN is accepted", typed ? "MRN \"" + mrn + "\" entered; the box and the screen's model hold it" : "Problem — " + ph.problems, typed ? "PASS" : "FAIL");
+            if (!typed) { addSummary("Result", "FAILED — MRN: " + ph.problems); return; }
+            searched = ph.clickSearch();
+            step("Click search", "Click the search button beside the MRN box", "The patient is loaded",
+                    searched ? "Search clicked; patient \"" + ph.lastPatient + "\" (id " + ph.lastPatientId + ") loaded; the OPD table lists " + ph.opdVisits() + " visit(s)" : "Problem — " + ph.problems, searched ? "PASS" : "FAIL");
+        } else {
+            DateTimeFormatter dmy = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+            LocalDate today = LocalDate.now();
+            String fromDate = today.minusYears(1).format(dmy);
+            String toDate = today.format(dmy);
+            List<String> fragments = java.util.stream.IntStream.range(0, 15)
+                    .mapToObj(i -> String.valueOf((int) (Math.random() * 90) + 10)).toList();
+            String picked = ph.pickPatientFromSearch(fragments, fromDate, toDate);
+            searched = !picked.isEmpty();
+            mrn = ph.lastMrn;
+            step("Search for a patient", "Click the patient search button, try a two-digit MRN fragment with Reg Date " + fromDate + " - " + toDate + " (no hardcoded MRN is reliable across environments), pick a row",
+                    "A patient is picked and loaded", searched ? picked + "; the OPD table lists " + ph.opdVisits() + " visit(s)" : "Problem — " + ph.problems, searched ? "PASS" : "FAIL");
+        }
         if (!searched) { addSummary("Result", "FAILED — search: " + ph.problems); return; }
 
         boolean popup = ph.clickPatientTask();

@@ -583,6 +583,53 @@ public abstract class DevHisBase {
     }
 
     // ---- steps & report ---------------------------------------------------
+
+    /** JS that finds every visible {@code position: fixed} / {@code sticky} element. The app's own structural chrome
+     *  (its AdminLTE top navbar / left sidebar / control-sidebar, identified by class name) is simply HIDDEN for the
+     *  capture — repositioning that large, full-viewport-height chrome by its on-screen coordinate turned out not to
+     *  survive however Playwright's full-page capture actually renders a page much taller than the real viewport
+     *  (confirmed live 2026-12-17: it still showed up overlapping mid-page after being "unstuck" to absolute). A
+     *  small fixed widget that ISN'T that chrome — a toast — is repositioned instead, so it still shows in the shot. */
+    private static final String UNSTICK_JS =
+            "() => { const out=[]; for (const e of document.querySelectorAll('*')) {"
+          + "  const cs = getComputedStyle(e); if (cs.position !== 'fixed' && cs.position !== 'sticky') continue;"
+          + "  if (!(e.offsetWidth || e.offsetHeight)) continue;"
+          + "  const cls = (e.className || '').toString();"
+          + "  if (/navbar|sidebar|searchFormheader/i.test(cls)) {"
+          + "    out.push(['hide', e, e.style.visibility]); e.style.visibility = 'hidden'; continue;"
+          + "  }"
+          + "  const r = e.getBoundingClientRect();"
+          + "  out.push(['move', e, e.style.position, e.style.top, e.style.left, e.style.right, e.style.bottom, e.style.margin]);"
+          + "  e.style.position = 'absolute';"
+          + "  e.style.top = (r.top + window.scrollY) + 'px'; e.style.left = (r.left + window.scrollX) + 'px';"
+          + "  e.style.right = 'auto'; e.style.bottom = 'auto'; e.style.margin = '0';"
+          + " } window.__unstuck = out; return out.length; }";
+
+    /** Restores whatever {@link #UNSTICK_JS} changed. */
+    private static final String RESTICK_JS =
+            "() => { const out = window.__unstuck || []; for (const rec of out) {"
+          + "  if (rec[0] === 'hide') { rec[1].style.visibility = rec[2]; continue; }"
+          + "  const [, e, pos, top, left, right, bottom, margin] = rec;"
+          + "  e.style.position = pos; e.style.top = top; e.style.left = left; e.style.right = right; e.style.bottom = bottom; e.style.margin = margin;"
+          + " } window.__unstuck = null; }";
+
+    /**
+     * A full-page screenshot captures the WHOLE scrollable page at once, which leaves any {@code position: fixed}/
+     * {@code sticky} element (the sidebar, the top header, a toast) rendered somewhere other than where it visually
+     * sits when the page is actually scrolled, so it shows up overlapping the content partway down the shot instead
+     * of pinned at the top. Confirmed live 2026-12-17 on Dialysis Record. Unstick before capturing, restick after,
+     * even if the capture itself throws.
+     */
+    private byte[] fullPageScreenshotUnstuck(Page p, int timeoutMs) {
+        boolean unstuck = false;
+        try {
+            try { p.evaluate(UNSTICK_JS); unstuck = true; } catch (Exception ignore) { }
+            return p.screenshot(new Page.ScreenshotOptions().setFullPage(true).setTimeout(timeoutMs));
+        } finally {
+            if (unstuck) { try { p.evaluate(RESTICK_JS); } catch (Exception ignore) { } }
+        }
+    }
+
     /** Record a step and take a screenshot of the given page (status: PASS/MANUAL/FAIL). */
     public void step(Page p, String name, String desc, String expected, String actual, String status) {
         shotCount++;
@@ -591,16 +638,25 @@ public abstract class DevHisBase {
         // whose viewer can stall Playwright's screenshot; try the target page first, then the primary page.
         String b64 = "";
         try {
-            byte[] png = p.screenshot(new Page.ScreenshotOptions().setTimeout(10000));
+            // fullPage: a viewport-only shot was cutting off content below the fold (e.g. tabs further down the
+            // form) - capture the whole scrollable page instead.
+            byte[] png = fullPageScreenshotUnstuck(p, 10000);
             if (png != null && png.length > 0) b64 = java.util.Base64.getEncoder().encodeToString(png);
         } catch (Exception e) {
-            System.out.println("step: screenshot of target page failed (" + name + "): " + e.getMessage());
+            System.out.println("step: full-page screenshot of target page failed (" + name + "): " + e.getMessage());
             try {
                 if (page != null && page != p) {
-                    byte[] png = page.screenshot(new Page.ScreenshotOptions().setTimeout(8000));
+                    byte[] png = fullPageScreenshotUnstuck(page, 8000);
                     if (png != null && png.length > 0) b64 = java.util.Base64.getEncoder().encodeToString(png);
                 }
-            } catch (Exception ignore) {}
+            } catch (Exception e2) {
+                // A PDF viewer tab (or similar) can stall a full-page capture - fall back to whatever the
+                // viewport shows rather than losing the screenshot entirely.
+                try {
+                    byte[] png = p.screenshot(new Page.ScreenshotOptions().setTimeout(5000));
+                    if (png != null && png.length > 0) b64 = java.util.Base64.getEncoder().encodeToString(png);
+                } catch (Exception ignore) {}
+            }
         }
         steps.add(new String[]{String.valueOf(shotCount), name, desc, expected, Reasons.appendTo(actual), status, b64});
         System.out.printf("  %2d [%-6s] %s%n", shotCount, status, name);
@@ -757,10 +813,17 @@ public abstract class DevHisBase {
         String b64 = "";
         try {
             if (page != null) {
-                byte[] png = page.screenshot(new Page.ScreenshotOptions().setTimeout(8000));
+                byte[] png = fullPageScreenshotUnstuck(page, 8000);
                 if (png != null && png.length > 0) b64 = java.util.Base64.getEncoder().encodeToString(png);
             }
-        } catch (Exception ignore) {}
+        } catch (Exception shotEx) {
+            try {
+                if (page != null) {
+                    byte[] png = page.screenshot(new Page.ScreenshotOptions().setTimeout(5000));
+                    if (png != null && png.length > 0) b64 = java.util.Base64.getEncoder().encodeToString(png);
+                }
+            } catch (Exception ignore) {}
+        }
         steps.add(new String[]{String.valueOf(shotCount), "ERROR", "Unexpected error during the test",
                 "Test completes", Reasons.appendTo("FAILED: " + e.getMessage()), "FAIL", b64});
         writeFailureDetail(page, shotCount, "ERROR", "Unexpected error during the test", "Test completes", "FAILED: " + e.getMessage());

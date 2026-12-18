@@ -72,12 +72,23 @@ public abstract class BloodBankListScreen extends BasePage {
         return onList();
     }
 
+    /**
+     * CSS attribute-selector fragment matching an ng-click that STARTS WITH the given call's function name (up to
+     * its opening paren), e.g. {@code "GetRedCellSerologyForGrid("} for {@code "GetRedCellSerologyForGrid()"}.
+     * The server added a {@code (true)} argument to these calls without warning (confirmed live, build
+     * v2026.12.16.699) - an exact-string match broke on that alone, so every lookup here is prefix-based.
+     */
+    private static String callPrefix(String call) {
+        int i = call.indexOf('(');
+        return i < 0 ? call : call.substring(0, i) + "(";
+    }
+
     /** On the list: the route AND the screen's own Search button (the view is drawn after the route changes; a bounce to the dashboard has neither). */
     public boolean onList() {
         if (!page.url().toLowerCase().endsWith(listHash())) return false;
         try {
-            page.waitForFunction("(c) => { const b=document.querySelector('button[ng-click=\"'+c+'\"]'); return !!b && !!(b.offsetWidth||b.offsetHeight||b.getClientRects().length); }",
-                    searchCall(), new Page.WaitForFunctionOptions().setTimeout(40000));
+            page.waitForFunction("(c) => { const b=document.querySelector('button[ng-click^=\"'+c+'\"]'); return !!b && !!(b.offsetWidth||b.offsetHeight||b.getClientRects().length); }",
+                    callPrefix(searchCall()), new Page.WaitForFunctionOptions().setTimeout(40000));
             return true;
         } catch (Exception e) { return false; }
     }
@@ -96,9 +107,9 @@ public abstract class BloodBankListScreen extends BasePage {
         Object r = page.evaluate("(a) => {" + JS
                 + " const miss=[]; const f=a[0];"
                 + " ['fromdate','todate','bloodbagno'].forEach(n=>{ const e=document.querySelector(\"input[ng-model='\"+f+\".\"+n+\"']\"); if(!vis(e)) miss.push(n); });"
-                + " if(!vis(document.querySelector('button[ng-click=\"'+a[1]+'\"]'))) miss.push('Search');"
+                + " if(!vis(document.querySelector('button[ng-click^=\"'+a[1]+'\"]'))) miss.push('Search');"
                 + " if(![...document.querySelectorAll('button,a')].some(b=>vis(b)&&/^\\s*add\\s*$/i.test(norm(b.textContent)))) miss.push('Add');"
-                + " return miss.join(', '); }", List.of(filterModel(), searchCall()));
+                + " return miss.join(', '); }", List.of(filterModel(), callPrefix(searchCall())));
         return r == null ? "" : r.toString();
     }
 
@@ -123,7 +134,7 @@ public abstract class BloodBankListScreen extends BasePage {
 
     /** Click the list's Search and wait for its server call; @return how many rows the grid holds afterwards (-1 when no grid). */
     public int clickSearch() {
-        String sel = "button[ng-click=\"" + searchCall() + "\"]";
+        String sel = "button[ng-click^=\"" + callPrefix(searchCall()) + "\"]";
         boolean called = true;
         try {
             page.waitForResponse(r -> r.url().toLowerCase().contains("/api/") && "POST".equals(r.request().method())
@@ -178,7 +189,7 @@ public abstract class BloodBankListScreen extends BasePage {
     public String searchBagOnForm(String no) {
         page.locator("input[ng-model='" + addFormBagModel() + "']").first().fill(no);
         waitForAngular(300);
-        String sel = "button[ng-click=\"" + addFormSearchCall() + "\"]";
+        String sel = "button[ng-click^=\"" + callPrefix(addFormSearchCall()) + "\"]";
         final String[] body = {""};
         try {
             page.waitForResponse(r -> r.url().toLowerCase().contains("/api/") && "POST".equals(r.request().method())

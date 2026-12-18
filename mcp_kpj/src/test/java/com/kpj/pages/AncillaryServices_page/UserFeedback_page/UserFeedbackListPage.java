@@ -12,14 +12,17 @@ import java.util.Map;
 
 /**
  * Ancillary Services &gt; <b>User Feedback List</b> ({@code #/UserFeedbackList}) and its <b>User FeedBack</b> form ({@code #/add-UserFeedback}) - Page Object
- * (recorded 2026-12-10, build v2026.12.10.655).
+ * (recorded 2026-12-10, build v2026.12.10.655; the form's template content was rebuilt as an activity table by v2026.12.16.699 - confirmed live
+ * 2026-12-17, see below).
  *
  * <p><b>The list</b>: From / To Date ({@code UserFeedbackList.fromdate/todate}, today), User Name ({@code #UName1}) with a search icon, <b>Search</b>
  * ({@code fnSearchFeedbackList()}), <b>Add</b> ({@code addUserFeedback()}) and the grid {@code #grid1} (User Name, User Name, Template, Date, Status, Edit).</p>
  *
  * <p><b>The form</b>: User Name ({@code #UName1}) with the <b>Search User</b> icon ({@code OpenUserSearchPopupScreen()}), Feedback Template (select2 over
- * {@code #userfeedbackTemp}, {@code UserFeedback.dischargetemplateid}), the template text in a <b>CKEditor</b> ({@code editor1}, an iframe, ng-model
- * {@code UserFeedbacktextarea.textdata}), <b>Save</b> ({@code IUDUserFeedbackDetail()}) and <b>Back</b> ({@code closeForm()}).
+ * {@code #userfeedbackTemp}, {@code UserFeedback.dischargetemplateid}). Picking a template no longer opens a CKEditor - it renders an
+ * <b>Activity Name / Score / Max Score</b> table, one row per activity (e.g. "Comments", "Overall Satisfaction" for the only template this
+ * environment offers, "Staff Feedback Survey"), each row a plain free-text {@code textarea[ng-model='PS.Description']} (same model name on every
+ * row - it is the {@code ng-repeat} loop variable, not a collision). <b>Save</b> ({@code IUDUserFeedbackDetail()}) and <b>Back</b> ({@code closeForm()}).
  * The <b>User Search</b> popup has Location, Name, Last Name, Advance Filters, <b>Search</b> ({@code #example1}, {@code SearchUser()}) and one row per user
  * (Select = {@code SetSearchUser(UR)}, User Name, Name, Last Name).</p>
  *
@@ -223,7 +226,7 @@ public class UserFeedbackListPage extends BasePage {
         return r == null ? "" : r.toString();
     }
 
-    /** Picks the template in the select2 (as recorded); {@code preferred} when offered, else the first. Waits for the template text in the editor. */
+    /** Picks the template in the select2 (as recorded); {@code preferred} when offered, else the first. Waits for the activity table to render. */
     public String chooseTemplate(String preferred) {
         try {
             page.locator("#s2id_userfeedbackTemp a.select2-choice").click(new Locator.ClickOptions().setTimeout(6000));
@@ -235,51 +238,45 @@ public class UserFeedbackListPage extends BasePage {
                 page.locator(".select2-drop-active .select2-result-label").filter(new Locator.FilterOptions().setHasNotText("Select")).first().click();
             }
         } catch (Exception e) { lastProblem = "the template could not be picked: " + first(e); }
-        try { page.waitForFunction("() => {" + JS + " const e=ed(); return !!e && edVisible() && e.getData().length>0; }", null, new Page.WaitForFunctionOptions().setTimeout(15000)); }
-        catch (Exception e) { lastProblem = "the template text did not appear"; }
+        try { page.waitForFunction("() => {" + JS + " return activityRows().length>0; }", null, new Page.WaitForFunctionOptions().setTimeout(15000)); }
+        catch (Exception e) { lastProblem = "the template's activity table did not appear"; }
         waitForAngular(1200);
         return template();
     }
 
-    // ---- the template text (CKEditor) ------------------------------------------------------------------------------------
+    // ---- the template's activity table (Activity Name / Score / Max Score, one free-text row per activity) ------------------
 
-    /** The HTML the editor holds (what Save sends). */
-    public String editorHtml() {
-        Object r = page.evaluate("() => {" + JS + " const e=ed(); return e?e.getData():''; }");
-        return r == null ? "" : r.toString();
-    }
+    private static final String ACTIVITY_JS = JS
+            + "const activityRows=()=>[...document.querySelectorAll('table tbody tr')].filter(vis).map(r=>({row:r, label:norm((r.querySelector('td')||{}).textContent||''), ta:r.querySelector(\"textarea[ng-model='PS.Description']\")})).filter(x=>x.label && x.ta);";
 
-    /** The text in the editor (as shown), "" when the editor is hidden or empty. */
-    public String editorText() {
-        Object r = page.evaluate("() => {" + JS + " const e=ed(); if(!e || !edVisible()) return ''; try{ return norm(e.document.getBody().$.innerText); }catch(x){ return ''; } }");
-        return r == null ? "" : r.toString();
-    }
-
-    /** The numbered questions in the editor with what follows each ("question" -&gt; "answer as shown"). */
+    /** Every activity row's label with its current free-text value ("Comments" -&gt; "", "Overall Satisfaction" -&gt; ""). */
     public Map<String, String> questions() {
-        Object r = page.evaluate("() => {" + JS + " const e=ed(); if(!e) return {}; const out={};"
-                + " [...e.document.$.body.querySelectorAll('p,div,li')].filter(p=>!p.querySelector('p,div,li')).forEach(p=>{ const t=p.textContent; const m=t.match(/^\\s*\\d+\\.\\s*[^?:]*[?:]/); if(m) out[norm(m[0])]=norm(t.slice(m[0].length)); });"
-                + " return out; }");
+        Object r = page.evaluate("() => {" + ACTIVITY_JS + " const out={}; activityRows().forEach(x=>out[x.label]=x.ta.value||''); return out; }");
         return toMap(r);
     }
 
+    /** All activity rows' current text, concatenated (what Save sends, reread after a Search brings a saved record back). */
+    public String editorText() {
+        Object r = page.evaluate("() => {" + ACTIVITY_JS + " return activityRows().map(x=>x.label+': '+(x.ta.value||'')).join(' | '); }");
+        return r == null ? "" : r.toString();
+    }
+
+    /** Same as {@link #editorText()} - the old CKEditor's HTML and the activity table's text are the same single property to check here. */
+    public String editorHtml() { return editorText(); }
+
     /**
-     * Answers one numbered question in the editor by typing: what follows the question (the blank "______" or an earlier answer) is selected and
-     * replaced by {@code answer}, as a person would overwrite it. Returns the new text of that line ("" when the question is not in the editor).
+     * Sets one activity row's free-text value (overwrites whatever was there, as a person would clear and retype it).
+     * Returns the new value ("" when the row is not in the table).
      */
-    public String answer(String questionStart, String answer) {
-        Object r = page.evaluate("(q) => {" + JS + " const e=ed(); if(!e) return null; e.focus(); const doc=e.document.$;"
-                + " const p=[...doc.body.querySelectorAll('p,div,li')].filter(x=>!x.querySelector('p,div,li')).find(x=>norm(x.textContent).toLowerCase().startsWith(q.toLowerCase())); if(!p) return null;"
-                + " const t=p.textContent; const m=t.match(/^\\s*\\d+\\.\\s*[^?:]*[?:]\\s?/); if(!m) return null; let off=m[0].length;"
-                + " const w=doc.createTreeWalker(p, NodeFilter.SHOW_TEXT); let n, node=null, at=0; while((n=w.nextNode())){ if(off<=n.data.length){ node=n; at=off; break; } off-=n.data.length; }"
-                + " const rg=doc.createRange(); if(node) rg.setStart(node, at); else rg.setStart(p, p.childNodes.length); rg.setEnd(p, p.childNodes.length);"
-                + " const sel=doc.getSelection(); sel.removeAllRanges(); sel.addRange(rg); return /\\s$/.test(m[0]) ? 'nospace' : 'space'; }", questionStart);
-        if (r == null) { lastProblem = "the question \"" + questionStart + "\" is not in the template"; return ""; }
-        page.keyboard().type(("space".equals(r.toString()) ? " " : "") + answer, new com.microsoft.playwright.Keyboard.TypeOptions().setDelay(12));
-        waitForAngular(500);
-        // nothing is marked in the editor (a mark would be saved with the text); the line is found again by its question
-        Object line = page.evaluate("(q) => {" + JS + " const e=ed(); if(!e) return ''; const p=[...e.document.$.body.querySelectorAll('p,div,li')].filter(x=>!x.querySelector('p,div,li')).find(x=>norm(x.textContent).toLowerCase().startsWith(q.toLowerCase())); return p?norm(p.textContent):''; }", questionStart);
-        return line == null ? "" : line.toString();
+    public String answer(String rowLabel, String answer) {
+        Object r = page.evaluate("([label, val]) => {" + ACTIVITY_JS
+                + " const x=activityRows().find(x=>x.label.toLowerCase().includes(label.toLowerCase())); if(!x) return null;"
+                + " const setter=Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value').set; setter.call(x.ta, val);"
+                + " x.ta.dispatchEvent(new Event('input',{bubbles:true})); x.ta.dispatchEvent(new Event('change',{bubbles:true})); return x.ta.value; }",
+                java.util.Arrays.asList(rowLabel, answer));
+        if (r == null) { lastProblem = "the activity row \"" + rowLabel + "\" is not in the template"; return ""; }
+        waitForAngular(300);
+        return r.toString();
     }
 
     // ---- Save and its message ---------------------------------------------------------------------------------------------

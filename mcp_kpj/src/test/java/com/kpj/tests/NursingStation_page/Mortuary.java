@@ -205,13 +205,20 @@ public class Mortuary extends DevHisBase {
                   + "expected to refuse a duplicate. "
                 : "";
 
+        // Attach through the shared Patient Search popup (same component as CRM Patient History/Ambulance
+        // Usage) rather than typing the MRN into the form's own box: its own box only matches a SHORT
+        // fragment, so the free candidate's last 2 digits are tried, keeping it targeted at that specific
+        // (known-free) patient rather than an arbitrary random one.
+        java.time.format.DateTimeFormatter dmy = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+        String popupFrom = java.time.LocalDate.now().minusYears(1).format(dmy), popupTo = java.time.LocalDate.now().format(dmy);
+
         // Retried: the search occasionally lands before the form has finished wiring itself up, and a
         // single attempt then reports a valid patient as missing.
-        String searchResult = mt.searchByMrn(mrn);
+        String searchResult = mt.searchByPopup(java.util.List.of(mrn.substring(Math.max(0, mrn.length() - 2))), popupFrom, popupTo);
         boolean attached = mt.patientAttached();
         for (int i = 0; i < 2 && !attached; i++) {
             page.waitForTimeout(2000);
-            searchResult = mt.searchByMrn(mrn);
+            searchResult = mt.searchByPopup(java.util.List.of(mrn.substring(Math.max(0, mrn.length() - 2))), popupFrom, popupTo);
             attached = mt.patientAttached();
         }
         // Confirmed live (2026-12-01): a candidate this screen's own list reports as free (0 mortuary rows)
@@ -225,13 +232,13 @@ public class Mortuary extends DevHisBase {
             if (attached) break;
             if (triedForSearch.contains(next)) continue;
             triedForSearch.add(next);
-            searchResult = mt.searchByMrn(next);
+            searchResult = mt.searchByPopup(java.util.List.of(next.substring(Math.max(0, next.length() - 2))), popupFrom, popupTo);
             attached = mt.patientAttached();
             if (attached) { mrn = next; rowsBefore = 0; }
         }
         if (triedForSearch.size() > 1) addSummary("Search candidates tried", triedForSearch.toString());
         step(page, "Enter MRN & click Search",
-                "Enter MRN " + mrn + " and click the search icon (SearchPatientByMRNo)",
+                "Open the patient search popup and pick the patient (MRN " + mrn + ")",
                 "The patient is attached to the mortuary record",
                 mrnNote + (attached ? searchResult : "Patient NOT attached — " + searchResult),
                 attached ? "PASS" : "FAIL");

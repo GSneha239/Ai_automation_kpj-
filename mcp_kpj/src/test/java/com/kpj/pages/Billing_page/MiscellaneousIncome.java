@@ -90,10 +90,13 @@ public class MiscellaneousIncome extends BasePage {
                 waitLink(12000);
             }
             if (linkVisible()) {
-                page.evaluate("(h) => {" + JS + " const l=[...document.querySelectorAll('a[href]')].filter(vis).find(x=>(x.getAttribute('href')||'').toLowerCase()===h); if(l) l.id='__miLink'; }", HREF);
-                try { page.locator("#__miLink").click(new Locator.ClickOptions().setTimeout(6000)); }
-                catch (Exception e) { System.out.println("MiscellaneousIncome.nav: click failed - " + firstLine(e)); }
-                page.evaluate("() => { const e=document.getElementById('__miLink'); if(e) e.removeAttribute('id'); }");
+                // The "Miscellaneous" submenu's own <ul> can read display:none even once its <li> carries
+                // "menu-open" (confirmed live 2026-12-17, same genuine app-side treeview rendering defect seen
+                // blocking navigation elsewhere this session) - a real Playwright Locator.click() refuses that
+                // element ("Element is not visible"); a plain JS click has no such hit-test and works regardless.
+                Object clicked = page.evaluate("(h) => {" + JS + " const l=[...document.querySelectorAll('a[href]')].filter(vis).find(x=>(x.getAttribute('href')||'').toLowerCase()===h);"
+                        + " if(!l) return false; l.click(); return true; }", HREF);
+                if (!Boolean.TRUE.equals(clicked)) System.out.println("MiscellaneousIncome.nav: click failed - link not found");
                 waitForAngular(2500);
             }
         }
@@ -101,6 +104,13 @@ public class MiscellaneousIncome extends BasePage {
             page.waitForFunction("() => [...document.querySelectorAll('button')].some(b=>/fngetMisincomeGrid/.test(b.getAttribute('ng-click')||''))", null, new Page.WaitForFunctionOptions().setTimeout(15000));
         } catch (Exception ignore) { System.out.println("MiscellaneousIncome.nav: the screen is not ready"); }
         waitForAngular(1000);
+        // Confirmed live 2026-12-17: the sidebar's expanded Billing > Miscellaneous submenu does not auto-collapse
+        // after the click - it stays open, overlapping the entire form underneath it, so every later field click/fill
+        // lands on the submenu panel instead of the real control (the genuine cause behind From Date/Search/the
+        // select2 pickers all timing out). Force it closed once the screen itself is confirmed ready.
+        page.evaluate("() => { document.querySelectorAll('li.menu-open').forEach(li => li.classList.remove('menu-open'));"
+                + " document.querySelectorAll('ul.treeview-menu').forEach(ul => { ul.style.display='none'; ul.style.removeProperty('max-height'); }); }");
+        waitForAngular(500);
         return onScreen();
     }
 

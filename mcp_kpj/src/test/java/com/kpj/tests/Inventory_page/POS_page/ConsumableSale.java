@@ -30,7 +30,10 @@ import java.util.List;
 public class ConsumableSale extends DevHisBase {
 
     static final String STORE = System.getProperty("consumablesale.store", "Pharmacy Main Store");
-    static final String MRN = System.getProperty("consumablesale.mrn", "1100339415");
+    // 1100339415 was a KPJ Damansara-specific patient; the login now lands at KPJ Klang (confirmed live,
+    // build v2026.12.16.699) where that MRN no longer resolves at all (not just "already marked") - the
+    // "try another patient" fallback below only handles the latter, so this needs a genuinely valid starting MRN.
+    static final String MRN = System.getProperty("consumablesale.mrn", "1000240119");
     static final boolean EXACT_MRN = Boolean.getBoolean("consumablesale.exactmrn");
     static final int MAX_TRIES = Integer.getInteger("consumablesale.maxtries", 30);
     static final String LAST_NAME = System.getProperty("consumablesale.lastname", "Test");

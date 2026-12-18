@@ -186,12 +186,16 @@ public class RecalledItemList extends DevHisBase {
                 itemRow.isEmpty() ? "FAIL" : "PASS");
         if (itemRow.isEmpty()) { addSummary("Result", "FAILED — no Item List row to tick"); return; }
 
-        // 10) Recall Reason (required)
+        // 10) Recall Reason (required). The dropdown's real options are environment data and have been seen
+        // to churn (confirmed live 2026-12-17: no "Other" exists on this environment) — selectRecallReason()
+        // falls back to the first real option when the requested text is not available, so success here means
+        // SOME real reason got picked, not necessarily the exact text requested.
         String reasonPicked = ril.selectRecallReason(recallReason);
-        boolean reasonOk = recallReason.equalsIgnoreCase(reasonPicked);
+        boolean reasonOk = !reasonPicked.isEmpty() && !reasonPicked.startsWith("(");
         step(page, "Select Recall Reason", "Recall Reason = " + recallReason + " (required field, not in the original step list)",
-                "Recall Reason is set to the requested value",
-                "Recall Reason = " + reasonPicked,
+                "A Recall Reason is set",
+                reasonOk ? "Recall Reason = " + reasonPicked + (recallReason.equalsIgnoreCase(reasonPicked) ? "" : " (\"" + recallReason + "\" is not an option here; the first real one was picked instead)")
+                         : "Problem — " + reasonPicked,
                 reasonOk ? "PASS" : "FAIL");
 
         // 11) Recall -> success toast

@@ -19,8 +19,8 @@ import java.util.List;
  *   <li>Check the records displayed in <b>Blocked Patient Listing Detail</b>, then open <b>Block/Unblock History</b> and check its records.</li>
  * </ol>
  *
- * <p>Read-only: nothing is blocked or unblocked. The records are the ones the environment holds — three months back from today. When none were blocked in that window the checks fail saying so
- * (data, not a defect); pin another range with {@code -Dbpl.months=} (months back, default 3).</p>
+ * <p>Read-only: nothing is blocked or unblocked. The records are the ones the environment holds — one year back from today. When none were blocked in that window the checks fail saying so
+ * (data, not a defect); pin another range with {@code -Dbpl.months=} (months back, default 12).</p>
  */
 public class BlockedPatientListing extends DevHisBase {
 
@@ -42,10 +42,10 @@ public class BlockedPatientListing extends DevHisBase {
     @Override
     protected void body() {
         meta("Billing - Blocked Patient Listing", "Billing > Blocked Patient Listing",
-                "Read-only: enter a three-month date range, Search, check the records in Blocked Patient Listing Detail, open Block/Unblock History and check its records.");
+                "Read-only: enter a one-year date range, Search, check the records in Blocked Patient Listing Detail, open Block/Unblock History and check its records.");
 
         String counter = System.getProperty("counter", COUNTER_FOR_MENU);
-        int months = Integer.getInteger("bpl.months", 3);
+        int months = Integer.getInteger("bpl.months", 12);
         String to = LocalDate.now().format(DMY), from = LocalDate.now().minusMonths(months).format(DMY);
 
         new LoginPage(page).login(BASE, USER, PASS, counter);

@@ -18,7 +18,7 @@ import java.util.Set;
  *
  * <ol>
  *   <li>Click <b>Add</b>; open the <b>Dialysis Record Details</b> tab (a real tab; it is the active one when the form opens).</li>
- *   <li>Enter the MRN (default 1100339415, pin another with {@code -Ddialysisrecord.mrn=}) and look it up.</li>
+ *   <li>Enter the MRN (default 1000240119, pin another with {@code -Ddialysisrecord.mrn=}) and look it up.</li>
  *   <li>Enter Pre BP / Pre Weight / Post BP / Post Weight, Dialyzer, weight loss, weight gain, hours of dialysis, heparin, blood flow, dialysate, special instructions, ultrafiltration, TBP, transfusion and
  *       the dialysis membrane; select Done By and Department; check the Doctor was autofilled (select one when not); enter the remark.</li>
  *   <li>Open the <b>Timewise Parameter Details</b> tab and fill a few records into its grid (first 3 parameter columns of the first time row).</li>
@@ -50,7 +50,9 @@ public class DialysisRecord extends DevHisBase {
         step("Login", USER + " login", "Authenticated; Patient Dashboard", "Logged in", "PASS");
 
         com.kpj.pages.AncillaryServices_page.Dialysis_page.DialysisRecord dr = new com.kpj.pages.AncillaryServices_page.Dialysis_page.DialysisRecord(page);
-        String mrn = System.getProperty("dialysisrecord.mrn", "1100339415");
+        // 1100339415 was a KPJ Damansara-specific patient; the login now lands at KPJ Klang (confirmed live,
+        // build v2026.12.16.699) where that MRN no longer resolves. 1000240119 is confirmed valid there instead.
+        String mrn = System.getProperty("dialysisrecord.mrn", "1000240119");
         LocalDate today = LocalDate.now();
         String yearStart = com.kpj.pages.AncillaryServices_page.Dialysis_page.DialysisRecord.dmy(today.withDayOfYear(1));
         String todayText = com.kpj.pages.AncillaryServices_page.Dialysis_page.DialysisRecord.dmy(today);

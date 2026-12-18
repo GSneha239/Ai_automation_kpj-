@@ -214,6 +214,82 @@ public class PatientHistory extends BasePage {
         return ok();
     }
 
+    /**
+     * Alternative to {@link #enterMrn}/{@link #clickSearch}: the <b>patient search</b> popup behind the person-icon
+     * button beside the MRN box ({@code openPopupScreen()}). Confirmed live: its own MRN box ({@code PatientData.MRNo})
+     * only takes a SHORT fragment (an exact full MRN returns nothing), and the <b>Reg Date</b> checkbox
+     * ({@code PatientData.ChkRegDate}) must be ticked with a date range or the search also returns nothing
+     * regardless of the fragment. Each fragment is tried in turn (each needs its own click since the popup
+     * clears its grid between searches) until a row attaches a patient (its {@code SetSearchPatient(...)}
+     * button); returns a summary of the patient that attached, or why none could be picked.
+     */
+    public String pickPatientFromSearch(List<String> fragments, String fromDate, String toDate) {
+        StringBuilder tried = new StringBuilder();
+        Object opened = page.evaluate("() => {" + JS + " return [...document.querySelectorAll('.modal,.modal-content,[role=dialog]')].some(vis); }");
+        if (!Boolean.TRUE.equals(opened)) {
+            Object tagged = page.evaluate("() => {" + JS + " const b=[...document.querySelectorAll('button')].filter(vis).find(x=>x.getAttribute('ng-click')==='openPopupScreen();'); if(!b) return false; b.id='__phPopup'; return true; }");
+            if (!Boolean.TRUE.equals(tagged)) { problems.add("the patient search (popup) button is not on screen"); return ""; }
+            try { page.locator("#__phPopup").click(new Locator.ClickOptions().setTimeout(6000)); }
+            catch (Exception e) { problems.add("the patient search button could not be clicked"); return ""; }
+            finally { page.evaluate("() => { const e=document.getElementById('__phPopup'); if(e) e.removeAttribute('id'); }"); }
+            waitForAngular(2000);
+        }
+        // Tick Reg Date and set the range through the Angular model (the boxes are disabled until the checkbox
+        // is ticked, and calendar-only even then).
+        Object dateSet = page.evaluate("(a) => {" + JS
+                + " const dlg=[...document.querySelectorAll('.modal,.modal-content,[role=dialog]')].filter(vis)[0]; if(!dlg) return false;"
+                + " const chk=[...dlg.querySelectorAll('input[type=checkbox]')].filter(vis).find(x=>x.getAttribute('ng-model')==='PatientData.ChkRegDate');"
+                + " const sc=chk?angular.element(chk).scope():null; if(!sc) return false;"
+                + " if(!chk.checked){ chk.click(); } sc.PatientData.ChkRegDate=true; sc.PatientData.RegistrationFromDate=a[0]; sc.PatientData.RegistrationToDate=a[1]; sc.$apply(); return true; }",
+                Arrays.asList(fromDate, toDate));
+        if (!Boolean.TRUE.equals(dateSet)) { problems.add("the Reg Date checkbox/range could not be set in the popup"); return ""; }
+        waitForAngular(300);
+
+        for (String frag : fragments) {
+            try {
+                Object box = page.evaluate("() => {" + JS
+                        + " const dlg=[...document.querySelectorAll('.modal,.modal-content,[role=dialog]')].filter(vis)[0]; if(!dlg) return false;"
+                        + " const i=[...dlg.querySelectorAll('input')].filter(vis).find(x=>x.getAttribute('ng-model')==='PatientData.MRNo'); if(!i) return false; i.id='__phPopMrn'; return true; }");
+                if (!Boolean.TRUE.equals(box)) { tried.append(frag).append(" -> no MRN box in the popup; "); continue; }
+                page.locator("#__phPopMrn").fill(frag, new Locator.FillOptions().setTimeout(5000));
+                page.evaluate("() => { const e=document.getElementById('__phPopMrn'); if(e) e.removeAttribute('id'); }");
+                Object sb = page.evaluate("() => {" + JS
+                        + " const dlg=[...document.querySelectorAll('.modal,.modal-content,[role=dialog]')].filter(vis)[0];"
+                        + " const b=[...dlg.querySelectorAll('button')].filter(vis).find(x=>x.getAttribute('ng-click')==='SearchPatient(0);'); if(!b) return false; b.id='__phPopSearch'; return true; }");
+                if (!Boolean.TRUE.equals(sb)) { tried.append(frag).append(" -> no Search button in the popup; "); continue; }
+                page.locator("#__phPopSearch").click(new Locator.ClickOptions().setTimeout(6000));
+                page.evaluate("() => { const e=document.getElementById('__phPopSearch'); if(e) e.removeAttribute('id'); }");
+                waitForAngular(2500);
+                Object pick = page.evaluate("() => {" + JS
+                        + " const dlg=[...document.querySelectorAll('.modal,.modal-content,[role=dialog]')].filter(vis)[0];"
+                        + " const tbl=[...dlg.querySelectorAll('table')].find(t=>/table-datatable/.test(t.className)); if(!tbl) return null;"
+                        + " const b=[...tbl.querySelectorAll(\"[ng-click*='SetSearchPatient']\")].find(vis); if(!b) return null;"
+                        + " b.id='__phPopPick'; const row=b.closest('tr'); return row? norm(row.textContent).slice(0,110) : ''; }");
+                if (pick == null) { tried.append(frag).append(" -> no rows; "); continue; }
+                String rowText = String.valueOf(pick);
+                page.locator("#__phPopPick").click(new Locator.ClickOptions().setTimeout(5000));
+                page.evaluate("() => { const e=document.getElementById('__phPopPick'); if(e) e.removeAttribute('id'); }");
+                waitForAngular(2500);
+
+                lastPatientId = scopeValue("PatientHelpDesk.patientid");
+                lastPatient = scopeValue("PatientHelpDesk.PatientName");
+                lastMrn = boxValue("PatientHelpDesk.MRNO");
+                boolean attached = !lastPatientId.isEmpty() && !lastPatientId.equals("0");
+                tried.append(frag).append(attached ? " -> ATTACHED (row: " + rowText + ")" : " -> picked \"" + rowText + "\" but no patient bound").append("; ");
+                if (attached) {
+                    problems.clear();
+                    String summary = "typed \"" + frag + "\" in the patient search popup (Reg Date " + fromDate + " - " + toDate + "), clicked Search, picked the first row (" + rowText + ") -> " + lastPatient;
+                    System.out.println("PatientHistory.pickPatientFromSearch: " + summary);
+                    return summary;
+                }
+            } catch (Exception e) {
+                tried.append(frag).append(" -> ").append(String.valueOf(e.getMessage()).split("\n")[0]).append("; ");
+            }
+        }
+        problems.add("no patient could be picked from the patient search popup: " + tried);
+        return "";
+    }
+
     /** The number of visits the OPD table lists. */
     public int opdVisits() {
         Object r = page.evaluate("() => {" + JS + " const t=[...document.querySelectorAll('table')].find(x=>/Visit No/.test(x.textContent) && /Visit Date/.test(x.textContent)); return t? [...t.querySelectorAll('tbody tr')].filter(r=>r.textContent.trim().length>0).length : 0; }");

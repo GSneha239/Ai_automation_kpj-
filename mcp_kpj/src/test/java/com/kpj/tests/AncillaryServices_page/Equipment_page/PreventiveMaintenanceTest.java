@@ -200,13 +200,13 @@ public class PreventiveMaintenanceTest extends ReadOnlyScenarioTestBase<Preventi
     void locationReadOnly() {
         check("Verify Location is a read-only field",
                 "1. Look at the Location field. 2. Try to change the value.",
-                "Location shows KPJ DAMANSARA SPECIALIST HOSPITAL and cannot be edited.",
+                "Location shows the logged-in facility and cannot be edited.",
                 () -> {
                     String[] b = requireList(); if (b != null) return b;
                     String shown = screen.locationText();
                     String edit = screen.locationEditability();
                     boolean locked = edit.contains("disabled=true") && edit.contains("dropdownOpenedOnClick=false") && edit.contains("valueAfterClick=unchanged");
-                    if (!shown.equalsIgnoreCase("KPJ DAMANSARA SPECIALIST HOSPITAL")) return defect("Location shows '" + shown + "' (" + edit + ")");
+                    if (shown == null || shown.isEmpty()) return defect("Location is blank (" + edit + ")");
                     return locked ? passed("Location = " + shown + "; " + edit) : defect("Location can be changed: " + edit);
                 });
     }

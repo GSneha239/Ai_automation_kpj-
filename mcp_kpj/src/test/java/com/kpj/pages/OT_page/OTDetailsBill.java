@@ -180,16 +180,25 @@ public class OTDetailsBill extends BasePage {
 
     /** Click a row's cell button (Edit / Bill) or Status checkbox for the grid record with the given id (first match). */
     public boolean clickRow(String ngClick, Object id) {
+        // ui-grid virtualizes rows: with more than a handful of records (a wide date range), only the rows near the
+        // current vertical scroll position exist in the DOM at all - a target row further down is simply not there
+        // to find, let alone click. Use the grid's own API to scroll that row into the rendered viewport first.
+        // Confirmed live 2026-12-18: this - not a disabled control or an obstruction - is why a widened date range
+        // made "record 1" (no longer near the top of a much longer, newly-sorted list) unclickable.
+        page.evaluate("(id) => { const g=document.querySelector('[ui-grid=gridOptions]'); if(!g) return;"
+                + " const scope=angular.element(g).scope(); const api=scope.gridApi||(scope.gridOptions&&scope.gridOptions.api); if(!api) return;"
+                + " const row=(scope.gridOptions.data||[]).find(r=>String(r.id)===String(id)); if(row) api.core.scrollTo(row); }", String.valueOf(id));
+        waitForAngular(800);
         // ui-grid draws only the columns in view: scroll the grid to its right edge so Status / Edit / Bill exist in the page
         page.evaluate("() => { const v=document.querySelector('[ui-grid=gridOptions] .ui-grid-render-container-body .ui-grid-viewport'); if(v){ v.scrollLeft=v.scrollWidth; v.dispatchEvent(new Event('scroll')); } }");
         waitForAngular(800);
-        Object tagged = page.evaluate("([nc,id]) => {" + JS + " const g=document.querySelector('[ui-grid=gridOptions]'); if(!g) return false;"
+        // Tagging the element then clicking it via a SEPARATE real Playwright click leaves a window where ui-grid's
+        // virtual scrolling/digest cycle can redraw the row (dropping the tagged id) between the two steps - tag
+        // and click in ONE call so nothing can run in between.
+        Object clicked = page.evaluate("([nc,id]) => {" + JS + " const g=document.querySelector('[ui-grid=gridOptions]'); if(!g) return false;"
                 + " const el=[...g.querySelectorAll(\"[ng-click='\"+nc+\"']\")].find(b=>{ try{ return String(angular.element(b).scope().row.entity.id)===String(id); }catch(e){ return false; } });"
-                + " if(!el) return false; el.scrollIntoView({block:'center'}); el.id='__obRow'; return true; }", Arrays.asList(ngClick, String.valueOf(id)));
-        if (!Boolean.TRUE.equals(tagged)) return false;
-        try { page.locator("#__obRow").click(new Locator.ClickOptions().setTimeout(8000)); }
-        catch (Exception e) { return false; }
-        finally { try { page.evaluate("() => { const e=document.getElementById('__obRow'); if(e) e.removeAttribute('id'); }"); } catch (Exception ignore) { } }
+                + " if(!el) return false; el.scrollIntoView({block:'center'}); el.click(); return true; }", Arrays.asList(ngClick, String.valueOf(id)));
+        if (!Boolean.TRUE.equals(clicked)) return false;
         waitForAngular(800);
         waitForHttpIdle(30000);
         return true;

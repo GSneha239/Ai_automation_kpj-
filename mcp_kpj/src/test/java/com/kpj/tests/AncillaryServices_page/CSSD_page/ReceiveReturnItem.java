@@ -23,7 +23,10 @@ import java.util.List;
  *   <li>Click <b>Save</b>, verify the success toast, verify the report opened in another tab.</li>
  * </ol>
  *
- * <p>Options: {@code -Drr.months=} (months before the current date; default 1), {@code -Drr.qty=} (the Received Quantity instead of the quantity in transit).</p>
+ * <p>Options: {@code -Drr.months=} (months before the current date; default 24 - confirmed live 2026-12-17 that
+ * Pharmacy Main Store -&gt; Pharmacy (Central)'s pending returns can be well over a year old, a narrower
+ * default of 1 month found 0 while 01/01/2025 onward found 10), {@code -Drr.qty=} (the Received Quantity
+ * instead of the quantity in transit).</p>
  *
  * <p>&#9888; A successful run RECEIVES a real return into its store: it stops being listed as pending and its stock moves.</p>
  */
@@ -51,7 +54,7 @@ public class ReceiveReturnItem extends DevHisBase {
                 "&#9888; RECEIVES a real return. New; Received Date one month before today; Received From (Pharmacy Main Store); Received To (Pharmacy (Central)); click a return on its Return Number; "
                         + "Received Quantity; Remarks; Save; verify the success toast; verify the report opened in another tab.");
 
-        final int months = Integer.getInteger("rr.months", 1);
+        final int months = Integer.getInteger("rr.months", 24);
         final String fromStore = System.getProperty("rr.from", "Pharmacy Main Store");
         final String toStore = System.getProperty("rr.to", "Pharmacy (Central)");
         final String qtyOverride = System.getProperty("rr.qty", "");

@@ -67,7 +67,11 @@ public class ConsentTXT extends BasePage {
                 + " const topLi=(top&&top.closest('li'))||document;"
                 + " const pat=[...topLi.querySelectorAll('a')].find(x=>/^\\s*patient\\s*$/i.test(norm(x.textContent)) && vis(x));"
                 + " const scope=(pat&&pat.closest('li'))||topLi;"
-                + " const a=[...scope.querySelectorAll('a[href]')].find(x=>/^\\s*consent\\s*txt\\s*$/i.test(norm(x.textContent)));"
+                // Menu label renamed "ConsentTXT" -> "Consent New" on the server (confirmed live, build
+                // v2026.12.16.699) while the route itself (#/ConsentTXT) is unchanged - match on the href too so
+                // a future label-only rename doesn't break this again.
+                + " const a=[...scope.querySelectorAll('a[href]')].find(x=>/^\\s*consent\\s*txt\\s*$/i.test(norm(x.textContent))"
+                + "   || /^#\\/consenttxt$/i.test(x.getAttribute('href')||''));"
                 + " if(!a) return ''; a.id='__ctxMenu'; return a.getAttribute('href')||'link'; }");
         lastRoute = href == null ? "" : href.toString();
         if (!lastRoute.isEmpty()) {

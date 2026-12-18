@@ -34,6 +34,7 @@ import java.util.regex.Pattern;
 public class DoctorAdditionDeduction extends BasePage {
 
     public static final String ROUTE = "#/DoctorAddition-Deduction";
+    public static final String MENU_LINK = "#li0Billing a[href='#/DoctorAddition-Deduction']";
     public static final DateTimeFormatter DMY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     public static final String NG_FROM = "DoctorAdditionDeduction.fromdate";
@@ -50,11 +51,46 @@ public class DoctorAdditionDeduction extends BasePage {
 
     // ---- navigation ------------------------------------------------------
 
-    /** Open the screen by its hash route and wait for its heading and the Save button. */
+    /**
+     * Open the screen through the sidebar (Billing &gt; Doctor Share &gt; Addition Deduction) and wait for its
+     * heading and the Save button. A direct full-page load of the hash route (what this did before) silently
+     * redirects to Patient Dashboard - confirmed live 2026-12-17 - so this must be an in-app client-side navigation,
+     * not {@code page.navigate}.
+     *
+     * <p>The submenu's own {@code <ul>} is left with an inline {@code max-height: 8px} by the sidebar's "treeview"
+     * widget even once "open" (its {@code li} carries class {@code menu-open} and the link is fully present in the
+     * DOM) - a genuine, reproducible app-side rendering defect confirmed live 2026-12-17, also seen blocking
+     * navigation elsewhere this session (MicroLearning, Issue Blood Bag). A real Playwright {@code Locator.click()}
+     * refuses this element ("Element is not visible") even with {@code force}, since Playwright's low-level hit-test
+     * finds no visible point to click. A plain JS {@code element.click()} has no such hit-test and works.</p>
+     */
     public void navigateTo(String baseUrl) {
-        page.navigate(baseUrl + "/" + ROUTE);
-        heading().waitFor(new Locator.WaitForOptions().setTimeout(30000));
-        saveButton().waitFor(new Locator.WaitForOptions().setTimeout(30000));
+        if (!page.url().startsWith(baseUrl)) page.navigate(baseUrl + "/#/PatientDashboard");
+        // The click above lands on the sidebar's own onclick handler (MenuClickEvent(...)), which occasionally does
+        // not navigate at all even though the DOM click itself succeeds - confirmed live 2026-12-17, flaky across
+        // reruns, not tied to any one cause found so far. A short per-attempt wait plus a retry (same pattern as
+        // other screens' "stale step" retries in this project) rides over it instead of failing the whole screen.
+        RuntimeException last = null;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            // The link sits a level deeper than "Billing" itself: #li0Billing > li1DoctorShare (the "Doctor Share"
+            // submenu) > li2AdditionDeduction > this link - confirmed live 2026-12-17. Expanding only "Billing"
+            // leaves "Doctor Share" collapsed, so the link stays hidden even though it already matches MENU_LINK's
+            // selector and a plain JS click on it "succeeds" without ever navigating anywhere.
+            expandMenuEntry(null, "^\\s*Billing\\s*$");
+            expandMenuEntry("^\\s*Billing\\s*$", "^\\s*Doctor Share\\s*$");
+            Object clicked = page.evaluate("(s) => { try { const a = document.querySelector(s); if (!a) return 'missing'; a.click(); return 'clicked'; }"
+                    + " catch (e) { return 'threw: ' + (e && e.message ? e.message : e); } }", MENU_LINK);
+            if (!"clicked".equals(clicked)) { last = new RuntimeException("Billing > Addition Deduction link click failed: " + clicked); continue; }
+            try {
+                heading().waitFor(new Locator.WaitForOptions().setTimeout(10000));
+                saveButton().waitFor(new Locator.WaitForOptions().setTimeout(10000));
+                return;
+            } catch (RuntimeException e) {
+                last = e;
+                System.out.println("DoctorAdditionDeduction.navigateTo: attempt " + attempt + " did not land on the screen - retrying");
+            }
+        }
+        throw last;
     }
 
     // ---- locators (user-facing first; ng-model CSS only where the markup has no label/role) ----
@@ -125,10 +161,13 @@ public class DoctorAdditionDeduction extends BasePage {
                 "s => ([...s.options].find(o => o.value && !/^-*\\s*select/i.test(o.text.trim())) || {text:''}).text.trim()"));
     }
 
-    /** Type into a date text box, then click a neutral label so the datepicker closes and the model is committed. */
+    /** Type into a date text box, then close the datepicker so the model is committed and nothing blocks later clicks. */
     public void setDate(String ngModel, String ddMMyyyy) {
         input(ngModel).fill(ddMMyyyy);
-        gridTitle().click();
+        // A click on gridTitle() alone (what this did before) left the calendar open and intercepting clicks when the
+        // typed date is far from the currently-shown month (e.g. a year back) - confirmed live 2026-12-17. The shared
+        // dismissDatePicker() also force-hides the popup outright if a click away doesn't close it.
+        if (!dismissDatePicker()) gridTitle().click();
     }
 
     /** Click Save; returns the IUD response (null if no request fired, i.e. blocked by client-side validation). */
@@ -152,5 +191,12 @@ public class DoctorAdditionDeduction extends BasePage {
     }
 
     /** Pattern helper for exact-ish text assertions that tolerate trailing punctuation/whitespace. */
-    public static Pattern starts(String text) { return Pattern.compile("^\\s*" + Pattern.quote(text)); }
+    // Playwright ships a Java Pattern's source/flags to its Node.js driver, which runs it as a plain JS RegExp -
+    // Pattern.quote()'s \Q...\E has no JS equivalent, so the literal \Q/\E characters broke every match here even
+    // though the message text itself was correct (confirmed live 2026-12-17; same class of bug as the project's
+    // known "Pattern.quote in JS breaks JS regex" pitfall). Escape metacharacters by hand instead, and allow
+    // anything (e.g. trailing "!"/".") to follow the wanted text.
+    public static String escapeForJsRegex(String text) { return text.replaceAll("[.*+?^${}()|\\[\\]\\\\]", "\\\\$0"); }
+
+    public static Pattern starts(String text) { return Pattern.compile("^\\s*" + escapeForJsRegex(text) + ".*", Pattern.DOTALL); }
 }

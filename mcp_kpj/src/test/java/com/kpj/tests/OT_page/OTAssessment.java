@@ -173,6 +173,190 @@ public class OTAssessment extends DevHisBase {
         addSummary("EMR Tag selected", tag);
         addSummary("Result", ok ? toast : "Not confirmed (\"" + toast + "\")");
 
+        // ---- EMR grids: Allergy, Vitals, Health Issues, History, Complaints, Examination, Clinical Finding, ----
+        // ---- Investigation, Progress Notes, Diagnosis, Fall Risk Assessment, then the footer Save -------------
+
+        // Which of these clinical-grid panels actually render is case/tag-dependent: they are siblings of the
+        // "EMR" panel, not children of it, and confirmed live to differ patient to patient. Only fill and save
+        // a panel that is genuinely on screen for this patient; an absent one is not applicable, not a failure.
+        if (ota.sectionHeadingPresent("allergy")) {
+            String nkda = ota.saveNoKnownDrugAllergy();
+            boolean nkdaOk = com.kpj.pages.OT_page.OTAssessment.isSuccess(nkda);
+            step(page, "Click Allergy & save (No Known Drug Allergy)", "Tick No Known Drug Allergy and save",
+                    "'Allergy Saved Successfully.'",
+                    nkdaOk ? "PASSES: " + nkda : "FAILS: " + (nkda.isEmpty() ? ota.lastProblem : nkda),
+                    nkdaOk ? "PASS" : "FAIL");
+        } else {
+            step(page, "Click Allergy & save (No Known Drug Allergy)", "Tick No Known Drug Allergy and save",
+                    "'Allergy Saved Successfully.'", "SKIPPED: no Allergy panel shown for this patient/tag", "SKIPPED");
+        }
+
+        boolean vitalsOk = ota.sectionHeadingPresent("vitals") && ota.openVitals();
+        if (!ota.sectionHeadingPresent("vitals")) {
+            step(page, "Open Vitals", "Click the Vitals header", "The Vitals table shows its value boxes",
+                    "SKIPPED: no Vitals panel shown for this patient/tag", "SKIPPED");
+        } else {
+            step(page, "Open Vitals", "Click the Vitals header", "The Vitals table shows its value boxes",
+                    vitalsOk ? "PASSES" : "FAILS: " + ota.lastProblem, vitalsOk ? "PASS" : "FAIL");
+        }
+        if (vitalsOk) {
+            String[][] vitals = {{"Systolic BP", "118"}, {"Diastolic BP", "76"}, {"Pulse (Heart Rate)", "74"},
+                    {"Body Temperature", "36.8"}, {"Respiration Rate", "18"}, {"Height", "168"}, {"Weight", "65"}};
+            for (String[] v : vitals) {
+                String entered = ota.enterVital(v[0], v[1]);
+                step(page, "Enter " + v[0], "Type " + v[1] + " in the " + v[0] + " box",
+                        "The box holds " + v[1], entered.equals(v[1]) ? "PASSES: " + entered
+                                : "FAILS: " + (entered.isEmpty() ? ota.lastProblem : entered),
+                        entered.equals(v[1]) ? "PASS" : "FAIL");
+            }
+            String vitalsToast = ota.saveVitals();
+            boolean vitalsSaved = com.kpj.pages.OT_page.OTAssessment.isSuccess(vitalsToast);
+            step(page, "Save the vitals and verify the message", "Click the Vitals save icon",
+                    "'Patient Vital Details added successfully.'",
+                    vitalsSaved ? "PASSES: " + vitalsToast : "FAILS: " + (vitalsToast.isEmpty() ? ota.lastProblem : vitalsToast),
+                    vitalsSaved ? "PASS" : "FAIL");
+        }
+
+        int sectionsPresent = (ota.sectionHeadingPresent("allergy") ? 1 : 0) + (vitalsOk ? 1 : 0);
+
+        if (ota.sectionHeadingPresent("health issues")) {
+            String healthIssues = ota.saveHealthIssues("fever");
+            boolean healthIssuesOk = com.kpj.pages.OT_page.OTAssessment.isSuccess(healthIssues);
+            step(page, "Health Issues", "Select ICD-10, type \"fever\" in the ICD Code box and pick the first suggestion, click the + to add the row, then Save",
+                    "'Health Issues Saved Successfully.'",
+                    healthIssuesOk ? "PASSES: " + healthIssues : "FAILS: " + (healthIssues.isEmpty() ? ota.lastProblem : healthIssues),
+                    healthIssuesOk ? "PASS" : "FAIL");
+            sectionsPresent++;
+        } else {
+            step(page, "Health Issues", "Select ICD-10, type \"fever\" in the ICD Code box and pick the first suggestion, click the + to add the row, then Save",
+                    "'Health Issues Saved Successfully.'", "SKIPPED: no Health Issues panel shown for this patient/tag", "SKIPPED");
+        }
+
+        if (ota.sectionHeadingPresent("history")) {
+            String history = ota.saveHistory("No significant past medical history reported.");
+            boolean historyOk = com.kpj.pages.OT_page.OTAssessment.isSuccess(history);
+            step(page, "History", "Tick the section's checkbox (if any) and type a note, then Save",
+                    "'History Saved Successfully.'",
+                    historyOk ? "PASSES: " + history : "FAILS: " + (history.isEmpty() ? ota.lastProblem : history),
+                    historyOk ? "PASS" : "FAIL");
+            sectionsPresent++;
+        } else {
+            step(page, "History", "Tick the section's checkbox (if any) and type a note, then Save",
+                    "'History Saved Successfully.'", "SKIPPED: no History panel shown for this patient/tag", "SKIPPED");
+        }
+
+        if (ota.sectionHeadingPresent("complaints")) {
+            String complaints = ota.saveComplaints("Patient complains of mild discomfort at the surgical site.");
+            boolean complaintsOk = com.kpj.pages.OT_page.OTAssessment.isSuccess(complaints);
+            step(page, "Complaints", "Type a note in Complaints and Save",
+                    "'Complaints Saved Successfully.'",
+                    complaintsOk ? "PASSES: " + complaints : "FAILS: " + (complaints.isEmpty() ? ota.lastProblem : complaints),
+                    complaintsOk ? "PASS" : "FAIL");
+            sectionsPresent++;
+        } else {
+            step(page, "Complaints", "Type a note in Complaints and Save",
+                    "'Complaints Saved Successfully.'", "SKIPPED: no Complaints panel shown for this patient/tag", "SKIPPED");
+        }
+
+        if (ota.sectionHeadingPresent("examination")) {
+            String examination = ota.saveExamination("General examination unremarkable; patient alert and stable.");
+            boolean examinationOk = com.kpj.pages.OT_page.OTAssessment.isSuccess(examination);
+            step(page, "Examination", "Select the first real Doctor, type a note, and Save",
+                    "'Examination Saved Successfully.'",
+                    examinationOk ? "PASSES: " + examination : "FAILS: " + (examination.isEmpty() ? ota.lastProblem : examination),
+                    examinationOk ? "PASS" : "FAIL");
+            sectionsPresent++;
+        } else {
+            step(page, "Examination", "Select the first real Doctor, type a note, and Save",
+                    "'Examination Saved Successfully.'", "SKIPPED: no Examination panel shown for this patient/tag", "SKIPPED");
+        }
+
+        if (ota.sectionHeadingPresent("clinical finding")) {
+            String clinicalFinding = ota.saveClinicalFinding("No acute findings on clinical review.");
+            boolean clinicalFindingOk = com.kpj.pages.OT_page.OTAssessment.isSuccess(clinicalFinding);
+            step(page, "Clinical Finding", "Select the first real Doctor, type a note, and Save",
+                    "'Clinical Finding Saved Successfully.'",
+                    clinicalFindingOk ? "PASSES: " + clinicalFinding : "FAILS: " + (clinicalFinding.isEmpty() ? ota.lastProblem : clinicalFinding),
+                    clinicalFindingOk ? "PASS" : "FAIL");
+            sectionsPresent++;
+        } else {
+            step(page, "Clinical Finding", "Select the first real Doctor, type a note, and Save",
+                    "'Clinical Finding Saved Successfully.'", "SKIPPED: no Clinical Finding panel shown for this patient/tag", "SKIPPED");
+        }
+
+        if (ota.sectionHeadingPresent("investigation")) {
+            String investigation = ota.saveInvestigation("blood");
+            boolean investigationOk = com.kpj.pages.OT_page.OTAssessment.isSuccess(investigation);
+            step(page, "Investigations / Services / Procedures", "Type \"blood\" in Service Name and pick the first suggestion, set Priority to Regular, click the + to add the row, then Save",
+                    "'Service Saved Successfully.'",
+                    investigationOk ? "PASSES: " + investigation : "FAILS: " + (investigation.isEmpty() ? ota.lastProblem : investigation),
+                    investigationOk ? "PASS" : "FAIL");
+            sectionsPresent++;
+        } else {
+            step(page, "Investigations / Services / Procedures", "Type \"blood\" in Service Name and pick the first suggestion, set Priority to Regular, click the + to add the row, then Save",
+                    "'Service Saved Successfully.'", "SKIPPED: no Investigation panel shown for this patient/tag", "SKIPPED");
+        }
+
+        if (ota.sectionHeadingPresent("progress note")) {
+            String progressNote = ota.saveProgressNote("Patient reviewed; no new concerns at this time.");
+            boolean progressNoteOk = com.kpj.pages.OT_page.OTAssessment.isSuccess(progressNote);
+            step(page, "Progress Notes / Remarks", "Pick the Visit, Doc type \"Notes\" and Template \"Progress Note\", type a note in the rich-text body, and Save",
+                    "'Progress Note added successfully.'",
+                    progressNoteOk ? "PASSES: " + progressNote : "FAILS: " + (progressNote.isEmpty() ? ota.lastProblem : progressNote),
+                    progressNoteOk ? "PASS" : "FAIL");
+            sectionsPresent++;
+        } else {
+            step(page, "Progress Notes / Remarks", "Pick the Visit, Doc type \"Notes\" and Template \"Progress Note\", type a note in the rich-text body, and Save",
+                    "'Progress Note added successfully.'", "SKIPPED: no Progress Notes panel shown for this patient/tag", "SKIPPED");
+        }
+
+        if (ota.sectionHeadingPresent("diagnosis")) {
+            String diagnosis = ota.saveDiagnosis("fever");
+            boolean diagnosisOk = com.kpj.pages.OT_page.OTAssessment.isSuccess(diagnosis);
+            step(page, "Diagnosis", "Select ICD-10, type \"fever\" in the ICD Code typeahead, pick the first suggestion, set Type to Primary, click the + to add the row, then Save",
+                    "'Diagnosis Saved Successfully.'",
+                    diagnosisOk ? "PASSES: " + diagnosis : "FAILS: " + (diagnosis.isEmpty() ? ota.lastProblem : diagnosis),
+                    diagnosisOk ? "PASS" : "FAIL");
+            sectionsPresent++;
+        } else {
+            step(page, "Diagnosis", "Select ICD-10, type \"fever\" in the ICD Code typeahead, pick the first suggestion, set Type to Primary, click the + to add the row, then Save",
+                    "'Diagnosis Saved Successfully.'", "SKIPPED: no Diagnosis panel shown for this patient/tag", "SKIPPED");
+        }
+
+        if (ota.sectionHeadingPresent("fall risk")) {
+            String fallRisk = ota.saveFallRiskAssessmentScored("Low Fall Risk");
+            boolean fallRiskOk = com.kpj.pages.OT_page.OTAssessment.isSuccess(fallRisk);
+            step(page, "Fall Risk Assessment", "Select Type \"Low Fall Risk\" and an option for every parameter row shown, then Save",
+                    "'FRA List Saved Successfully.'",
+                    fallRiskOk ? "PASSES: " + fallRisk : "FAILS: " + (fallRisk.isEmpty() ? ota.lastProblem : fallRisk),
+                    fallRiskOk ? "PASS" : "FAIL");
+            sectionsPresent++;
+        } else {
+            step(page, "Fall Risk Assessment", "Select Type \"Low Fall Risk\" and an option for every parameter row shown, then Save",
+                    "'FRA List Saved Successfully.'", "SKIPPED: no Fall Risk Assessment panel shown for this patient/tag", "SKIPPED");
+        }
+
+        addSummary("EMR grid sections shown for this patient", String.valueOf(sectionsPresent) + " of 11");
+
+        if (sectionsPresent == 0) {
+            step(page, "Save (footer, the whole EMR)", "Click the footer Save button",
+                    "'EMR Detail Update Successfully.'",
+                    "SKIPPED: no clinical-grid section was shown for this patient/tag, so nothing was entered to save", "SKIPPED");
+            addSummary("EMR grids result", "No clinical-grid sections were applicable for this patient/tag");
+        } else {
+            String globalSave = ota.clickGlobalSave();
+            boolean globalSaveOk = com.kpj.pages.OT_page.OTAssessment.isSuccess(globalSave);
+            String globalSaveActual = globalSaveOk ? "PASSES: " + globalSave : "FAILS: " + (globalSave.isEmpty() ? "no message appeared" : globalSave);
+            if (ota.toastShot != null && ota.toastShot.length > 0) {
+                step(ota.toastShot, "Save (footer, the whole EMR)", "Click the footer Save button",
+                        "'EMR Detail Update Successfully.'", globalSaveActual, globalSaveOk ? "PASS" : "FAIL");
+            } else {
+                step(page, "Save (footer, the whole EMR)", "Click the footer Save button",
+                        "'EMR Detail Update Successfully.'", globalSaveActual, globalSaveOk ? "PASS" : "FAIL");
+            }
+            addSummary("EMR grids result", globalSaveOk ? globalSave : "Not confirmed (\"" + globalSave + "\")");
+        }
+
         // ---- Procedure Details -> Investigation View -> Print -----------------
 
         boolean onProcedureList = ota.clickProcedureDetails();

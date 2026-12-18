@@ -123,12 +123,21 @@ public class Transfer extends DevHisBase {
             int tabsBefore = page.context().pages().size();
             boolean printClicked = xfer.clickListPrint();
             PdfReport.Result listReport = printClicked ? PdfReport.capture(page, tabsBefore, 15000) : new PdfReport.Result();
-            step(page, "List · Click Print", "Click Print",
-                    "The report opens in a new tab",
-                    printClicked
-                        ? (listReport.blank ? "FAILED — " + listReport.diagnostics : listReport.diagnostics)
-                        : "FAILED — Print button not found",
-                    printClicked && !listReport.blank ? "PASS" : "FAIL");
+            // Screenshotting the original list-screen tab here only shows the screen Print was clicked FROM — the
+            // report itself opens in a new tab that Chrome's PDF viewer renders with an empty HTML shell, so a plain
+            // screenshot of it would just be blank. PdfReport already renders the PDF's own first page to PNG for
+            // exactly this reason; use that image instead so the report's actual content is what the step shows.
+            if (printClicked && !listReport.blank && listReport.png != null && listReport.png.length > 0) {
+                step(listReport.png, "List · Click Print", "Click Print",
+                        "The report opens in a new tab", listReport.diagnostics, "PASS");
+            } else {
+                step(page, "List · Click Print", "Click Print",
+                        "The report opens in a new tab",
+                        printClicked
+                            ? (listReport.blank ? "FAILED — " + listReport.diagnostics : listReport.diagnostics)
+                            : "FAILED — Print button not found",
+                        printClicked && !listReport.blank ? "PASS" : "FAIL");
+            }
             addSummary("List report", listReport.url.isEmpty() ? "(none)" : listReport.url);
         }
 
