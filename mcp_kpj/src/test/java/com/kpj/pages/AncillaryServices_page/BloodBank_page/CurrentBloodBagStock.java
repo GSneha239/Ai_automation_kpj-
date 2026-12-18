@@ -59,8 +59,12 @@ public class CurrentBloodBagStock extends BasePage {
                 + " if(!a) return ''; a.id='__cbsMenu'; return a.getAttribute('href')||'link'; }");
         lastRoute = href == null ? "" : href.toString();
         if (!lastRoute.isEmpty()) {
-            try { page.locator("#__cbsMenu").click(new Locator.ClickOptions().setTimeout(6000)); }
-            catch (Exception e) { System.out.println("CurrentBloodBagStock.nav: click failed - " + e.getMessage().split("\n")[0]); }
+            // Confirmed live 2026-12-18: the "Blood Bank" submenu's own <ul> can hold real content with zero
+            // rendered dimensions (offsetWidth/offsetHeight/getClientRects all 0) even once genuinely expanded -
+            // the same sidebar treeview rendering defect blocking navigation elsewhere this session. A real
+            // Playwright click refuses such an element outright; a plain JS click has no such hit-test.
+            Object clicked = page.evaluate("() => { const e=document.getElementById('__cbsMenu'); if(!e) return false; e.click(); return true; }");
+            if (!Boolean.TRUE.equals(clicked)) System.out.println("CurrentBloodBagStock.nav: click failed - link not found");
             page.evaluate("() => { const e=document.getElementById('__cbsMenu'); if(e) e.removeAttribute('id'); }");
             waitForAngular(2500);
         }

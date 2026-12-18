@@ -458,6 +458,229 @@ public class NursingEMR extends BasePage {
         try { emr.evaluate("() => window.scrollTo(0,0)"); emr.waitForTimeout(400); } catch (Exception ignore) { }
     }
 
+    // =========================================================================================================
+    //  The other EMR sections (confirmed live, build v2026.12.18.710): each panel is a Bootstrap accordion
+    //  (h3/h4 heading -> .panel-heading -> the next sibling is its collapse body) with its own save icon.
+    //  A typeahead (ICD Code / Service Name) only reacts to REAL keystrokes - Locator.pressSequentially(), not a
+    //  scripted value+dispatchEvent('input') - and its suggestions are plain <li class="auto-complete-item">
+    //  rows inside <ul class="auto-complete-results"> (the "angular-auto-complete" library; not uib-typeahead).
+    // =========================================================================================================
+
+    /** Tags the matching panel's collapse body with {@code data-emrsec} and returns a Locator for it (null = no such heading). */
+    private Locator section(String headingContains) {
+        Object ok = emr.evaluate("(h) => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
+                + " document.querySelectorAll('[data-emrsec]').forEach(e=>e.removeAttribute('data-emrsec'));"
+                + " const heading=[...document.querySelectorAll('h3,h4')].find(x=>norm(x.textContent).toLowerCase().includes(h.toLowerCase()));"
+                + " if(!heading) return false; const ph=heading.closest('.panel-heading'); const body=ph&&ph.nextElementSibling; if(!body) return false;"
+                + " if(ph){ const toggle=ph.querySelector('[data-toggle=collapse]')||heading; if(!body.classList.contains('in')){ toggle.click(); } }"
+                + " body.setAttribute('data-emrsec','1'); return true; }", headingContains);
+        if (!Boolean.TRUE.equals(ok)) return null;
+        // the collapse animation + the panel's own ng-if/digest content (a ui-grid in several of these) renders
+        // AFTER the toggle click returns - wait for the tagged body to actually be visible before using it.
+        try { emr.waitForFunction("() => { const b=document.querySelector(\"[data-emrsec='1']\"); return !!b && b.offsetHeight > 20; }",
+                null, new Page.WaitForFunctionOptions().setTimeout(8000)); }
+        catch (Exception e) { lastProblem = "the \"" + headingContains + "\" panel did not finish expanding"; }
+        emr.waitForTimeout(400);
+        return emr.locator("[data-emrsec='1']").first();
+    }
+
+    /**
+     * Types {@code text} into the section's ICD Code / Service Name typeahead with real keystrokes and clicks the first suggestion. True once a suggestion was clicked.
+     *
+     * <p>Targets the LAST matching row, not the first: a grid that already holds an earlier run's row (committed, or left behind mid-entry) means the first row's own
+     * field is no longer the blank one to type into - the editable row a fresh "+" adds is the one at the bottom.</p>
+     */
+    private boolean pickFromTypeahead(Locator sectionBody, String fieldNgModel, String text) {
+        // a ui-grid row can keep a hidden duplicate of this same field (confirmed live on Investigation: 2 matches,
+        // the DOM-last one invisible with 0x0 size) - ":visible" + last() finds the real, currently-editable one.
+        Locator box = sectionBody.locator("input[ng-model='" + fieldNgModel + "']:visible").last();
+        try {
+            box.scrollIntoViewIfNeeded();
+            box.click(new Locator.ClickOptions().setTimeout(5000));
+            box.fill("");
+            box.pressSequentially(text, new Locator.PressSequentiallyOptions().setDelay(70));
+        } catch (Exception e) { lastProblem = "the typeahead could not be typed into: " + first(e); return false; }
+        // every suggestion <li> carries a hidden, dead "No results found" placeholder string in its own markup
+        // (confirmed live: an EM the widget never removes, display:none on every real item too) - so a real
+        // empty-results state shows NO visible <li> at all, never a "No results found" row to filter out.
+        try { emr.waitForFunction("() => [...document.querySelectorAll('ul.auto-complete-results li.auto-complete-item')].some(li => li.offsetWidth > 0)",
+                null, new Page.WaitForFunctionOptions().setTimeout(10000)); }
+        catch (Exception e) { lastProblem = "no suggestion appeared for \"" + text + "\""; return false; }
+        try { emr.locator("ul.auto-complete-results li.auto-complete-item").first().click(new Locator.ClickOptions().setTimeout(5000)); }
+        catch (Exception e) { lastProblem = "the suggestion could not be clicked: " + first(e); return false; }
+        emr.waitForTimeout(500);
+        return true;
+    }
+
+    private void selectByText(Locator scope, String ngModel, String text) {
+        try { scope.locator("select[ng-model='" + ngModel + "']").first().selectOption(new SelectOption().setLabel(text)); }
+        catch (Exception e) { lastProblem = ngModel + " could not be set to \"" + text + "\": " + first(e); }
+    }
+
+    /** Same as {@link #selectByText}, but scoped to the real editable row (see {@link #pickFromTypeahead} for why ":visible" matters here). */
+    private void selectByTextLastRow(Locator scope, String ngModel, String text) {
+        try { scope.locator("select[ng-model='" + ngModel + "']:visible").last().selectOption(new SelectOption().setLabel(text)); }
+        catch (Exception e) { lastProblem = ngModel + " could not be set to \"" + text + "\": " + first(e); }
+    }
+
+    // ---- Health Issues ------------------------------------------------------------------------------------------
+
+    /**
+     * Selects ICD-10, types {@code searchText} in the ICD Code typeahead (real keystrokes), picks the first suggestion, adds the row and saves. Returns the save message.
+     *
+     * <p>This section is its own single-entry form, not the shared ui-grid Diagnosis/Investigation use - its fields are {@code HealthIssues.X}, not {@code row.entity.X}.</p>
+     */
+    public String saveHealthIssues(String searchText) {
+        Locator body = section("health issues");
+        if (body == null) { lastProblem = "no Health Issues panel on screen"; return ""; }
+        selectByText(body, "HealthIssues.icdversionid", "ICD-10");
+        waitForAngular(400);
+        pickFromTypeahead(body, "HealthIssues.ICDCode", searchText);
+        // a real (mouse-simulated) Playwright click can land on a different overlapping/wrapping element than the
+        // intended icon on this grid; a direct DOM click on the resolved element, confirmed live, avoids that.
+        try { body.locator("[ng-click*='saveHealthIssuesRow']:visible").first().evaluate("el => el.click()"); }
+        catch (Exception e) { lastProblem = "the Health Issues row could not be added: " + first(e); }
+        waitForRowAdded("HealthIssues.ICDCode");
+        return actAndReadToast(emr, "Health Issues Save", () -> clickIcon("fnIUDHealthIssues"));
+    }
+
+    // ---- History --------------------------------------------------------------------------------------------------
+
+    /** Ticks the section's own checkbox (when it has one) and types {@code note} in its textarea, then saves. Returns the save message. */
+    public String saveHistory(String note) {
+        Locator body = section("history");
+        if (body == null) { lastProblem = "no History panel on screen"; return ""; }
+        try { Locator cb = body.locator("input[type=checkbox]").first(); if (cb.count() > 0 && !cb.isChecked()) cb.click(new Locator.ClickOptions().setTimeout(4000)); } catch (Exception ignore) { }
+        try { body.locator("textarea").first().fill(note); } catch (Exception e) { lastProblem = "the History note could not be typed: " + first(e); }
+        waitForAngular(400);
+        return actAndReadToast(emr, "History Save", () -> clickIcon("fnIUDEMRHistory"));
+    }
+
+    // ---- Complaints ------------------------------------------------------------------------------------------------
+
+    /** Types {@code note} in Complaints and saves. Returns the save message. */
+    public String saveComplaints(String note) {
+        try { emr.locator("textarea[ng-model='Complaint.Complaints']").first().fill(note); }
+        catch (Exception e) { lastProblem = "Complaints could not be typed: " + first(e); return ""; }
+        waitForAngular(400);
+        return actAndReadToast(emr, "Complaints Save", () -> clickIcon("fnIUDComplaint"));
+    }
+
+    // ---- Examination -----------------------------------------------------------------------------------------------
+
+    /** Selects the first real Doctor, types {@code note}, and saves. Returns the save message. */
+    public String saveExamination(String note) {
+        selectFirstRealOption("EMR.DoctorExm");
+        try { emr.locator("textarea[ng-model='EMR.LocalExmDys']").first().fill(note); }
+        catch (Exception e) { lastProblem = "Examination note could not be typed: " + first(e); return ""; }
+        waitForAngular(400);
+        return actAndReadToast(emr, "Examination Save", () -> clickIcon("fnIUDEMRLocalExamination"));
+    }
+
+    // ---- Clinical Finding ------------------------------------------------------------------------------------------
+
+    /** Selects the first real Doctor, types {@code note}, and saves. Returns the save message. */
+    public String saveClinicalFinding(String note) {
+        selectFirstRealOption("EMR.DoctorCF");
+        try { emr.locator("textarea[ng-model='EMR.CFNote']").first().fill(note); }
+        catch (Exception e) { lastProblem = "Clinical Finding note could not be typed: " + first(e); return ""; }
+        waitForAngular(400);
+        return actAndReadToast(emr, "Clinical Finding Save", () -> clickIcon("fnIUDEMRClinicalFinding"));
+    }
+
+    /**
+     * Polls for the typed value to disappear from {@code fieldNgModel} - the row-add handler clears it once the row is genuinely committed. Confirmed live that a fixed sleep
+     * after the "+" click is not reliable here (the add can still be settling when a Save click fires right after); this waits for the actual, observable effect instead.
+     */
+    private void waitForRowAdded(String fieldNgModel) {
+        try { emr.waitForFunction("(m) => { const e=[...document.querySelectorAll(\"[ng-model='\"+m+\"']\")].find(x=>x.offsetWidth>0); return !e || !e.value; }",
+                fieldNgModel, new Page.WaitForFunctionOptions().setTimeout(6000)); }
+        catch (Exception e) { lastProblem = "the row did not clear after being added"; }
+        waitForAngular(400);
+    }
+
+    private void selectFirstRealOption(String ngModel) {
+        Object r = emr.evaluate("(m) => { const s=document.querySelector(\"select[ng-model='\"+m+\"']\"); if(!s) return false;"
+                + " const o=[...s.options].findIndex(x=>x.value && !/^-*\\s*select/i.test(x.text)); if(o<0) return false;"
+                + " s.selectedIndex=o; s.dispatchEvent(new Event('change',{bubbles:true})); return true; }", ngModel);
+        if (!Boolean.TRUE.equals(r)) lastProblem = "no real option in " + ngModel;
+        waitForAngular(400);
+    }
+
+    // ---- Investigations / Services / Procedures -----------------------------------------------------------------
+
+    /** Types {@code searchText} in the Service Name typeahead, picks the first suggestion, sets Priority to Regular, adds the row and saves. Returns the save message. */
+    public String saveInvestigation(String searchText) {
+        Locator body = section("investigation");
+        if (body == null) { lastProblem = "no Investigation panel on screen"; return ""; }
+        pickFromTypeahead(body, "row.entity.serviceitemname", searchText);
+        // picking a service triggers a server round-trip (Group / Sub-Group / pricing) before the row's own "+" is
+        // clickable - confirmed live: a fixed short wait here is not enough, this needs to wait for THAT response.
+        emr.waitForTimeout(2500);
+        selectByTextLastRow(body, "row.entity.priority", "Regular");
+        waitForAngular(600);
+        try { body.locator("[ng-click*='fnCheckAndInvestigationSaveRow']:visible").first().evaluate("el => el.click()"); }
+        catch (Exception e) { lastProblem = "the Investigation row could not be added: " + first(e); }
+        waitForRowAdded("row.entity.serviceitemname");
+        return actAndReadToast(emr, "Investigation Save", () -> clickIcon("SaveInvestigation"));
+    }
+
+    // ---- Progress Notes / Remarks --------------------------------------------------------------------------------
+
+    /** Picks the Visit, Doc type "Notes" and Template "Progress Note", types {@code note} in the rich-text body, and saves. Returns the save message. */
+    public String saveProgressNote(String note) {
+        try { emr.locator("select[ng-model='ProgressNote.VisitId']").first().selectOption(new SelectOption().setIndex(1)); } catch (Exception ignore) { }
+        selectByText(emr.locator("body").first(), "ProgressNote.DocType", "Notes");
+        selectByText(emr.locator("body").first(), "ProgressNote.NursingProgressTemplateLists", "Progress Note");
+        waitForAngular(500);
+        Object filled = emr.evaluate("(n) => { const h=[...document.querySelectorAll('h3,h4')].find(x=>/progress notes/i.test(x.textContent||''));"
+                + " const body=h&&h.closest('.panel-heading').nextElementSibling; const f=body&&body.querySelector('iframe'); if(!f) return false;"
+                + " f.contentDocument.body.innerHTML='<p>'+n+'</p>'; return true; }", note);
+        if (!Boolean.TRUE.equals(filled)) { lastProblem = "the Progress Note editor was not found"; return ""; }
+        waitForAngular(400);
+        return actAndReadToast(emr, "Progress Note Save", () -> clickIcon("SaveProgressNote"));
+    }
+
+    // ---- Diagnosis -------------------------------------------------------------------------------------------------
+
+    /** Selects ICD-10, types {@code searchText} in the ICD Code typeahead, picks the first suggestion, sets Type to Primary, adds the row and saves. Returns the save message. */
+    public String saveDiagnosis(String searchText) {
+        Locator body = section("diagnosis");
+        if (body == null) { lastProblem = "no Diagnosis panel on screen"; return ""; }
+        selectByTextLastRow(body, "row.entity.icdversionid", "ICD-10");
+        waitForAngular(400);
+        pickFromTypeahead(body, "row.entity.ICDCode", searchText);
+        selectByTextLastRow(body, "row.entity.IsPrimary", "Primary");
+        try { body.locator("[ng-click*='saveDiagnosisRow']:visible").first().evaluate("el => el.click()"); }
+        catch (Exception e) { lastProblem = "the Diagnosis row could not be added: " + first(e); }
+        waitForRowAdded("row.entity.ICDCode");
+        return actAndReadToast(emr, "Diagnosis Save", () -> clickIcon("fnIUDDiagnosis"));
+    }
+
+    // ---- Fall Risk Assessment (the scored panel, lower on the EMR - not the pre-EMR gate checklist) ----------------
+
+    /** Selects {@code fraType} (e.g. "Low Fall Risk"), picks an option for every parameter row shown, and saves. Returns the save message. */
+    public String saveFallRiskAssessmentScored(String fraType) {
+        Locator body = section("fall risk assesment");
+        if (body == null) body = section("fall risk assessment");
+        if (body == null) { lastProblem = "no Fall Risk Assessment panel on screen"; return ""; }
+        selectByText(body, "fallrisk.FRAType", fraType);
+        waitForAngular(800);
+        Object n = emr.evaluate("() => { const body=document.querySelector(\"[data-emrsec='1']\"); if(!body) return 0;"
+                + " const sels=[...body.querySelectorAll(\"select[ng-model='list.FradetId']\")].filter(s=>s.offsetWidth>0); let k=0;"
+                + " sels.forEach(s=>{ if(s.options.length>1){ s.selectedIndex=1; s.dispatchEvent(new Event('change',{bubbles:true})); k++; } }); return k; }");
+        if (!(n instanceof Number) || ((Number) n).intValue() == 0) lastProblem = "no Fall Risk Assessment parameter rows to answer";
+        waitForAngular(500);
+        return actAndReadToast(emr, "Fall Risk Assessment Save", () -> clickIcon("SaveFRA"));
+    }
+
+    // ---- Global Save ------------------------------------------------------------------------------------------------
+
+    /** Clicks the footer <b>Save</b> ({@code IUDEmrDoctorAndDept()}), which re-validates every mandatory section server-side and can take several seconds. Returns the message ("EMR Detail Update Successfully." on success). */
+    public String clickGlobalSave() {
+        return actAndReadToast(emr, "Global EMR Save", () -> clickIcon("IUDEmrDoctorAndDept"));
+    }
+
     private void clickIcon(String fn) {
         emr.evaluate("(f) => { const i=[...document.querySelectorAll('i[ng-click]')].find(x=>(x.getAttribute('ng-click')||'').indexOf(f)===0 && x.offsetWidth>0); if(i){ i.scrollIntoView({block:'center'}); i.setAttribute('data-emri','1'); } }", fn);
         emr.waitForTimeout(300);

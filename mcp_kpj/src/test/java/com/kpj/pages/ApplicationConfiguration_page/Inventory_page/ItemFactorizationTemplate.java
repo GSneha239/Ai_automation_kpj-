@@ -66,9 +66,16 @@ public class ItemFactorizationTemplate extends BasePage {
             // Anchored to the whole label. A loose match would take the first menu entry that merely
             // contains the words — the scaffolding trap that once ran an entire Compliance flow against
             // Complaint Type and reported PASS against the wrong screen's fields.
+            //
+            // Confirmed live 2026-12-18 (build v2026.12.17.706): this menu entry was renamed from
+            // "Item Factorization Compounding Template" to "Compounding/Repacking Template" (same screen,
+            // href #/CompoundingRepackingTemplate) - match either label, and also fall back to the href
+            // itself so a further label change does not break this again.
             href = page.evaluate("() => {" + JS
                     + " const a=[...document.querySelectorAll('a[href]')]"
-                    + "   .find(x=>/^\\s*item\\s*factorization\\s*compounding\\s*template\\s*$/i.test(norm(x.textContent)));"
+                    + "   .find(x=>/^\\s*item\\s*factorization\\s*compounding\\s*template\\s*$/i.test(norm(x.textContent))"
+                    + "     || /^\\s*compounding\\s*\\/?\\s*repacking\\s*template\\s*$/i.test(norm(x.textContent))"
+                    + "     || /compoundingrepackingtemplate/i.test(x.getAttribute('href')||''));"
                     + " if(!a) return ''; a.id='__iftMenu'; return a.getAttribute('href')||''; }");
             if (href != null && !href.toString().isEmpty()) break;
             System.out.println("ItemFactorizationTemplate.nav: the Item Factorization Compounding Template link was not in the menu on attempt "

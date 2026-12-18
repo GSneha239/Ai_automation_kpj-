@@ -38,6 +38,15 @@ public class NursingEMR extends DevHisBase {
     /** key (for -Demr.only), report-name suffix, title. Add one line per new tab of the EMR. */
     public static final String[][] SECTIONS = {
             {"vitals", "Vitals", "Nursing EMR - Vitals"},
+            {"healthissues", "HealthIssues", "Nursing EMR - Health Issues"},
+            {"history", "History", "Nursing EMR - History"},
+            {"complaints", "Complaints", "Nursing EMR - Complaints"},
+            {"examination", "Examination", "Nursing EMR - Examination"},
+            {"clinicalfinding", "ClinicalFinding", "Nursing EMR - Clinical Finding"},
+            {"investigation", "Investigation", "Nursing EMR - Investigation"},
+            {"progressnote", "ProgressNote", "Nursing EMR - Progress Notes"},
+            {"diagnosis", "Diagnosis", "Nursing EMR - Diagnosis"},
+            {"fallrisk", "FallRiskAssessment", "Nursing EMR - Fall Risk Assessment"},
     };
 
     // the values of the recording
@@ -48,6 +57,16 @@ public class NursingEMR extends DevHisBase {
     private static final String TAG_SAVED = "tag\\s*saved\\s*success";
     private static final String ALLERGY_SAVED = "allergy\\s*saved\\s*success";
     private static final String VITALS_SAVED = "patient\\s*vital\\s*details\\s*(added|updated)\\s*success";
+    private static final String HEALTH_ISSUES_SAVED = "health\\s*issues\\s*saved\\s*success";
+    private static final String HISTORY_SAVED = "history\\s*saved\\s*success";
+    private static final String COMPLAINTS_SAVED = "complaints?\\s*saved\\s*success";
+    private static final String EXAMINATION_SAVED = "examination\\s*saved\\s*success";
+    private static final String CLINICAL_FINDING_SAVED = "clinical\\s*finding\\s*saved\\s*success";
+    private static final String INVESTIGATION_SAVED = "service\\s*saved\\s*success";
+    private static final String PROGRESS_NOTE_SAVED = "progress\\s*note\\s*added\\s*success";
+    private static final String DIAGNOSIS_SAVED = "diagnosis\\s*saved\\s*success";
+    private static final String FALL_RISK_SCORED_SAVED = "fra\\s*list\\s*saved\\s*success";
+    private static final String GLOBAL_SAVED = "emr\\s*detail\\s*update\\s*success";
 
     public NursingEMR() { super(reportName()); }
 
@@ -75,7 +94,163 @@ public class NursingEMR extends DevHisBase {
         step("Login", "Sign in as " + USER, "Authenticated; Patient Dashboard", "Logged in as " + USER, "PASS");
 
         com.kpj.pages.NursingStation_page.NursingEMR emr = new com.kpj.pages.NursingStation_page.NursingEMR(page);
-        if (only.isEmpty() || only.equals("vitals")) vitals(emr);
+        // Vitals is the bootstrap section: it opens the queue, picks the patient, opens the EMR window and handles
+        // the Fall Risk gate / Tag / Allergy that every other section needs already done - so it always runs first,
+        // even when -Demr.only asks for a single later section.
+        vitals(emr);
+        if (emr.emr == null) return;
+
+        if (only.isEmpty() || only.equals("healthissues")) healthIssues(emr);
+        if (only.isEmpty() || only.equals("history")) history(emr);
+        if (only.isEmpty() || only.equals("complaints")) complaints(emr);
+        if (only.isEmpty() || only.equals("examination")) examination(emr);
+        if (only.isEmpty() || only.equals("clinicalfinding")) clinicalFinding(emr);
+        if (only.isEmpty() || only.equals("investigation")) investigation(emr);
+        if (only.isEmpty() || only.equals("progressnote")) progressNote(emr);
+        if (only.isEmpty() || only.equals("diagnosis")) diagnosis(emr);
+        if (only.isEmpty() || only.equals("fallrisk")) fallRiskAssessmentScored(emr);
+
+        // Every section above saves itself; this is the footer Save that re-validates them all server-side together.
+        globalSave(emr);
+    }
+
+    // =====================================================================================================================================================
+    //  Health Issues
+    // =====================================================================================================================================================
+
+    private void healthIssues(com.kpj.pages.NursingStation_page.NursingEMR emr) {
+        String search = "fever";
+        String toast = emr.saveHealthIssues(search);
+        boolean saved = matches(toast, HEALTH_ISSUES_SAVED);
+        evidence(emr.toastShot, "Health Issues", "Select ICD-10, type \"" + search + "\" in the ICD Code box and pick the first suggestion, click the + to add the row, then Save",
+                "\"Health Issues Saved Successfully.\"",
+                saved ? "The message appeared: \"" + toast + "\"" + shown(emr) : "FAILS: " + (toast.isEmpty() ? "no message" : "\"" + emr.lastAllToasts + "\"") + ". " + emr.lastProblem, saved ? "PASS" : "FAIL");
+        if (saved) addSummary("Health Issues", toast);
+    }
+
+    // =====================================================================================================================================================
+    //  History
+    // =====================================================================================================================================================
+
+    private void history(com.kpj.pages.NursingStation_page.NursingEMR emr) {
+        String note = "No significant past medical history reported.";
+        String toast = emr.saveHistory(note);
+        boolean saved = matches(toast, HISTORY_SAVED);
+        evidence(emr.toastShot, "History", "Tick the section's checkbox and type a note, then Save",
+                "\"History Saved Successfully.\"",
+                saved ? "The message appeared: \"" + toast + "\"" + shown(emr) : "FAILS: " + (toast.isEmpty() ? "no message" : "\"" + emr.lastAllToasts + "\"") + ". " + emr.lastProblem, saved ? "PASS" : "FAIL");
+        if (saved) addSummary("History", toast);
+    }
+
+    // =====================================================================================================================================================
+    //  Complaints
+    // =====================================================================================================================================================
+
+    private void complaints(com.kpj.pages.NursingStation_page.NursingEMR emr) {
+        String note = "Patient reports mild discomfort, otherwise stable.";
+        String toast = emr.saveComplaints(note);
+        boolean saved = matches(toast, COMPLAINTS_SAVED);
+        evidence(emr.toastShot, "Complaints", "Type a note in Complaints, then Save",
+                "\"Complaints Saved Successfully.\"",
+                saved ? "The message appeared: \"" + toast + "\"" + shown(emr) : "FAILS: " + (toast.isEmpty() ? "no message" : "\"" + emr.lastAllToasts + "\"") + ". " + emr.lastProblem, saved ? "PASS" : "FAIL");
+        if (saved) addSummary("Complaints", toast);
+    }
+
+    // =====================================================================================================================================================
+    //  Examination
+    // =====================================================================================================================================================
+
+    private void examination(com.kpj.pages.NursingStation_page.NursingEMR emr) {
+        String note = "General examination unremarkable.";
+        String toast = emr.saveExamination(note);
+        boolean saved = matches(toast, EXAMINATION_SAVED);
+        evidence(emr.toastShot, "Examination", "Select a Doctor and type a note, then Save",
+                "\"Examination Saved Successfully.\"",
+                saved ? "The message appeared: \"" + toast + "\"" + shown(emr) : "FAILS: " + (toast.isEmpty() ? "no message" : "\"" + emr.lastAllToasts + "\"") + ". " + emr.lastProblem, saved ? "PASS" : "FAIL");
+        if (saved) addSummary("Examination", toast);
+    }
+
+    // =====================================================================================================================================================
+    //  Clinical Finding
+    // =====================================================================================================================================================
+
+    private void clinicalFinding(com.kpj.pages.NursingStation_page.NursingEMR emr) {
+        String note = "No abnormal clinical findings noted.";
+        String toast = emr.saveClinicalFinding(note);
+        boolean saved = matches(toast, CLINICAL_FINDING_SAVED);
+        evidence(emr.toastShot, "Clinical Finding", "Select a Doctor and type a note, then Save",
+                "\"Clinical Finding Saved Successfully.\"",
+                saved ? "The message appeared: \"" + toast + "\"" + shown(emr) : "FAILS: " + (toast.isEmpty() ? "no message" : "\"" + emr.lastAllToasts + "\"") + ". " + emr.lastProblem, saved ? "PASS" : "FAIL");
+        if (saved) addSummary("Clinical Finding", toast);
+    }
+
+    // =====================================================================================================================================================
+    //  Investigations / Services / Procedures
+    // =====================================================================================================================================================
+
+    private void investigation(com.kpj.pages.NursingStation_page.NursingEMR emr) {
+        String search = "blood";
+        String toast = emr.saveInvestigation(search);
+        boolean saved = matches(toast, INVESTIGATION_SAVED);
+        evidence(emr.toastShot, "Investigations / Services / Procedures", "Type \"" + search + "\" in Service Name and pick the first suggestion, set Priority to Regular, click the + to add the row, then Save",
+                "\"Service Saved Successfully.\"",
+                saved ? "The message appeared: \"" + toast + "\"" + shown(emr) : "FAILS: " + (toast.isEmpty() ? "no message" : "\"" + emr.lastAllToasts + "\"") + ". " + emr.lastProblem, saved ? "PASS" : "FAIL");
+        if (saved) addSummary("Investigation", toast);
+    }
+
+    // =====================================================================================================================================================
+    //  Progress Notes / Remarks
+    // =====================================================================================================================================================
+
+    private void progressNote(com.kpj.pages.NursingStation_page.NursingEMR emr) {
+        String note = "Patient reviewed, stable condition, no acute concerns.";
+        String toast = emr.saveProgressNote(note);
+        boolean saved = matches(toast, PROGRESS_NOTE_SAVED);
+        evidence(emr.toastShot, "Progress Notes / Remarks", "Pick the Visit, Doc type Notes and Template Progress Note, type a note, then Save",
+                "\"Progress Note added successfully.\"",
+                saved ? "The message appeared: \"" + toast + "\"" + shown(emr) : "FAILS: " + (toast.isEmpty() ? "no message" : "\"" + emr.lastAllToasts + "\"") + ". " + emr.lastProblem, saved ? "PASS" : "FAIL");
+        if (saved) addSummary("Progress Note", toast);
+    }
+
+    // =====================================================================================================================================================
+    //  Diagnosis
+    // =====================================================================================================================================================
+
+    private void diagnosis(com.kpj.pages.NursingStation_page.NursingEMR emr) {
+        String search = "fever";
+        String toast = emr.saveDiagnosis(search);
+        boolean saved = matches(toast, DIAGNOSIS_SAVED);
+        evidence(emr.toastShot, "Diagnosis", "Select ICD-10, type \"" + search + "\" in ICD Code and pick the first suggestion, set Type to Primary, click the + to add the row, then Save",
+                "\"Diagnosis Saved Successfully.\"",
+                saved ? "The message appeared: \"" + toast + "\"" + shown(emr) : "FAILS: " + (toast.isEmpty() ? "no message" : "\"" + emr.lastAllToasts + "\"") + ". " + emr.lastProblem, saved ? "PASS" : "FAIL");
+        if (saved) addSummary("Diagnosis", toast);
+    }
+
+    // =====================================================================================================================================================
+    //  Fall Risk Assessment (the scored panel further down the EMR)
+    // =====================================================================================================================================================
+
+    private void fallRiskAssessmentScored(com.kpj.pages.NursingStation_page.NursingEMR emr) {
+        String fraType = "Low Fall Risk";
+        String toast = emr.saveFallRiskAssessmentScored(fraType);
+        boolean saved = matches(toast, FALL_RISK_SCORED_SAVED);
+        evidence(emr.toastShot, "Fall Risk Assessment", "Select Type \"" + fraType + "\" and an option for each parameter row shown, then Save",
+                "\"FRA List Saved Successfully.\"",
+                saved ? "The message appeared: \"" + toast + "\"" + shown(emr) : "FAILS: " + (toast.isEmpty() ? "no message" : "\"" + emr.lastAllToasts + "\"") + ". " + emr.lastProblem, saved ? "PASS" : "FAIL");
+        if (saved) addSummary("Fall Risk Assessment (scored)", toast);
+    }
+
+    // =====================================================================================================================================================
+    //  Global Save - re-validates every mandatory section and saves the whole EMR
+    // =====================================================================================================================================================
+
+    private void globalSave(com.kpj.pages.NursingStation_page.NursingEMR emr) {
+        String toast = emr.clickGlobalSave();
+        boolean saved = matches(toast, GLOBAL_SAVED);
+        evidence(emr.toastShot, "Save (footer, the whole EMR)", "Click the footer Save button",
+                "\"EMR Detail Update Successfully.\"",
+                saved ? "The message appeared: \"" + toast + "\"" + shown(emr) : "FAILS: " + (toast.isEmpty() ? "no message" : "\"" + emr.lastAllToasts + "\"") + ". " + emr.lastProblem, saved ? "PASS" : "FAIL");
+        addSummary("Result", saved ? "Saved: every section's own message appeared and the footer Save confirmed \"" + toast + "\"" : "See the failed step(s)");
     }
 
     // =====================================================================================================================================================
