@@ -45,8 +45,7 @@ public class LoginPage extends BasePage {
      *  and reused throughout this suite — this never guesses a password, it only rotates between known-good
      *  accounts. Override/extend with {@code -Ddevhis.cred.fallbacks=user1:pass1,user2:pass2}. */
     private static final String[][] DEFAULT_CRED_FALLBACKS = {
-            {"Sarannya", "User@123"},  // user-mandated primary devhis login (always use Sarannya)
-            {"SANCY4696", "User@123"},
+            {"SANCY4696", "User@123"},// user-mandated primary devhis login
             {"tieba", "User@123"},    // tieba uses User@123 (2026-10-07; was Tieba@123 after the 2026-09-10 reset)
             {"farisha", "Tcare@123"},
             {"sandhya", "User@123"},

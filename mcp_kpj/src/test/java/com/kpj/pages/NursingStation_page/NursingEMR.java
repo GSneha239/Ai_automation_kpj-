@@ -681,7 +681,7 @@ public class NursingEMR extends BasePage {
         return actAndReadToast(emr, "Global EMR Save", () -> clickIcon("IUDEmrDoctorAndDept"));
     }
 
-    private void clickIcon(String fn) {
+    public void clickIcon(String fn) {
         emr.evaluate("(f) => { const i=[...document.querySelectorAll('i[ng-click]')].find(x=>(x.getAttribute('ng-click')||'').indexOf(f)===0 && x.offsetWidth>0); if(i){ i.scrollIntoView({block:'center'}); i.setAttribute('data-emri','1'); } }", fn);
         emr.waitForTimeout(300);
         try { emr.locator("i[data-emri='1']").first().click(new Locator.ClickOptions().setTimeout(5000)); }
@@ -757,5 +757,505 @@ public class NursingEMR extends BasePage {
         if (x.find()) return x.group(1).replaceAll("'\\s*$", "").trim();
         for (String line : m.split("\n")) if (!line.trim().isEmpty() && !line.trim().equals("Error {")) return line.trim();
         return m.split("\n")[0];
+    }
+
+
+    // ---- Health Issues ------------------------------------------------------------------------------------------
+
+    private static final String HI_HEADER = "[...document.querySelectorAll('h4.panel-title')].find(x=>/SetFlagToExecuteSectionCode\\('HealthIssues'\\)/.test(x.getAttribute('ng-click')||''))";
+    private static final String HI_CODE = "input[ng-model='HealthIssues.ICDCode']";
+
+    /** Opens the Health Issues section (only when its entry row is not showing - a second click would close it). True once the ICD Code box shows. */
+    public boolean openHealthIssues() {
+        for (int attempt = 0; attempt < 3; attempt++) {
+            if (healthIssuesOpen()) return true;
+            emr.evaluate("() => { const h=" + HI_HEADER + "; if(h) h.scrollIntoView({block:'center'}); }");
+            try { emr.locator("h4.panel-title[ng-click*=\"SetFlagToExecuteSectionCode('HealthIssues')\"]").first().click(new Locator.ClickOptions().setTimeout(5000)); }
+            catch (Exception e) { emr.evaluate("() => { const h=" + HI_HEADER + "; if(h) h.click(); }"); }
+            try { emr.waitForFunction("() => [...document.querySelectorAll(\"input[ng-model='HealthIssues.ICDCode']\")].some(e=>e.offsetWidth>0)", null, new Page.WaitForFunctionOptions().setTimeout(15000)); }
+            catch (Exception ignore) { }
+            emr.waitForTimeout(1200);
+        }
+        if (!healthIssuesOpen()) lastProblem = "the Health Issues section did not open";
+        return healthIssuesOpen();
+    }
+
+    public boolean healthIssuesOpen() {
+        return Boolean.TRUE.equals(emr.evaluate("() => [...document.querySelectorAll(\"" + HI_CODE + "\")].some(e=>e.offsetWidth>0)"));
+    }
+
+    /** Column headings of the Health Issues table. */
+    public String healthIssuesColumns() {
+        return str(emr.evaluate("() => { const i=document.querySelector(\"" + HI_CODE + "\"); const t=i&&i.closest('table'); return t ? [...t.querySelectorAll('thead th')].map(h=>h.textContent.replace(/\\s+/g,' ').trim()).join(' | ') : ''; }"));
+    }
+
+    /** What the section's header line says (the summary label next to "Health Issues :"). */
+    public String healthIssuesHeading() {
+        return str(emr.evaluate("() => { const h=" + HI_HEADER + "; const p=h&&h.closest('.panel-heading'); return p ? p.textContent.replace(/\\s+/g,' ').trim() : ''; }"));
+    }
+
+    /** The ICD Version choices (empty when the section has no version list). */
+    @SuppressWarnings("unchecked")
+    public List<String> healthIssueVersions() {
+        Object r = emr.evaluate("() => { const s=document.querySelector(\"select[ng-model='HealthIssues.icdversionid']\"); return s ? [...s.options].map(o=>o.textContent.trim()) : []; }");
+        List<String> out = new ArrayList<>();
+        if (r instanceof List) for (Object o : (List<Object>) r) out.add(String.valueOf(o));
+        return out;
+    }
+
+    /** Chooses the ICD Version by its text (as recorded "ICD-11"). Returns the text now shown. */
+    public String chooseHealthIssueVersion(String text) {
+        try {
+            Locator sel = emr.locator("select[ng-model='HealthIssues.icdversionid']").first();
+            sel.scrollIntoViewIfNeeded();
+            sel.selectOption(new SelectOption().setLabel(text));
+        } catch (Exception e) { lastProblem = "the ICD Version \"" + text + "\" could not be chosen: " + first(e); }
+        emr.waitForTimeout(800);
+        return str(emr.evaluate("() => { const s=document.querySelector(\"select[ng-model='HealthIssues.icdversionid']\"); const o=s&&s.selectedOptions[0]; return o ? o.textContent.trim() : ''; }"));
+    }
+
+    /** Types {@code text} into the ICD Code box like a user (key by key, so the suggestion list opens). */
+    public void typeHealthIssueCode(String text) {
+        try {
+            Locator box = emr.locator(HI_CODE).first();
+            box.scrollIntoViewIfNeeded();
+            box.click(new Locator.ClickOptions().setTimeout(5000));
+            box.fill("");
+            box.pressSequentially(text, new Locator.PressSequentiallyOptions().setDelay(150));
+        } catch (Exception e) { lastProblem = "the ICD Code could not be typed: " + first(e); }
+        emr.waitForTimeout(2500);
+    }
+
+    /** The suggestions the ICD Code box offers: [code, description] pairs in the order listed. */
+    @SuppressWarnings("unchecked")
+    public List<String[]> healthIssueSuggestions() {
+        Object r = emr.evaluate("() => { " + JS + " const i=document.querySelector(\"" + HI_CODE + "\"); if(!i) return []; const ir=i.getBoundingClientRect();"
+                + " const els=[...document.querySelectorAll('li, [role=option], .ui-menu-item, .autocomplete-item, .dropdown-menu a, div[ng-repeat]')].filter(e=>vis(e) && !e.closest('table') ? true : (vis(e) && e.closest('ul.ui-autocomplete, .dropdown-menu, [id*=autocomplete], [class*=autocomplete]')));"
+                + " const out=[]; els.forEach(e=>{ const r=e.getBoundingClientRect(); if(r.top<ir.bottom-2 || r.top>ir.bottom+420 || r.left<ir.left-40 || r.left>ir.left+400) return;"
+                + "  const t=norm(e.innerText); const m=t.match(/^([0-9A-Z][0-9A-Za-z.\\-]*)\\s+(.+)$/); if(!m) return; if(e.querySelector('li, [role=option]')) return; out.push([m[1], m[2]]); });"
+                + " return out; }");
+        List<String[]> out = new ArrayList<>();
+        if (r instanceof List) for (Object o : (List<Object>) r) { List<Object> p = (List<Object>) o; out.add(new String[]{String.valueOf(p.get(0)), String.valueOf(p.get(1))}); }
+        return out;
+    }
+
+    /** Clicks the suggestion with this code. True when the box then holds the code. */
+    public boolean pickHealthIssueSuggestion(String code) {
+        emr.evaluate("(c) => { " + JS + " document.querySelectorAll('[data-emrhi]').forEach(e=>e.removeAttribute('data-emrhi'));"
+                + " const i=document.querySelector(\"" + HI_CODE + "\"); const ir=i.getBoundingClientRect();"
+                + " const e=[...document.querySelectorAll('li, [role=option], .ui-menu-item, .autocomplete-item, .dropdown-menu a, div[ng-repeat]')].filter(vis).find(e=>{ const r=e.getBoundingClientRect();"
+                + "  return r.top>=ir.bottom-2 && r.top<=ir.bottom+420 && !e.querySelector('li, [role=option]') && norm(e.innerText).split(' ')[0]===c; });"
+                + " if(e) e.setAttribute('data-emrhi','1'); }", code);
+        try { emr.locator("[data-emrhi='1']").first().click(new Locator.ClickOptions().setTimeout(5000)); }
+        catch (Exception e) { lastProblem = "the suggestion " + code + " could not be clicked: " + first(e); return false; }
+        emr.waitForTimeout(1500);
+        return healthIssueEntry().get("code").equalsIgnoreCase(code);
+    }
+
+    /** The entry row: version, code, description, remark, addedby. */
+    public Map<String, String> healthIssueEntry() {
+        Map<String, String> m = new LinkedHashMap<>();
+        Object r = emr.evaluate("() => { const g=(q)=>{ const e=document.querySelector(q); return e ? String(e.value==null?'':e.value) : ''; };"
+                + " const s=document.querySelector(\"select[ng-model='HealthIssues.icdversionid']\"); const o=s&&s.selectedOptions[0];"
+                + " return { version: o ? o.textContent.trim() : '', code: g(\"" + HI_CODE + "\"), description: g(\"input[ng-model='HealthIssues.DiagnosisDescripiton']\"),"
+                + "  remark: g(\"input[ng-model='HealthIssues.otherdiagnosis']\"), addedby: g(\"input[ng-model='HealthIssues.addedbyname']\") }; }");
+        if (r instanceof Map) for (Map.Entry<?, ?> e : ((Map<?, ?>) r).entrySet()) m.put(String.valueOf(e.getKey()), str(e.getValue()));
+        return m;
+    }
+
+    /** Types the Remark. */
+    public String typeHealthIssueRemark(String text) {
+        try {
+            Locator box = emr.locator("input[ng-model='HealthIssues.otherdiagnosis']").first();
+            box.scrollIntoViewIfNeeded();
+            box.click(new Locator.ClickOptions().setTimeout(5000));
+            box.fill(text);
+            box.press("Tab");
+        } catch (Exception e) { lastProblem = "the Remark could not be typed: " + first(e); }
+        emr.waitForTimeout(400);
+        return healthIssueEntry().get("remark");
+    }
+
+    /** Clicks the green + of the entry row; returns the message the screen gave, if any. */
+    public String addHealthIssueRow() {
+        watchToasts(emr);
+        try { emr.locator("button[ng-click^='saveHealthIssuesRow']").first().click(new Locator.ClickOptions().setTimeout(5000)); }
+        catch (Exception e) { lastProblem = "the + could not be clicked: " + first(e); return ""; }
+        emr.waitForTimeout(1500);
+        lastAllToasts = toasts(emr);
+        return lastAllToasts;
+    }
+
+    /** The rows listed under the entry row: [version, code, description, remark, addedby]. */
+    @SuppressWarnings("unchecked")
+    public List<List<String>> healthIssueRows() {
+        Object r = emr.evaluate("() => { " + JS + " const i=document.querySelector(\"" + HI_CODE + "\"); const t=i&&i.closest('table'); if(!t) return [];"
+                + " return [...t.querySelectorAll('tbody tr')].filter(r=>!r.querySelector(\"" + HI_CODE + "\") && !r.classList.contains('ng-hide') && vis(r) && r.children.length>2)"
+                + "  .map(r=>[...r.children].map(c=>{ const v=c.querySelector('input, select, textarea'); return norm(v ? (v.tagName==='SELECT' ? (v.selectedOptions[0]||{}).textContent : v.value) : c.textContent); })); }");
+        List<List<String>> out = new ArrayList<>();
+        if (r instanceof List) for (Object o : (List<Object>) r) { List<String> row = new ArrayList<>(); for (Object c : (List<Object>) o) row.add(str(c)); out.add(row); }
+        return out;
+    }
+
+    /** Clicks the Health Issues save icon and returns the message. */
+    public String saveHealthIssues() {
+        return actAndReadToast(emr, "Health Issues Save", () -> clickIcon("fnIUDHealthIssues"));
+    }
+
+    /** Closes the EMR window and opens the same patient's EMR again from the queue (Action &gt; EMR), so everything comes back from the server. */
+    public boolean reopenEmr() {
+        try {
+            if (emr != null && !emr.isClosed()) emr.close();
+            emr = null;
+            page.bringToFront();
+            page.waitForTimeout(1500);
+            String menu = openActionMenu();
+            if (!"enabled".equals(menu)) { lastProblem = "EMR is " + menu + " in the Action menu"; return false; }
+            String r = clickEmr();
+            if (!"emr".equals(r)) { lastProblem = "EMR did not open again: " + r; return false; }
+            return true;
+        } catch (Exception e) { lastProblem = "the EMR could not be reopened: " + first(e); return false; }
+    }
+
+    /** Names of the EMR scope's members that deal with health issues (for diagnosing). */
+    public String healthIssueScopeInfo() {
+        return str(emr.evaluate("() => { const i=document.querySelector(\"" + HI_CODE + "\"); let s=i&&angular.element(i).scope(); while(s && s.HealthIssuesList===undefined && s.$parent) s=s.$parent; if(!s) return 'no scope';"
+                + " const names=[]; for(const k in s){ if(/health|issue/i.test(k)) names.push(k + ':' + (typeof s[k]==='function' ? 'fn' : Array.isArray(s[k]) ? 'array(' + s[k].length + ')' : typeof s[k])); }"
+                + " return names.join(', '); }"));
+    }
+
+    /** Asks the section to load its list from the server again (the app's own {@code loadHealthIssues}); returns the summary text the section then holds. */
+    public String loadHealthIssuesAgain() {
+        return str(emr.evaluate("() => { const i=document.querySelector(\"" + HI_CODE + "\"); let s=i&&angular.element(i).scope(); while(s && s.loadHealthIssues===undefined && s.$parent) s=s.$parent; if(!s) return 'no loader';"
+                + " try { s.loadHealthIssues(); s.$applyAsync(); } catch(e) { return 'loader failed: ' + e; } return 'asked'; }"));
+    }
+
+    // ---- History ------------------------------------------------------------------------------------------------
+
+    private static final String HIST_HEADER = "[...document.querySelectorAll('h4.panel-title')].find(x=>/SetFlagToExecuteSectionCode\\('History'\\)/.test(x.getAttribute('ng-click')||''))";
+
+    private static final String HIST_TREE = "#divTreeGenerationHistory";
+
+    /** Opens the History section (only when its tree is not showing - a second click would close it). True once the tree shows. */
+    public boolean openHistory() {
+        for (int attempt = 0; attempt < 3; attempt++) {
+            if (historyOpen()) return true;
+            clickHistoryHeader();
+            try { emr.waitForFunction("() => { const t=document.querySelector('" + HIST_TREE + "'); return !!t && t.offsetWidth>0 && t.querySelectorAll('input.treeViewHistory').length>0; }", null, new Page.WaitForFunctionOptions().setTimeout(15000)); }
+            catch (Exception ignore) { }
+            emr.waitForTimeout(1000);
+        }
+        if (!historyOpen()) lastProblem = "the History section did not open";
+        return historyOpen();
+    }
+
+    public boolean historyOpen() {
+        return Boolean.TRUE.equals(emr.evaluate("() => { const t=document.querySelector('" + HIST_TREE + "'); return !!t && t.offsetWidth>0 && t.querySelectorAll('input.treeViewHistory').length>0; }"));
+    }
+
+    public void clickHistoryHeader() {
+        try { emr.locator("h4.panel-title[ng-click*=\"SetFlagToExecuteSectionCode('History')\"]").first().click(new Locator.ClickOptions().setTimeout(5000)); }
+        catch (Exception e) { emr.evaluate("() => { const h=" + HIST_HEADER + "; if(h) h.click(); }"); }
+        emr.waitForTimeout(1500);
+    }
+
+    /** Closes the History section when it is open. True once closed. */
+    public boolean closeHistory() {
+        if (!historyOpen()) return true;
+        clickHistoryHeader();
+        emr.waitForTimeout(1000);
+        return !historyOpen();
+    }
+
+    /** The top-level groups of the History tree, in order: [name, "true"/"false" ticked]. */
+    @SuppressWarnings("unchecked")
+    public List<String[]> historyGroups() {
+        Object r = emr.evaluate("() => { " + JS + " return [...document.querySelectorAll('" + HIST_TREE + " > ul > li > input.treeViewHistory')].map(i=>[norm((i.parentElement.querySelector('span')||{}).textContent), String(!!i.checked)]); }");
+        List<String[]> out = new ArrayList<>();
+        if (r instanceof List) for (Object o : (List<Object>) r) { List<Object> p = (List<Object>) o; out.add(new String[]{String.valueOf(p.get(0)), String.valueOf(p.get(1))}); }
+        return out;
+    }
+
+    /** Ticks the group's check box like a user (a click; the app's {@code fnModifyHistory} then fills the text). True once it is ticked. */
+    public boolean tickHistoryGroup(String name) {
+        emr.evaluate("(n) => { " + JS + " document.querySelectorAll('[data-emrhist]').forEach(e=>e.removeAttribute('data-emrhist'));"
+                + " const i=[...document.querySelectorAll('" + HIST_TREE + " > ul > li > input.treeViewHistory')].find(i=>norm((i.parentElement.querySelector('span')||{}).textContent)===n);"
+                + " if(i){ i.setAttribute('data-emrhist','1'); i.scrollIntoView({block:'center'}); } }", name);
+        try { emr.locator("input[data-emrhist='1']").first().click(new Locator.ClickOptions().setTimeout(5000)); }
+        catch (Exception e) { lastProblem = "\"" + name + "\" could not be ticked: " + first(e); return false; }
+        emr.waitForTimeout(800);
+        boolean on = historyGroups().stream().anyMatch(g -> g[0].equals(name) && "true".equals(g[1]));
+        emr.evaluate("() => document.querySelectorAll('[data-emrhist]').forEach(e=>e.removeAttribute('data-emrhist'))");
+        return on;
+    }
+
+    /** The text box between the tree and the list (what the ticked groups wrote). */
+    public String historyText() {
+        return str(emr.evaluate("() => { const t=document.querySelector('#alltextHistory'); return t ? t.value : ''; }"));
+    }
+
+    /** The summary line of the section header. */
+    public String historyHeading() {
+        return str(emr.evaluate("() => { const h=" + HIST_HEADER + "; const p=h&&h.closest('.panel-heading'); const a=p&&p.querySelector('a.limited-a'); return a ? a.textContent.replace(/\\s+/g,' ').trim() : ''; }"));
+    }
+
+    /** The list on the right: [History, Action, Recorded By, Recorded On]. */
+    @SuppressWarnings("unchecked")
+    public List<List<String>> historyRows() {
+        Object r = emr.evaluate("() => { " + JS + " return [...document.querySelectorAll(\"tr[ng-repeat='s in HistoryAuditSummary']\")].map(r=>[...r.children].map(c=>norm(c.textContent))); }");
+        List<List<String>> out = new ArrayList<>();
+        if (r instanceof List) for (Object o : (List<Object>) r) { List<String> row = new ArrayList<>(); for (Object c : (List<Object>) o) row.add(str(c)); out.add(row); }
+        return out;
+    }
+
+    /** Clicks the History save icon and returns the message. */
+    public String saveHistory() {
+        return actAndReadToast(emr, "History Save", () -> clickIcon("fnIUDEMRHistory"));
+    }
+
+    /** Brings the History section into view for a screenshot. */
+    public void showHistory() {
+        try {
+            emr.evaluate("() => { const h=" + HIST_HEADER + "; if(h) h.scrollIntoView({block:'start'}); window.scrollBy(0,-170); }");
+            emr.waitForTimeout(500);
+        } catch (Exception ignore) { }
+    }
+
+    // ---- probe: every section of the EMR (read only) ----------------------------------------------------------------
+
+    /** Section codes of every panel header ({@code SetFlagToExecuteSectionCode('X')}) and the other titled headers, in screen order. */
+    @SuppressWarnings("unchecked")
+    public List<String> probeSections() {
+        Object r = emr.evaluate("() => [...document.querySelectorAll('[ng-click]')].map(e=>e.getAttribute('ng-click')||'').map(c=>{ const m=c.match(/SetFlagToExecuteSectionCode\\('([^']+)'\\)/); return m?m[1]:null; }).filter((v,i,a)=>v && a.indexOf(v)===i)");
+        List<String> out = new ArrayList<>();
+        if (r instanceof List) for (Object o : (List<Object>) r) out.add(String.valueOf(o));
+        return out;
+    }
+
+    /** Clicks the header of the section, waits, and returns the HTML of its panel (scripts removed). */
+    public String probeSection(String code) {
+        emr.evaluate("(c) => { const h=[...document.querySelectorAll('[ng-click]')].find(x=>(x.getAttribute('ng-click')||'').indexOf(\"SetFlagToExecuteSectionCode('\"+c+\"')\")>=0); if(h){ h.scrollIntoView({block:'center'}); } }", code);
+        try { emr.locator("[ng-click*=\"SetFlagToExecuteSectionCode('" + code + "')\"]").first().click(new Locator.ClickOptions().setTimeout(5000)); } catch (Exception e) { }
+        emr.waitForTimeout(3500);
+        return str(emr.evaluate("(c) => { const h=[...document.querySelectorAll('[ng-click]')].find(x=>(x.getAttribute('ng-click')||'').indexOf(\"SetFlagToExecuteSectionCode('\"+c+\"')\")>=0); if(!h) return 'NO HEADER';"
+                + " const p=h.closest('.panel')||h.parentElement.parentElement; const k=p.cloneNode(true); k.querySelectorAll('script,style').forEach(e=>e.remove()); return k.outerHTML.replace(/\\s+/g,' '); }", code));
+    }
+
+    /** The top bar of the EMR (global save icon etc.). */
+    public String probeTopBar() {
+        return str(emr.evaluate("() => { const out=[]; document.querySelectorAll('i[ng-click], button[ng-click], a[ng-click]').forEach(e=>{ const r=e.getBoundingClientRect(); if(r.top<260 && r.width>0) out.push(e.tagName+' '+(e.getAttribute('title')||'')+' '+e.className+' '+e.getAttribute('ng-click')+' '+(e.getAttribute('ng-hide')||'')+' '+(e.getAttribute('ng-disabled')||'')+' @'+Math.round(r.left)+','+Math.round(r.top)); }); return out.join('\\n'); }"));
+    }
+
+    // ---- generic section helpers (the "fill every grid" flow) ----------------------------------------------------------
+
+    private static final String PANEL_JS =
+            "const panelOf=c=>{ const h=[...document.querySelectorAll('[ng-click]')].find(x=>(x.getAttribute('ng-click')||'').indexOf(\"SetFlagToExecuteSectionCode('\"+c+\"')\")>=0); return h ? (h.closest('.panel')||h.parentElement.parentElement) : null; };"
+          + "const vis2=e=>!!e && !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);";
+
+    /** Whether the section's body is showing. */
+    public boolean sectionOpen(String code) {
+        return Boolean.TRUE.equals(emr.evaluate("(c) => { " + PANEL_JS + " const p=panelOf(c); if(!p) return false; const b=p.querySelector('.panel-collapse, [id^=collapse]'); if(!b) return [...p.querySelectorAll('input,select,textarea,table')].some(vis2);"
+                + " return (b.classList.contains('in') || !b.classList.contains('collapse')) && vis2(b); }", code));
+    }
+
+    /** Opens the section by its header (a click only when it is not already open). */
+    public boolean openSection(String code) {
+        for (int i = 0; i < 3; i++) {
+            if (sectionOpen(code)) return true;
+            emr.evaluate("(c) => { " + PANEL_JS + " const p=panelOf(c); const h=p&&p.querySelector('[ng-click*=\"SetFlagToExecuteSectionCode\"]'); if(h) h.scrollIntoView({block:'center'}); }", code);
+            try { emr.locator("[ng-click*=\"SetFlagToExecuteSectionCode('" + code + "')\"]").first().click(new Locator.ClickOptions().setTimeout(5000)); }
+            catch (Exception e) { emr.evaluate("(c) => { " + PANEL_JS + " const p=panelOf(c); const h=p&&p.querySelector('[ng-click*=\"SetFlagToExecuteSectionCode\"]'); if(h) h.click(); }", code); }
+            emr.waitForTimeout(3000);
+        }
+        if (!sectionOpen(code)) lastProblem = "the " + code + " section did not open";
+        return sectionOpen(code);
+    }
+
+    /** Brings the section's header to the top of the window for a screenshot. */
+    public void showSection(String code) {
+        try {
+            emr.evaluate("(c) => { " + PANEL_JS + " const p=panelOf(c); if(p){ p.scrollIntoView({block:'start'}); window.scrollBy(0,-170); } }", code);
+            emr.waitForTimeout(500);
+        } catch (Exception ignore) { }
+    }
+
+    /** Marks the n-th visible element matching {@code sel} inside the section (data-emrg) so Playwright can act on it. */
+    private boolean mark(String code, String sel, int nth) {
+        Object r = emr.evaluate("(a) => { " + PANEL_JS + " document.querySelectorAll('[data-emrg]').forEach(e=>e.removeAttribute('data-emrg')); const p=a[0]==='*'?document.body:panelOf(a[0]); if(!p) return false;"
+                + " const l=[...p.querySelectorAll(a[1])].filter(x=>a[1].indexOf('file')>=0 || vis2(x)); const e=l[a[2]]; if(!e) return false; e.setAttribute('data-emrg','1'); e.scrollIntoView({block:'center'}); return true; }", new Object[]{code, sel, nth});
+        return Boolean.TRUE.equals(r);
+    }
+
+    /** Number of visible elements matching the selector in the section. */
+    public int count(String code, String sel) {
+        Object r = emr.evaluate("(a) => { " + PANEL_JS + " const p=a[0]==='*'?document.body:panelOf(a[0]); return p ? [...p.querySelectorAll(a[1])].filter(vis2).length : 0; }", new Object[]{code, sel});
+        return r instanceof Number ? ((Number) r).intValue() : 0;
+    }
+
+    /** The visible select's chosen option: the one whose text contains {@code wanted}, else the first real one. Returns the text now shown, "" when it was not there. */
+    public String pick(String code, String sel, int nth, String wanted) {
+        if (!mark(code, sel, nth)) { lastProblem = sel + " is not showing in " + code; return ""; }
+        try {
+            Object idx = emr.evaluate("(w) => { const s=document.querySelector('[data-emrg]'); const o=[...s.options]; let i=-1; if(w) i=o.findIndex(x=>x.textContent.trim().toLowerCase().includes(w.toLowerCase()));"
+                    + " if(i<0) i=o.findIndex((x,k)=>k>0 && x.textContent.trim() && !/^-*\\s*select\\s*-*$/i.test(x.textContent.trim()) && !x.disabled); return i; }", wanted);
+            int i = idx instanceof Number ? ((Number) idx).intValue() : -1;
+            if (i < 0) { lastProblem = sel + " has no option" + (wanted == null ? "" : " like \"" + wanted + "\""); return ""; }
+            emr.locator("[data-emrg='1']").first().selectOption(new SelectOption().setIndex(i));
+        } catch (Exception e) { lastProblem = sel + " could not be chosen: " + first(e); return ""; }
+        emr.waitForTimeout(900);
+        return str(emr.evaluate("() => { const s=document.querySelector('[data-emrg]'); const o=s&&s.selectedOptions[0]; return o ? o.textContent.trim() : ''; }"));
+    }
+
+    /** Types into the visible box (fill + Tab, like the earlier tabs). Returns the value held afterwards. */
+    public String type(String code, String sel, int nth, String text) {
+        if (!mark(code, sel, nth)) { lastProblem = sel + " is not showing in " + code; return ""; }
+        try {
+            Locator box = emr.locator("[data-emrg='1']").first();
+            box.click(new Locator.ClickOptions().setTimeout(5000));
+            box.fill(text);
+            box.press("Tab");
+        } catch (Exception e) { lastProblem = sel + " could not be typed: " + first(e); return ""; }
+        emr.waitForTimeout(500);
+        return str(emr.evaluate("() => { const e=document.querySelector('[data-emrg]'); return e ? String(e.value==null?'':e.value) : ''; }"));
+    }
+
+    /** Ticks the n-th visible check box / radio (when not ticked yet). True when ticked afterwards. */
+    public boolean tick(String code, String sel, int nth) {
+        if (!mark(code, sel, nth)) { lastProblem = sel + " is not showing in " + code; return false; }
+        try {
+            Locator box = emr.locator("[data-emrg='1']").first();
+            if (!box.isChecked()) box.click(new Locator.ClickOptions().setTimeout(5000));
+        } catch (Exception e) { lastProblem = sel + " could not be ticked: " + first(e); return false; }
+        emr.waitForTimeout(500);
+        return Boolean.TRUE.equals(emr.evaluate("() => { const e=document.querySelector('[data-emrg]'); return !!(e && e.checked); }"));
+    }
+
+    /** Clicks the n-th visible element (button, icon, link) with this selector inside the section; no message is waited for. */
+    public boolean press(String code, String sel, int nth) {
+        if (!mark(code, sel, nth)) { lastProblem = sel + " is not showing in " + code; return false; }
+        try { emr.locator("[data-emrg='1']").first().click(new Locator.ClickOptions().setTimeout(5000)); }
+        catch (Exception e) { lastProblem = sel + " could not be clicked: " + first(e); return false; }
+        emr.waitForTimeout(1200);
+        return true;
+    }
+
+    /** Texts of the options of the n-th visible select in the section (first, placeholder, entry skipped). */
+    @SuppressWarnings("unchecked")
+    public List<String> optionTexts(String code, String sel) {
+        List<String> out = new ArrayList<>();
+        if (!mark(code, sel, 0)) return out;
+        Object r = emr.evaluate("() => { const s=document.querySelector('[data-emrg]'); return [...s.options].map(o=>o.textContent.trim()).filter(t=>t && !/^-*\\s*select\\s*-*$/i.test(t)); }");
+        if (r instanceof List) for (Object o : (List<Object>) r) out.add(String.valueOf(o));
+        return out;
+    }
+
+    /** Puts a file into the n-th visible file box (the page code "*" = anywhere on the page, for pop-ups). */
+    public boolean upload(String code, String sel, int nth, java.nio.file.Path file) {
+        if (!mark(code, sel, nth)) { lastProblem = sel + " is not showing in " + code; return false; }
+        try { emr.locator("[data-emrg='1']").first().setInputFiles(file); }
+        catch (Exception e) { lastProblem = "the file could not be chosen: " + first(e); return false; }
+        emr.waitForTimeout(1500);
+        return true;
+    }
+
+    /** Clicks the element and returns the message the screen answers with. */
+    public String pressForMessage(String code, String name, String sel, int nth) {
+        return actAndReadToast(emr, name, () -> { if (!mark(code, sel, nth)) throw new IllegalStateException(sel + " is not showing in " + code); emr.locator("[data-emrg='1']").first().click(new Locator.ClickOptions().setTimeout(5000)); });
+    }
+
+    /** The section's save icon ({@code ng-click} starting with {@code fn}); returns the message. */
+    public String saveSection(String name, String fn) {
+        return actAndReadToast(emr, name, () -> clickIcon(fn));
+    }
+
+    /** The bottom Save button (next to Print and Clear): the save of the whole EMR. Returns the message. */
+    public String globalSave() {
+        return actAndReadToast(emr, "EMR Save", () -> {
+            emr.evaluate("() => { const b=[...document.querySelectorAll('button')].find(x=>/IUDEmrDoctorAndDept\\(\\)/.test(x.getAttribute('ng-click')||'') && x.offsetWidth>0); if(b){ b.scrollIntoView({block:'center'}); b.setAttribute('data-emrg','1'); } }");
+            emr.waitForTimeout(400);
+            emr.locator("button[data-emrg='1']").first().click(new Locator.ClickOptions().setTimeout(5000));
+        });
+    }
+
+    /** Types {@code search} key by key into the box and clicks the first suggestion of the list that opens under it. Returns the suggestion's text, "" when none appeared. */
+    public String autocomplete(String code, String sel, int nth, String search) {
+        if (!mark(code, sel, nth)) { lastProblem = sel + " is not showing in " + code; return ""; }
+        try {
+            Locator box = emr.locator("[data-emrg='1']").first();
+            box.click(new Locator.ClickOptions().setTimeout(5000));
+            box.fill("");
+            box.pressSequentially(search, new Locator.PressSequentiallyOptions().setDelay(150));
+        } catch (Exception e) { lastProblem = sel + " could not be typed: " + first(e); return ""; }
+        emr.waitForTimeout(2500);
+        Object t = emr.evaluate("() => { " + JS + " const i=document.querySelector('[data-emrg]'); const ir=i.getBoundingClientRect(); document.querySelectorAll('[data-emrsg]').forEach(e=>e.removeAttribute('data-emrsg'));"
+                + " const e=[...document.querySelectorAll('li, [role=option], .ui-menu-item, .autocomplete-item, .dropdown-menu a')].filter(vis).find(e=>{ const r=e.getBoundingClientRect();"
+                + "  return r.top>=ir.bottom-4 && r.top<=ir.bottom+420 && r.left>=ir.left-60 && r.left<=ir.left+500 && !e.querySelector('li,[role=option]') && norm(e.innerText).length>1 && !/no results/i.test(norm(e.innerText)); });"
+                + " if(!e) return ''; e.setAttribute('data-emrsg','1'); return norm(e.innerText); }");
+        String text = str(t);
+        if (text.isEmpty()) { lastProblem = "no suggestion appeared for \"" + search + "\""; return ""; }
+        try { emr.locator("[data-emrsg='1']").first().click(new Locator.ClickOptions().setTimeout(5000)); }
+        catch (Exception e) { lastProblem = "the suggestion could not be clicked: " + first(e); return ""; }
+        emr.waitForTimeout(1500);
+        return text;
+    }
+
+    /** A short list of the visible controls in the section (tag, type, ng-model, ng-click) - to learn what a grid offers. */
+    public String describeControls(String code) {
+        return str(emr.evaluate("(c) => { " + PANEL_JS + " const p=panelOf(c); if(!p) return ''; return [...p.querySelectorAll('input,select,textarea,button')].filter(vis2).slice(0,60).map(e=>e.tagName.toLowerCase()+(e.type?':'+e.type:'')+' '+(e.getAttribute('ng-model')||e.getAttribute('ng-click')||e.id||'')).join(' | '); }", code));
+    }
+
+    /** Types into the n-th CKEditor of the section (click into its editing area and type, like a user). Returns the plain text the editor then holds. */
+    public String typeRich(String code, int nth, String text) {
+        if (!mark(code, "iframe.cke_wysiwyg_frame", nth)) { lastProblem = "no rich text editor is showing in " + code; return ""; }
+        try {
+            com.microsoft.playwright.FrameLocator fl = emr.frameLocator("iframe[data-emrg='1']");
+            fl.locator("body").click(new Locator.ClickOptions().setTimeout(5000));
+            emr.keyboard().type(text, new com.microsoft.playwright.Keyboard.TypeOptions().setDelay(20));
+        } catch (Exception e) { lastProblem = "the rich text editor could not be typed: " + first(e); return ""; }
+        emr.waitForTimeout(800);
+        return str(emr.evaluate("(n) => { try { const ids=Object.keys(CKEDITOR.instances); const v=ids.map(k=>CKEDITOR.instances[k]).filter(i=>i.container && i.container.$.offsetWidth>0); const i=v[n]||v[0]; const d=document.createElement('div'); d.innerHTML=i.getData(); return (d.textContent||'').replace(/\\s+/g,' ').trim(); } catch(e) { return ''; } }", nth));
+    }
+
+    /** Probe: clicks a section's icon ({@code fn}) and returns the HTML of the pop-up it opens (modal text/controls), then closes it with its close button. */
+    public String probeModal(String code, String fn) {
+        openSection(code);
+        clickIcon(fn);
+        emr.waitForTimeout(5000);
+        StringBuilder sb = new StringBuilder();
+        sb.append("pages=").append(emr.context().pages().size()).append(" urls=");
+        for (Page p : emr.context().pages()) sb.append(p.url()).append(" ; ");
+        sb.append("\n");
+        sb.append(str(emr.evaluate("() => { " + JS + " const m=[...document.querySelectorAll('.modal,[role=dialog]')].filter(m=>m.getBoundingClientRect().width>0); return m.map(x=>{ const k=x.cloneNode(true); k.querySelectorAll('script,style').forEach(e=>e.remove()); return k.outerHTML.replace(/\\s+/g,' '); }).join(' ##### '); }")));
+        return sb.toString();
+    }
+
+    public void closeModals() {
+        emr.evaluate("() => { document.querySelectorAll('.modal.in .close, .modal.show .close, .modal.in [data-dismiss=modal], .modal.in button[ng-click*=CloseModel], .modal.in button[ng-click*=FnCloseImageManagement], .modal.in button[ng-click*=closeDietAdvice]').forEach(b=>{ if(b.offsetWidth>0) try{ b.click(); }catch(e){} }); }");
+        emr.waitForTimeout(1200);
+    }
+
+    /** Probe: a screenshot of the window after the section is opened, and (with {@code fn}) after its icon was clicked. */
+    public byte[] probeShot() { try { return emr.screenshot(new Page.ScreenshotOptions().setFullPage(false)); } catch (Exception e) { return null; } }
+
+    /** Text of every visible message/validation on the page (toasts) seen so far. */
+    public String messagesSeen() { return lastAllToasts; }
+
+    /** Value held by the n-th visible box (input / textarea / select text). */
+    public String valueOf(String code, String sel, int nth) {
+        if (!mark(code, sel, nth)) return "";
+        return str(emr.evaluate("() => { const e=document.querySelector('[data-emrg]'); if(!e) return ''; if(e.tagName==='SELECT'){ const o=e.selectedOptions[0]; return o?o.textContent.trim():''; } return e.type==='checkbox'||e.type==='radio' ? String(e.checked) : String(e.value==null?'':e.value); }"));
+    }
+
+    /** The HTML of the Health Issues panel, kept for diagnosing a failed step. */
+    public String healthIssuesHtml() {
+        return str(emr.evaluate("() => { const h=" + HI_HEADER + "; if(!h) return 'NO HEADER'; const p=h.closest('.panel'); return p ? p.outerHTML : 'NO PANEL'; }"));
+    }
+
+    /** Brings the Health Issues section into view for a screenshot. */
+    public void showHealthIssues() {
+        try {
+            emr.evaluate("() => { const h=" + HI_HEADER + "; if(h) h.scrollIntoView({block:'start'}); window.scrollBy(0,-170); }");
+            emr.waitForTimeout(500);
+        } catch (Exception ignore) { }
     }
 }
