@@ -37,7 +37,7 @@ public abstract class BasePage {
     }
 
     /** The messages shown since {@link #watchToasts()}. */
-    public java.util.List<String> seenToasts() {
+    public java.util.List<String> shownToasts() {
         java.util.List<String> out = new java.util.ArrayList<>();
         Object r = page.evaluate("() => window.__seenToasts || []");
         if (r instanceof java.util.List) for (Object o : (java.util.List<?>) r) out.add(String.valueOf(o));
@@ -46,7 +46,7 @@ public abstract class BasePage {
 
     /** The warning the application shows as soon as a To Date before the From Date is left (it then sets it to the From Date), "" when none was shown. */
     public String dateOrderWarning() {
-        for (String t : seenToasts()) if (t.toLowerCase().contains("greater than or equal to from date")) return t;
+        for (String t : shownToasts()) if (t.toLowerCase().contains("greater than or equal to from date")) return t;
         return "";
     }
 

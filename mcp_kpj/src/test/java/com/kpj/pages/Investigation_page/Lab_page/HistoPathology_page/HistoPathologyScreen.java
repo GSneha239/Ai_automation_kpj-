@@ -133,7 +133,7 @@ public class HistoPathologyScreen extends BasePage {
         try { page.locator("button[ng-click^='GetOrderTestDetails']:visible, button[ng-click^='fnSearchorderbooking']:visible").first().click(new Locator.ClickOptions().setTimeout(8000)); }
         catch (Exception e) { problem = "Search could not be clicked"; return new ArrayList<>(); }
         waitForAngular(2500);
-        for (int i = 0; i < 20 && orders().isEmpty() && seenToasts().isEmpty(); i++) waitForAngular(500);
+        for (int i = 0; i < 20 && orders().isEmpty() && shownToasts().isEmpty(); i++) waitForAngular(500);
         waitForAngular(700);
         return orders();
     }
@@ -216,7 +216,7 @@ public class HistoPathologyScreen extends BasePage {
             b.click(new Locator.ClickOptions().setTimeout(6000));
             page.waitForFunction("() => { const m=document.getElementById('ShowQR1'); const i=m && [...m.querySelectorAll('img')].find(x=>x.offsetWidth>50 && x.complete && x.naturalWidth>50); return !!i; }",
                     null, new Page.WaitForFunctionOptions().setTimeout(20000));
-        } catch (Exception e) { problem = "no QR code was shown" + (seenToasts().isEmpty() ? "" : "; message " + seenToasts()); return ""; }
+        } catch (Exception e) { problem = "no QR code was shown" + (shownToasts().isEmpty() ? "" : "; message " + shownToasts()); return ""; }
         waitForAngular(700);
         return String.valueOf(page.evaluate("() => (document.getElementById('ShowQR1').innerText||'').replace(/\\s+/g,' ').replace(/^×?\\s*QR Show\\s*/,'').replace(/\\s*Print\\s+Close\\s*$/,'').trim()"));
     }
@@ -401,7 +401,7 @@ public class HistoPathologyScreen extends BasePage {
             page.waitForFunction("(s) => { const m=document.querySelector(s); return !!m && m.offsetHeight>0; }", id, new Page.WaitForFunctionOptions().setTimeout(10000));
             waitForAngular(1200);
             return true;
-        } catch (Exception e) { problem = "the window did not open" + (seenToasts().isEmpty() ? "" : "; message " + seenToasts()); return false; }
+        } catch (Exception e) { problem = "the window did not open" + (shownToasts().isEmpty() ? "" : "; message " + shownToasts()); return false; }
     }
 
     private boolean hidden(String id) {
@@ -427,7 +427,7 @@ public class HistoPathologyScreen extends BasePage {
             }
             page.waitForTimeout(100);
         }
-        List<String> t = seenToasts();
+        List<String> t = shownToasts();
         return t.isEmpty() ? "" : String.join(" | ", t).replace("KPJ Portal", "").replaceAll("\\s+", " ").trim();
     }
 }
