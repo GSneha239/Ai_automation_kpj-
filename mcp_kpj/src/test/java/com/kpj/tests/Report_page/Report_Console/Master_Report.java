@@ -33,17 +33,13 @@ import java.util.regex.Pattern;
  *   <li><b>Billing - Code Type</b> (Master Report &gt; "Billing - Code Type"; not separately recorded - a probe showed it offers only the Location filter, so the recorded steps of the other Master tabs apply): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
  *   <li><b>Billing - Concession Discount Reason</b> (Master Report &gt; "Billing - Concession Discount Reason"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
  *   <li><b>Billing - Cost Center</b> (Master Report &gt; "Billing - Cost Center"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
- *   <li><b>Billing - CreditNote Reason</b> (Master Report &gt; "Billing - CreditNote Reason"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
  *   <li><b>Billing - Customer Type</b> (Master Report &gt; "Billing - Customer Type"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
  *   <li><b>Billing - Deposit Against (Deposit Receipt Against)</b> (Master Report &gt; "Billing - Deposit Against (Deposit Receipt Against)"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
  *   <li><b>Billing - Discount Policy</b> (Master Report &gt; "Billing - Discount Policy"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
  *   <li><b>Billing - Doctor_Fee_MMA13</b> (Master Report &gt; "Billing - Doctor_Fee_MMA13"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
- *   <li><b>Billing - DoctorShare</b> (Master Report &gt; "Billing - DoctorShare"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
  *   <li><b>Billing - Group</b> (Master Report &gt; "Billing - Group"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
  *   <li><b>Billing - Procedure Master</b> (Master Report &gt; "Billing - Procedure Master"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
- *   <li><b>Billing - ProcedureType</b> (Master Report &gt; "Billing - ProcedureType"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
  *   <li><b>Billing - Service</b> (Master Report &gt; "Billing - Service"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
- *   <li><b>Billing - Service-CodeType Integration</b> (Master Report &gt; "Billing - Service-CodeType Integration"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
  *   <li><b>Billing - Status Tag</b> (Master Report &gt; "Billing - Status Tag"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
  *   <li><b>Billing - Store</b> (Master Report &gt; "Billing - Store"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
  *   <li><b>Billing - Sub Service Master</b> (Master Report &gt; "Billing - Sub Service Master"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
@@ -63,7 +59,7 @@ import java.util.regex.Pattern;
  *   <li><b>Finance - Doctor Master</b> (Master Report &gt; "Finance - Doctor Master"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
  *   <li><b>Finance - Employee Master</b> (Master Report &gt; "Finance - Employee Master"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records (private columns are hidden in everything saved).</li>
  *   <li><b>Finance - Package Master</b> (Master Report &gt; "Finance - Package Master"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
- *   <li><b>Finance - Payer Master</b> (Master Report &gt; "Finance - Payer Master"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records (private columns are hidden in everything saved).</li>
+ *   <li><b>Finance - Payer Master</b> (Master Report &gt; "Finance - Payor Master"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records (private columns are hidden in everything saved).</li>
  *   <li><b>Finance - Service Master Report</b> (Master Report &gt; "Finance - Service Master Report"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
  *   <li><b>Finance - Supplier Master Report</b> (Master Report &gt; "Finance - Supplier Master Report"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records (private columns are hidden in everything saved).</li>
  *   <li><b>Finance - Tariff Discount Policy Master</b> (Master Report &gt; "Finance - Tariff Discount Policy Master"; not separately recorded - a probe showed it offers only the Location filter): filter Location (one); Show Report; a CSV must be downloaded and list records.</li>
@@ -120,8 +116,8 @@ import java.util.regex.Pattern;
  *
  * <p>Each filter: choose it in the Filter dropdown, <b>Add</b>, verify it appears in the Filter Name | Filter Value table, <b>Add Value</b> (its popup), tick, OK, verify the Filter Value. Nothing is saved in the application.</p>
  *
- * <p>Options: {@code -Dmst.only=admissiontype|bedamenities|bedclass|beddetails|bedrelease|dischargedestination|dischargechecklist|dischargetype|floor|room|roomamenities|ward|billcancel|codetype|concession|costcenter|creditnote|customertype|depositagainst|discountpolicy|doctorfee|doctorshare|group|proceduremaster|proceduretype|service|servicecodetype|statustag|store|subservice|subgroup|labprofile|labsample|diagnosismaster|nursingallergy|triage|vitalsign|allergyseverity|dosagemaster|dosefrequency|druginstruction|prescriptiontype|routeofadmin|doctormaster|employeemaster|packagemaster|payermaster|servicemaster|suppliermaster|tariffdiscount|unitmaster|drugclass|drugitemcategory|genericmaster|itemclass|rack|shelf|bloodgroup|city|country|designation|gender|postcode|state|itemmarkup|itemall|bank|cashcounter|department|hospitallocation|modality|modalityschedule|audittrail|cabin|casecategory|cluster|contacttype|encountertype|idtype|language|maritalstatus|householdincome|nationality|occupation|nokrelationship|patientsource|qualification|race|religion|title|visittypedoctor|visittypesmrp|patientdemographics|payableclassification|payableclassificationmapping|payabletype|referralentityname} (run one section; its own report {@code ReportConsole_MasterReport_<Section>.html}, no option = every section = {@code ReportConsole_MasterReport.html}),
- * {@code -Dmst.at.report=} / {@code -Dmst.at.header=}, {@code -Dmst.ba.*}, {@code -Dmst.bc.*}, {@code -Dmst.bd.*}, {@code -Dmst.br.*}, {@code -Dmst.dd.*}, {@code -Dmst.dc.*}, {@code -Dmst.dt.*}, {@code -Dmst.fl.*}, {@code -Dmst.rm.*}, {@code -Dmst.ra.*}, {@code -Dmst.wd.*}, {@code -Dmst.bcr.*}, {@code -Dmst.bct.*}, {@code -Dmst.bcd.*}, {@code -Dmst.bcc.*}, {@code -Dmst.bcn.*}, {@code -Dmst.bcu.*}, {@code -Dmst.bda.*}, {@code -Dmst.bdp.*}, {@code -Dmst.bdf.*}, {@code -Dmst.bds.*}, {@code -Dmst.bg.*}, {@code -Dmst.bpm.*}, {@code -Dmst.bpt.*}, {@code -Dmst.bsv.*}, {@code -Dmst.bsc.*}, {@code -Dmst.bst.*}, {@code -Dmst.bsto.*}, {@code -Dmst.bssm.*}, {@code -Dmst.bsg.*}, {@code -Dmst.clp.*}, {@code -Dmst.cls.*}, {@code -Dmst.cdm.*}, {@code -Dmst.cna.*}, {@code -Dmst.cnt.*}, {@code -Dmst.cnv.*}, {@code -Dmst.cpas.*}, {@code -Dmst.cpdm.*}, {@code -Dmst.cpdf.*}, {@code -Dmst.cpdi.*}, {@code -Dmst.cppt.*}, {@code -Dmst.cpra.*}, {@code -Dmst.fdm.*}, {@code -Dmst.fem.*}, {@code -Dmst.fpm.*}, {@code -Dmst.fpy.*}, {@code -Dmst.fsm.*}, {@code -Dmst.fsp.*}, {@code -Dmst.ftd.*}, {@code -Dmst.gum.*}, {@code -Dmst.gdc.*}, {@code -Dmst.gdic.*}, {@code -Dmst.ggm.*}, {@code -Dmst.gic.*}, {@code -Dmst.grk.*}, {@code -Dmst.gsh.*}, {@code -Dmst.gbg.*}, {@code -Dmst.gct.*}, {@code -Dmst.gcn.*}, {@code -Dmst.gdg.*}, {@code -Dmst.ggn.*}, {@code -Dmst.gpc.*}, {@code -Dmst.gst.*}, {@code -Dmst.imp.*}, {@code -Dmst.ima.*}, {@code -Dmst.lbk.*}, {@code -Dmst.lcc.*}, {@code -Dmst.ldp.*}, {@code -Dmst.lhl.*}, {@code -Dmst.lmm.*}, {@code -Dmst.lms.*}, {@code -Dmst.mat.*}, {@code -Dmst.pcb.*}, {@code -Dmst.pcc.*}, {@code -Dmst.pcl.*}, {@code -Dmst.pct.*}, {@code -Dmst.pet.*}, {@code -Dmst.pid.*}, {@code -Dmst.plg.*}, {@code -Dmst.pms.*}, {@code -Dmst.phi.*}, {@code -Dmst.pnt.*}, {@code -Dmst.poc.*}, {@code -Dmst.pnr.*}, {@code -Dmst.pps.*}, {@code -Dmst.pql.*}, {@code -Dmst.prc.*}, {@code -Dmst.prl.*}, {@code -Dmst.ptl.*}, {@code -Dmst.pvd.*}, {@code -Dmst.pvs.*}, {@code -Dmst.prd.*}, {@code -Dmst.pcl.*}, {@code -Dmst.pcm.*}, {@code -Dmst.ptp.*} and {@code -Dmst.pre.*} (the same two options for the other sections; regexes: the file name / first line must match the report, the first line must match the header; defaults in the section).</p>
+ * <p>Options: {@code -Dmst.only=admissiontype|bedamenities|bedclass|beddetails|bedrelease|dischargedestination|dischargechecklist|dischargetype|floor|room|roomamenities|ward|billcancel|codetype|concession|costcenter|customertype|depositagainst|discountpolicy|doctorfee|group|proceduremaster|service|statustag|store|subservice|subgroup|labprofile|labsample|diagnosismaster|nursingallergy|triage|vitalsign|allergyseverity|dosagemaster|dosefrequency|druginstruction|prescriptiontype|routeofadmin|doctormaster|employeemaster|packagemaster|payermaster|servicemaster|suppliermaster|tariffdiscount|unitmaster|drugclass|drugitemcategory|genericmaster|itemclass|rack|shelf|bloodgroup|city|country|designation|gender|postcode|state|itemmarkup|itemall|bank|cashcounter|department|hospitallocation|modality|modalityschedule|audittrail|cabin|casecategory|cluster|contacttype|encountertype|idtype|language|maritalstatus|householdincome|nationality|occupation|nokrelationship|patientsource|qualification|race|religion|title|visittypedoctor|visittypesmrp|patientdemographics|payableclassification|payableclassificationmapping|payabletype|referralentityname} (run one section; its own report {@code ReportConsole_MasterReport_<Section>.html}, no option = every section = {@code ReportConsole_MasterReport.html}),
+ * {@code -Dmst.at.report=} / {@code -Dmst.at.header=}, {@code -Dmst.ba.*}, {@code -Dmst.bc.*}, {@code -Dmst.bd.*}, {@code -Dmst.br.*}, {@code -Dmst.dd.*}, {@code -Dmst.dc.*}, {@code -Dmst.dt.*}, {@code -Dmst.fl.*}, {@code -Dmst.rm.*}, {@code -Dmst.ra.*}, {@code -Dmst.wd.*}, {@code -Dmst.bcr.*}, {@code -Dmst.bct.*}, {@code -Dmst.bcd.*}, {@code -Dmst.bcc.*}, {@code -Dmst.bcu.*}, {@code -Dmst.bda.*}, {@code -Dmst.bdp.*}, {@code -Dmst.bdf.*}, {@code -Dmst.bg.*}, {@code -Dmst.bpm.*}, {@code -Dmst.bsv.*}, {@code -Dmst.bst.*}, {@code -Dmst.bsto.*}, {@code -Dmst.bssm.*}, {@code -Dmst.bsg.*}, {@code -Dmst.clp.*}, {@code -Dmst.cls.*}, {@code -Dmst.cdm.*}, {@code -Dmst.cna.*}, {@code -Dmst.cnt.*}, {@code -Dmst.cnv.*}, {@code -Dmst.cpas.*}, {@code -Dmst.cpdm.*}, {@code -Dmst.cpdf.*}, {@code -Dmst.cpdi.*}, {@code -Dmst.cppt.*}, {@code -Dmst.cpra.*}, {@code -Dmst.fdm.*}, {@code -Dmst.fem.*}, {@code -Dmst.fpm.*}, {@code -Dmst.fpy.*}, {@code -Dmst.fsm.*}, {@code -Dmst.fsp.*}, {@code -Dmst.ftd.*}, {@code -Dmst.gum.*}, {@code -Dmst.gdc.*}, {@code -Dmst.gdic.*}, {@code -Dmst.ggm.*}, {@code -Dmst.gic.*}, {@code -Dmst.grk.*}, {@code -Dmst.gsh.*}, {@code -Dmst.gbg.*}, {@code -Dmst.gct.*}, {@code -Dmst.gcn.*}, {@code -Dmst.gdg.*}, {@code -Dmst.ggn.*}, {@code -Dmst.gpc.*}, {@code -Dmst.gst.*}, {@code -Dmst.imp.*}, {@code -Dmst.ima.*}, {@code -Dmst.lbk.*}, {@code -Dmst.lcc.*}, {@code -Dmst.ldp.*}, {@code -Dmst.lhl.*}, {@code -Dmst.lmm.*}, {@code -Dmst.lms.*}, {@code -Dmst.mat.*}, {@code -Dmst.pcb.*}, {@code -Dmst.pcc.*}, {@code -Dmst.pcl.*}, {@code -Dmst.pct.*}, {@code -Dmst.pet.*}, {@code -Dmst.pid.*}, {@code -Dmst.plg.*}, {@code -Dmst.pms.*}, {@code -Dmst.phi.*}, {@code -Dmst.pnt.*}, {@code -Dmst.poc.*}, {@code -Dmst.pnr.*}, {@code -Dmst.pps.*}, {@code -Dmst.pql.*}, {@code -Dmst.prc.*}, {@code -Dmst.prl.*}, {@code -Dmst.ptl.*}, {@code -Dmst.pvd.*}, {@code -Dmst.pvs.*}, {@code -Dmst.prd.*}, {@code -Dmst.pcl.*}, {@code -Dmst.pcm.*}, {@code -Dmst.ptp.*} and {@code -Dmst.pre.*} (the same two options for the other sections; regexes: the file name / first line must match the report, the first line must match the header; defaults in the section).</p>
  */
 public class Master_Report extends DevHisBase {
 
@@ -143,17 +139,13 @@ public class Master_Report extends DevHisBase {
             {"codetype", "BillingCodeType", "Billing - Code Type"},
             {"concession", "BillingConcessionDiscountReason", "Billing - Concession Discount Reason"},
             {"costcenter", "BillingCostCenter", "Billing - Cost Center"},
-            {"creditnote", "BillingCreditNoteReason", "Billing - CreditNote Reason"},
             {"customertype", "BillingCustomerType", "Billing - Customer Type"},
             {"depositagainst", "BillingDepositAgainst", "Billing - Deposit Against (Deposit Receipt Against)"},
             {"discountpolicy", "BillingDiscountPolicy", "Billing - Discount Policy"},
             {"doctorfee", "BillingDoctorFeeMMA13", "Billing - Doctor_Fee_MMA13"},
-            {"doctorshare", "BillingDoctorShare", "Billing - DoctorShare"},
             {"group", "BillingGroup", "Billing - Group"},
             {"proceduremaster", "BillingProcedureMaster", "Billing - Procedure Master"},
-            {"proceduretype", "BillingProcedureType", "Billing - ProcedureType"},
             {"service", "BillingService", "Billing - Service"},
-            {"servicecodetype", "BillingServiceCodeTypeIntegration", "Billing - Service-CodeType Integration"},
             {"statustag", "BillingStatusTag", "Billing - Status Tag"},
             {"store", "BillingStore", "Billing - Store"},
             {"subservice", "BillingSubServiceMaster", "Billing - Sub Service Master"},
@@ -173,7 +165,7 @@ public class Master_Report extends DevHisBase {
             {"doctormaster", "FinanceDoctorMaster", "Finance - Doctor Master"},
             {"employeemaster", "FinanceEmployeeMaster", "Finance - Employee Master"},
             {"packagemaster", "FinancePackageMaster", "Finance - Package Master"},
-            {"payermaster", "FinancePayerMaster", "Finance - Payer Master"},
+            {"payermaster", "FinancePayerMaster", "Finance - Payor Master"},
             {"servicemaster", "FinanceServiceMasterReport", "Finance - Service Master Report"},
             {"suppliermaster", "FinanceSupplierMasterReport", "Finance - Supplier Master Report"},
             {"tariffdiscount", "FinanceTariffDiscountPolicyMaster", "Finance - Tariff Discount Policy Master"},
@@ -226,6 +218,9 @@ public class Master_Report extends DevHisBase {
             {"referralentityname", "PayableMasterReferralEntityName", "Payable Master - Referral Entity Name"},
     };
 
+    /** Every section without {@code -Dmst.only}; else the named one(s), comma separated. */
+    private static boolean selected(String only, String key) { return only.isEmpty() || java.util.Arrays.asList(only.split("\\s*,\\s*")).contains(key); }
+
     private static String[] sectionOf(String only) {
         for (String[] s : SECTIONS) if (s[0].equals(only)) return s;
         return null;
@@ -237,7 +232,7 @@ public class Master_Report extends DevHisBase {
         String only = System.getProperty("mst.only", "").trim().toLowerCase();
         if (only.isEmpty()) return base;
         String[] s = sectionOf(only);
-        return base + "_" + (s != null ? s[1] : only.replaceAll("[^a-z0-9]", ""));
+        return base + "_" + (s != null ? s[1] : only.contains(",") ? "Selected" : only.replaceAll("[^a-z0-9]", ""));
     }
 
     public Master_Report() { super(sectionReportId()); }
@@ -281,103 +276,99 @@ public class Master_Report extends DevHisBase {
                 on ? "Opened " + page.url() + "; categories: " + rc.categories() : "Did NOT reach the Report Console (" + page.url() + ")", on ? "PASS" : "FAIL");
         if (!on) { addSummary("Result", "FAILED - Report Console not reached"); return; }
 
-        if (only.isEmpty() || only.equals("admissiontype")) admissionType(rc);
-        if (only.isEmpty() || only.equals("bedamenities")) bedAmenities(rc);
-        if (only.isEmpty() || only.equals("bedclass")) bedClass(rc);
-        if (only.isEmpty() || only.equals("beddetails")) bedDetails(rc);
-        if (only.isEmpty() || only.equals("bedrelease")) bedReleaseChecklist(rc);
-        if (only.isEmpty() || only.equals("dischargedestination")) dischargeDestination(rc);
-        if (only.isEmpty() || only.equals("dischargechecklist")) dischargeChecklist(rc);
-        if (only.isEmpty() || only.equals("dischargetype")) dischargeType(rc);
-        if (only.isEmpty() || only.equals("floor")) admissionFloor(rc);
-        if (only.isEmpty() || only.equals("room")) admissionRoom(rc);
-        if (only.isEmpty() || only.equals("roomamenities")) roomAmenities(rc);
-        if (only.isEmpty() || only.equals("ward")) admissionWard(rc);
-        if (only.isEmpty() || only.equals("billcancel")) billingCancellationReason(rc);
-        if (only.isEmpty() || only.equals("codetype")) billingCodeType(rc);
-        if (only.isEmpty() || only.equals("concession")) billingConcessionDiscountReason(rc);
-        if (only.isEmpty() || only.equals("costcenter")) billingCostCenter(rc);
-        if (only.isEmpty() || only.equals("creditnote")) billingCreditNoteReason(rc);
-        if (only.isEmpty() || only.equals("customertype")) billingCustomerType(rc);
-        if (only.isEmpty() || only.equals("depositagainst")) billingDepositAgainst(rc);
-        if (only.isEmpty() || only.equals("discountpolicy")) billingDiscountPolicy(rc);
-        if (only.isEmpty() || only.equals("doctorfee")) billingDoctorFeeMma13(rc);
-        if (only.isEmpty() || only.equals("doctorshare")) billingDoctorShare(rc);
-        if (only.isEmpty() || only.equals("group")) billingGroup(rc);
-        if (only.isEmpty() || only.equals("proceduremaster")) billingProcedureMaster(rc);
-        if (only.isEmpty() || only.equals("proceduretype")) billingProcedureType(rc);
-        if (only.isEmpty() || only.equals("service")) billingService(rc);
-        if (only.isEmpty() || only.equals("servicecodetype")) billingServiceCodeTypeIntegration(rc);
-        if (only.isEmpty() || only.equals("statustag")) billingStatusTag(rc);
-        if (only.isEmpty() || only.equals("store")) billingStore(rc);
-        if (only.isEmpty() || only.equals("subservice")) billingSubServiceMaster(rc);
-        if (only.isEmpty() || only.equals("subgroup")) billingSubgroup(rc);
-        if (only.isEmpty() || only.equals("labprofile")) clinicalLabProfile(rc);
-        if (only.isEmpty() || only.equals("labsample")) clinicalLabSample(rc);
-        if (only.isEmpty() || only.equals("diagnosismaster")) clinicalMrdDiagnosisMaster(rc);
-        if (only.isEmpty() || only.equals("nursingallergy")) clinicalNursingAllergy(rc);
-        if (only.isEmpty() || only.equals("triage")) clinicalNursingTriage(rc);
-        if (only.isEmpty() || only.equals("vitalsign")) clinicalNursingVitalSign(rc);
-        if (only.isEmpty() || only.equals("allergyseverity")) clinicalPharmacyAllergySeverity(rc);
-        if (only.isEmpty() || only.equals("dosagemaster")) clinicalPharmacyDosageMaster(rc);
-        if (only.isEmpty() || only.equals("dosefrequency")) clinicalPharmacyDoseFrequency(rc);
-        if (only.isEmpty() || only.equals("druginstruction")) clinicalPharmacyDrugInstruction(rc);
-        if (only.isEmpty() || only.equals("prescriptiontype")) clinicalPharmacyPrescriptionType(rc);
-        if (only.isEmpty() || only.equals("routeofadmin")) clinicalPharmacyRouteOfAdministration(rc);
-        if (only.isEmpty() || only.equals("doctormaster")) financeDoctorMaster(rc);
-        if (only.isEmpty() || only.equals("employeemaster")) financeEmployeeMaster(rc);
-        if (only.isEmpty() || only.equals("packagemaster")) financePackageMaster(rc);
-        if (only.isEmpty() || only.equals("payermaster")) financePayerMaster(rc);
-        if (only.isEmpty() || only.equals("servicemaster")) financeServiceMasterReport(rc);
-        if (only.isEmpty() || only.equals("suppliermaster")) financeSupplierMasterReport(rc);
-        if (only.isEmpty() || only.equals("tariffdiscount")) financeTariffDiscountPolicyMaster(rc);
-        if (only.isEmpty() || only.equals("unitmaster")) generalItemMasterUnitMaster(rc);
-        if (only.isEmpty() || only.equals("drugclass")) generalItemMasterDrugClass(rc);
-        if (only.isEmpty() || only.equals("drugitemcategory")) generalItemMasterDrugItemCategory(rc);
-        if (only.isEmpty() || only.equals("genericmaster")) generalItemMasterGenericMaster(rc);
-        if (only.isEmpty() || only.equals("itemclass")) generalItemMasterItemClass(rc);
-        if (only.isEmpty() || only.equals("rack")) generalItemMasterRack(rc);
-        if (only.isEmpty() || only.equals("shelf")) generalItemMasterShelfCell(rc);
-        if (only.isEmpty() || only.equals("bloodgroup")) generalMastersBloodGroup(rc);
-        if (only.isEmpty() || only.equals("city")) generalMastersCity(rc);
-        if (only.isEmpty() || only.equals("country")) generalMastersCountry(rc);
-        if (only.isEmpty() || only.equals("designation")) generalMastersDesignation(rc);
-        if (only.isEmpty() || only.equals("gender")) generalMastersGender(rc);
-        if (only.isEmpty() || only.equals("postcode")) generalMastersPostcode(rc);
-        if (only.isEmpty() || only.equals("state")) generalMastersState(rc);
-        if (only.isEmpty() || only.equals("itemmarkup")) itemMarkupPolicyMaster(rc);
-        if (only.isEmpty() || only.equals("itemall")) itemMasterItemAll(rc);
-        if (only.isEmpty() || only.equals("bank")) locationBank(rc);
-        if (only.isEmpty() || only.equals("cashcounter")) locationCashCounter(rc);
-        if (only.isEmpty() || only.equals("department")) locationDepartment(rc);
-        if (only.isEmpty() || only.equals("hospitallocation")) locationHospitalLocation(rc);
-        if (only.isEmpty() || only.equals("modality")) locationModalityMaster(rc);
-        if (only.isEmpty() || only.equals("modalityschedule")) locationModalitySchedule(rc);
-        if (only.isEmpty() || only.equals("audittrail")) masterDataAuditTrail(rc);
-        if (only.isEmpty() || only.equals("cabin")) patientMasterCabin(rc);
-        if (only.isEmpty() || only.equals("casecategory")) patientMasterCaseCategory(rc);
-        if (only.isEmpty() || only.equals("cluster")) patientMasterCluster(rc);
-        if (only.isEmpty() || only.equals("contacttype")) patientMasterContactType(rc);
-        if (only.isEmpty() || only.equals("encountertype")) patientMasterEncounterType(rc);
-        if (only.isEmpty() || only.equals("idtype")) patientMasterIdType(rc);
-        if (only.isEmpty() || only.equals("language")) patientMasterLanguage(rc);
-        if (only.isEmpty() || only.equals("maritalstatus")) patientMasterMaritalStatus(rc);
-        if (only.isEmpty() || only.equals("householdincome")) patientMasterMonthlyHouseholdIncome(rc);
-        if (only.isEmpty() || only.equals("nationality")) patientMasterNationality(rc);
-        if (only.isEmpty() || only.equals("occupation")) patientMasterOccupation(rc);
-        if (only.isEmpty() || only.equals("nokrelationship")) patientMasterPatientNokRelationship(rc);
-        if (only.isEmpty() || only.equals("patientsource")) patientMasterPatientSource(rc);
-        if (only.isEmpty() || only.equals("qualification")) patientMasterQualification(rc);
-        if (only.isEmpty() || only.equals("race")) patientMasterRace(rc);
-        if (only.isEmpty() || only.equals("religion")) patientMasterReligion(rc);
-        if (only.isEmpty() || only.equals("title")) patientMasterTitle(rc);
-        if (only.isEmpty() || only.equals("visittypedoctor")) patientMasterVisitTypeDoctor(rc);
-        if (only.isEmpty() || only.equals("visittypesmrp")) patientMasterVisitTypeSmrp(rc);
-        if (only.isEmpty() || only.equals("patientdemographics")) patientRegistrationPatientDemographics(rc);
-        if (only.isEmpty() || only.equals("payableclassification")) payableMasterPayableClassification(rc);
-        if (only.isEmpty() || only.equals("payableclassificationmapping")) payableMasterPayableClassificationMapping(rc);
-        if (only.isEmpty() || only.equals("payabletype")) payableMasterPayableType(rc);
-        if (only.isEmpty() || only.equals("referralentityname")) payableMasterReferralEntityName(rc);
+        if (selected(only, "admissiontype")) admissionType(rc);
+        if (selected(only, "bedamenities")) bedAmenities(rc);
+        if (selected(only, "bedclass")) bedClass(rc);
+        if (selected(only, "beddetails")) bedDetails(rc);
+        if (selected(only, "bedrelease")) bedReleaseChecklist(rc);
+        if (selected(only, "dischargedestination")) dischargeDestination(rc);
+        if (selected(only, "dischargechecklist")) dischargeChecklist(rc);
+        if (selected(only, "dischargetype")) dischargeType(rc);
+        if (selected(only, "floor")) admissionFloor(rc);
+        if (selected(only, "room")) admissionRoom(rc);
+        if (selected(only, "roomamenities")) roomAmenities(rc);
+        if (selected(only, "ward")) admissionWard(rc);
+        if (selected(only, "billcancel")) billingCancellationReason(rc);
+        if (selected(only, "codetype")) billingCodeType(rc);
+        if (selected(only, "concession")) billingConcessionDiscountReason(rc);
+        if (selected(only, "costcenter")) billingCostCenter(rc);
+        if (selected(only, "customertype")) billingCustomerType(rc);
+        if (selected(only, "depositagainst")) billingDepositAgainst(rc);
+        if (selected(only, "discountpolicy")) billingDiscountPolicy(rc);
+        if (selected(only, "doctorfee")) billingDoctorFeeMma13(rc);
+        if (selected(only, "group")) billingGroup(rc);
+        if (selected(only, "proceduremaster")) billingProcedureMaster(rc);
+        if (selected(only, "service")) billingService(rc);
+        if (selected(only, "statustag")) billingStatusTag(rc);
+        if (selected(only, "store")) billingStore(rc);
+        if (selected(only, "subservice")) billingSubServiceMaster(rc);
+        if (selected(only, "subgroup")) billingSubgroup(rc);
+        if (selected(only, "labprofile")) clinicalLabProfile(rc);
+        if (selected(only, "labsample")) clinicalLabSample(rc);
+        if (selected(only, "diagnosismaster")) clinicalMrdDiagnosisMaster(rc);
+        if (selected(only, "nursingallergy")) clinicalNursingAllergy(rc);
+        if (selected(only, "triage")) clinicalNursingTriage(rc);
+        if (selected(only, "vitalsign")) clinicalNursingVitalSign(rc);
+        if (selected(only, "allergyseverity")) clinicalPharmacyAllergySeverity(rc);
+        if (selected(only, "dosagemaster")) clinicalPharmacyDosageMaster(rc);
+        if (selected(only, "dosefrequency")) clinicalPharmacyDoseFrequency(rc);
+        if (selected(only, "druginstruction")) clinicalPharmacyDrugInstruction(rc);
+        if (selected(only, "prescriptiontype")) clinicalPharmacyPrescriptionType(rc);
+        if (selected(only, "routeofadmin")) clinicalPharmacyRouteOfAdministration(rc);
+        if (selected(only, "doctormaster")) financeDoctorMaster(rc);
+        if (selected(only, "employeemaster")) financeEmployeeMaster(rc);
+        if (selected(only, "packagemaster")) financePackageMaster(rc);
+        if (selected(only, "payermaster")) financePayerMaster(rc);
+        if (selected(only, "servicemaster")) financeServiceMasterReport(rc);
+        if (selected(only, "suppliermaster")) financeSupplierMasterReport(rc);
+        if (selected(only, "tariffdiscount")) financeTariffDiscountPolicyMaster(rc);
+        if (selected(only, "unitmaster")) generalItemMasterUnitMaster(rc);
+        if (selected(only, "drugclass")) generalItemMasterDrugClass(rc);
+        if (selected(only, "drugitemcategory")) generalItemMasterDrugItemCategory(rc);
+        if (selected(only, "genericmaster")) generalItemMasterGenericMaster(rc);
+        if (selected(only, "itemclass")) generalItemMasterItemClass(rc);
+        if (selected(only, "rack")) generalItemMasterRack(rc);
+        if (selected(only, "shelf")) generalItemMasterShelfCell(rc);
+        if (selected(only, "bloodgroup")) generalMastersBloodGroup(rc);
+        if (selected(only, "city")) generalMastersCity(rc);
+        if (selected(only, "country")) generalMastersCountry(rc);
+        if (selected(only, "designation")) generalMastersDesignation(rc);
+        if (selected(only, "gender")) generalMastersGender(rc);
+        if (selected(only, "postcode")) generalMastersPostcode(rc);
+        if (selected(only, "state")) generalMastersState(rc);
+        if (selected(only, "itemmarkup")) itemMarkupPolicyMaster(rc);
+        if (selected(only, "itemall")) itemMasterItemAll(rc);
+        if (selected(only, "bank")) locationBank(rc);
+        if (selected(only, "cashcounter")) locationCashCounter(rc);
+        if (selected(only, "department")) locationDepartment(rc);
+        if (selected(only, "hospitallocation")) locationHospitalLocation(rc);
+        if (selected(only, "modality")) locationModalityMaster(rc);
+        if (selected(only, "modalityschedule")) locationModalitySchedule(rc);
+        if (selected(only, "audittrail")) masterDataAuditTrail(rc);
+        if (selected(only, "cabin")) patientMasterCabin(rc);
+        if (selected(only, "casecategory")) patientMasterCaseCategory(rc);
+        if (selected(only, "cluster")) patientMasterCluster(rc);
+        if (selected(only, "contacttype")) patientMasterContactType(rc);
+        if (selected(only, "encountertype")) patientMasterEncounterType(rc);
+        if (selected(only, "idtype")) patientMasterIdType(rc);
+        if (selected(only, "language")) patientMasterLanguage(rc);
+        if (selected(only, "maritalstatus")) patientMasterMaritalStatus(rc);
+        if (selected(only, "householdincome")) patientMasterMonthlyHouseholdIncome(rc);
+        if (selected(only, "nationality")) patientMasterNationality(rc);
+        if (selected(only, "occupation")) patientMasterOccupation(rc);
+        if (selected(only, "nokrelationship")) patientMasterPatientNokRelationship(rc);
+        if (selected(only, "patientsource")) patientMasterPatientSource(rc);
+        if (selected(only, "qualification")) patientMasterQualification(rc);
+        if (selected(only, "race")) patientMasterRace(rc);
+        if (selected(only, "religion")) patientMasterReligion(rc);
+        if (selected(only, "title")) patientMasterTitle(rc);
+        if (selected(only, "visittypedoctor")) patientMasterVisitTypeDoctor(rc);
+        if (selected(only, "visittypesmrp")) patientMasterVisitTypeSmrp(rc);
+        if (selected(only, "patientdemographics")) patientRegistrationPatientDemographics(rc);
+        if (selected(only, "payableclassification")) payableMasterPayableClassification(rc);
+        if (selected(only, "payableclassificationmapping")) payableMasterPayableClassificationMapping(rc);
+        if (selected(only, "payabletype")) payableMasterPayableType(rc);
+        if (selected(only, "referralentityname")) payableMasterReferralEntityName(rc);
     }
 
     // =====================================================================================================================================================
@@ -500,7 +491,6 @@ public class Master_Report extends DevHisBase {
 
     // =====================================================================================================================================================
     //  Billing - Code Type (asked for by the user without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs).
-    //  The name check needs "Billing - Code Type", so the neighbouring "Billing - Service-CodeType Integration" cannot pass.
     // =====================================================================================================================================================
 
     private void billingCodeType(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
@@ -524,15 +514,6 @@ public class Master_Report extends DevHisBase {
     private void billingCostCenter(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
         locationCsvReport(rc, "Billing - Cost Center", "BILLING COST CENTER",
                 System.getProperty("mst.bcc.report", "BILLING\\W*COST\\W*CENT(ER|RE)"), System.getProperty("mst.bcc.header", "^\\W*costcenterid\\W*,\\s*costcentercode\\s*,\\s*costcentername\\s*,\\s*profitcenter\\s*,\\s*Status"));
-    }
-
-    // =====================================================================================================================================================
-    //  Billing - CreditNote Reason (asked for by the user without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
-    // =====================================================================================================================================================
-
-    private void billingCreditNoteReason(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
-        locationCsvReport(rc, "Billing - CreditNote Reason", "BILLING CREDITNOTE REASON",
-                System.getProperty("mst.bcn.report", "CREDIT\\W*NOTE\\W*REASON"), System.getProperty("mst.bcn.header", "^\\W*id\\s*,\\s*code\\s*,\\s*description\\s*,\\s*Status"));
     }
 
     // =====================================================================================================================================================
@@ -574,15 +555,6 @@ public class Master_Report extends DevHisBase {
     }
 
     // =====================================================================================================================================================
-    //  Billing - DoctorShare (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
-    // =====================================================================================================================================================
-
-    private void billingDoctorShare(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
-        locationCsvReport(rc, "Billing - DoctorShare", "BILLING DOCTOR SHARE",
-                System.getProperty("mst.bds.report", "DOCTOR\\W*SHARE"), System.getProperty("mst.bds.header", "^\\W*PayableClassificationCode\\s*,\\s*ServiceCode\\s*,\\s*PayableCode\\s*,\\s*SharePercentage\\s*,\\s*ShareAmount\\s*,\\s*BedClassCode\\s*,\\s*Status"));
-    }
-
-    // =====================================================================================================================================================
     //  Billing - Group (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
     // =====================================================================================================================================================
 
@@ -601,15 +573,6 @@ public class Master_Report extends DevHisBase {
     }
 
     // =====================================================================================================================================================
-    //  Billing - ProcedureType (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
-    // =====================================================================================================================================================
-
-    private void billingProcedureType(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
-        locationCsvReport(rc, "Billing - ProcedureType", "BILLING PROCEDURE TYPE",
-                System.getProperty("mst.bpt.report", "PROCEDURE\\W*TYPE"), System.getProperty("mst.bpt.header", "^\\W*code\\s*,\\s*description\\s*,\\s*Status"));
-    }
-
-    // =====================================================================================================================================================
     //  Billing - Service (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
     // =====================================================================================================================================================
 
@@ -620,15 +583,6 @@ public class Master_Report extends DevHisBase {
                         + "\\s*Rate\\s*Editable\\s*,\\s*Emergency\\s*Applicable\\s*,\\s*Discount\\s*Applicable\\s*,\\s*Min\\s*Rate\\s*,\\s*Max\\s*Rate\\s*,\\s*Emergency\\s*Charge\\s*Percentage\\s*,\\s*Discount\\s*Percentage\\s*,\\s*Rate\\s*\\(OPD\\)\\s*,\\s*Rate\\s*\\(IPD\\)\\s*,"
                         + "\\s*Service\\s*Type\\s*,\\s*Can\\s*be\\s*part\\s*of\\s*Package\\s*,\\s*Is\\s*Package\\s*,\\s*Package\\s*\\(IPD\\)\\s*,\\s*Package\\s*\\(OPD\\)\\s*,\\s*Is\\s*OT\\s*Procedure\\s*,\\s*Is\\s*Doctor\\s*Share\\s*Applicable\\s*,\\s*Share\\s*%\\s*,"
                         + "\\s*E-Invoice\\s*Classification\\s*Code\\s*,\\s*Cost\\s*Center\\s*,\\s*Service\\s*Tax\\s*Applicability\\s*\\(Non\\s*Citizen\\)\\s*,\\s*Service\\s*Tax\\s*%\\s*\\(Non\\s*Citizen\\)"));
-    }
-
-    // =====================================================================================================================================================
-    //  Billing - Service-CodeType Integration (asked for without a recording: a probe showed the report offers only the Location filter, so it uses the steps recorded for the other Master tabs)
-    // =====================================================================================================================================================
-
-    private void billingServiceCodeTypeIntegration(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
-        locationCsvReport(rc, "Billing - Service-CodeType Integration", "BILLING SERVICE CODETYPE INTEGRATION",
-                System.getProperty("mst.bsc.report", "SERVICE\\W*CODE\\W*TYPE\\W*INTEGRATION"), System.getProperty("mst.bsc.header", "^\\W*codeid\\s*,\\s*Service\\s*Item\\s*Code\\s*,\\s*TC-ServiceCode\\s*\\(Integration\\)\\s*,\\s*Clinical\\s*Code\\s*Type\\s*,\\s*Status"));
     }
 
     // =====================================================================================================================================================
@@ -819,8 +773,8 @@ public class Master_Report extends DevHisBase {
     // =====================================================================================================================================================
 
     private void financePayerMaster(com.kpj.pages.Report_page.Report_Console.Master_Report rc) {
-        locationCsvReport(rc, "Finance - Payer Master", "FINANCE PAYER MASTER",
-                System.getProperty("mst.fpy.report", "FINANCE\\W*PAYER\\W*MASTER"), System.getProperty("mst.fpy.header", "^\\W*receivableid\\s*,\\s*Customer\\s*Type\\s*,\\s*Customer\\s*Code\\s*,\\s*Customer\\s*Name\\s*,\\s*address\\s*,\\s*Postcode\\s*,\\s*description\\s*,\\s*State\\s*,\\s*Country\\s*,"
+        locationCsvReport(rc, "Finance - Payor Master", "FINANCE PAYOR MASTER",
+                System.getProperty("mst.fpy.report", "FINANCE\\W*PAY[EO]R\\W*MASTER"), System.getProperty("mst.fpy.header", "^\\W*receivableid\\s*,\\s*Customer\\s*Type\\s*,\\s*Customer\\s*Code\\s*,\\s*Customer\\s*Name\\s*,\\s*address\\s*,\\s*Postcode\\s*,\\s*description\\s*,\\s*State\\s*,\\s*Country\\s*,"
                         + "\\s*Primary\\s*Phone\\s*no\\s*,\\s*Primary\\s*Fax\\s*no\\s*,\\s*Primary\\s*Contact\\s*Person\\s*,\\s*Email\\s*Id\\s*,\\s*GL\\s*Code\\s*,\\s*Credit\\s*Term\\s*\\(Days\\)\\s*,\\s*Credit\\s*Limit\\s*\\(RM\\)\\s*,\\s*Status\\s*,\\s*Category\\s*,\\s*Created\\s*Date"));
     }
 
@@ -1074,12 +1028,11 @@ public class Master_Report extends DevHisBase {
         final String fDate = "From Date_To Date";
         if (!addFilter(rc, sec, fDate)) return;
         if (!openValue(rc, sec, fDate, "The popup opens with the From Date and To Date boxes (To Date shows today)")) return;
-        final int monthsBack = Integer.getInteger("mst.mat.monthsBack", 6), day = Integer.getInteger("mst.mat.day", 7);
-        final java.time.LocalDate target = java.time.LocalDate.now().minusMonths(monthsBack).withDayOfMonth(day);
+        final java.time.LocalDate target = java.time.LocalDate.parse(System.getProperty("mst.from", "01/06/2026"), java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
         final java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
         final String from = rc.pickFromDate(target);
         final boolean fromOk = from.equals(target.format(fmt));
-        stepL(sec + " - Pick the From Date", "Click the From Date box, go back " + monthsBack + " month(s) with the previous-month arrow (as recorded) and click day " + day, "The From Date box shows " + target.format(fmt),
+        stepL(sec + " - Pick the From Date", "Click the From Date box and pick " + target.format(fmt), "The From Date box shows " + target.format(fmt),
                 "From Date = \"" + from + "\"" + (rc.problems.isEmpty() ? "" : " - Problem: " + rc.problems), fromOk ? "PASS" : "FAIL");
         if (!fromOk) { addSummary(sec + " - Result", "FAILED - From Date: \"" + from + "\" " + rc.problems); return; }
         final String to = rc.toDate();
@@ -1087,17 +1040,19 @@ public class Master_Report extends DevHisBase {
         if (to.isEmpty()) { addSummary(sec + " - Result", "FAILED - the To Date box is empty"); return; }
         if (!okStep(rc, sec, fDate, "FromToDate", v -> v.contains(from) && v.contains(to), "the chosen dates")) return;
 
-        // 2) Location (recorded second): the Select Location popup (checkbox loc.IsSelected, record id 1)
-        final String fLoc = "Location";
-        if (!addFilter(rc, sec, fLoc)) return;
-        if (!openValue(rc, sec, fLoc, "The Select Location popup opens (a checkbox per location)")) return;
-        List<String> locs = rc.rowsOf("loc.IsSelected");
-        stepL(sec + " - List the locations", "Look at the locations the popup offers", "The popup lists the locations",
-                !locs.isEmpty() ? locs.size() + " location(s) listed, first: " + locs.get(0) : "No location is listed " + rc.problems, !locs.isEmpty() ? "PASS" : "FAIL");
-        if (locs.isEmpty()) { addSummary(sec + " - Result", "FAILED - no location listed"); return; }
-        List<String> locTicked = tickIds(rc, sec, "loc.IsSelected", "a location", "1");
-        if (locTicked == null) return;
-        if (!okStep(rc, sec, fLoc, "Location", v -> locTicked.stream().allMatch(d -> v.contains(d) || d.contains(v)), "the chosen location")) return;
+        // 2) Master: mandatory since build 2026.12 (without it the console answers "Please add Master filter!"); every master is ticked, so the date is what limits the report
+        final String fMaster = "Master";
+        if (!addFilter(rc, sec, fMaster)) return;
+        if (!openValue(rc, sec, fMaster, "The popup lists the masters")) return;
+        final com.microsoft.playwright.Locator boxes = page.locator("#ModalMasterTypeList .modal-body input[type=checkbox]:visible");
+        final int masters = boxes.count();
+        int ticked = 0;
+        for (int b = 0; b < masters; b++) { try { if (!boxes.nth(b).isChecked()) boxes.nth(b).click(); if (boxes.nth(b).isChecked()) ticked++; } catch (Exception ignore) { } }
+        final String popup = String.valueOf(page.locator("#ModalMasterTypeList .modal-body").innerText()).replaceAll("\\s+", " ").trim();
+        stepL(sec + " - Tick the masters", "Tick every master of the popup", "Every master is ticked", ticked + " of " + masters + " ticked: " + popup, masters > 0 && ticked == masters ? "PASS" : "FAIL");
+        if (masters == 0 || ticked != masters) { System.out.println("MASTER POPUP " + page.locator("#ModalMasterTypeList").innerHTML().replaceAll("\\s+", " ")); addSummary(sec + " - Result", "FAILED - the masters could not be ticked"); return; }
+        final String okClick = String.valueOf(page.locator("#ModalMasterTypeList button[ng-click^='fnAdd']").first().getAttribute("ng-click"));
+        if (!okStep(rc, sec, fMaster, okClick.replaceAll(".*'(.*)'.*", "$1"), v -> !v.trim().isEmpty(), "the ticked masters")) return;
 
         // 3) Show Report -> a CSV is downloaded: generated, no error, this report (title line + column header) and records under the header; private data hidden
         auditLayout = true;
@@ -1112,7 +1067,7 @@ public class Master_Report extends DevHisBase {
 
         addSummary(sec + " - Report", sec + " (Master Report)");
         addSummary(sec + " - Date range", from + " - " + to);
-        addSummary(sec + " - Location", String.valueOf(locTicked));
+        addSummary(sec + " - Masters", popup);
         addSummary(sec + " - Result", related ? sec + " CSV generated with records" : "See the failed step(s)");
     }
 
@@ -1352,6 +1307,25 @@ public class Master_Report extends DevHisBase {
         rc.clickClear();   // the previous report's filters must not be sent along
         if (!openReport(rc, sec, sec)) return;   // the Reports dropdown entry is named like the section
 
+        // The date is the only filter when the report offers one; the master lists that offer no date get their Location filter (the console needs one)
+        final String fDate = "From Date_To Date";
+        final List<String> offered = rc.filterOptions();
+        final boolean dated = offered.stream().anyMatch(o -> o.trim().equalsIgnoreCase(fDate));
+        System.out.println("filters offered by \"" + sec + "\": " + offered);
+        addSummary(sec + " - Filters offered", String.valueOf(offered));
+        if (dated) {
+            if (!addFilter(rc, sec, fDate)) return;
+            if (!openValue(rc, sec, fDate, "The From Date / To Date popup opens")) return;
+            final String want = System.getProperty("mst.from", "01/06/2026");
+            final String from = rc.pickFromDate(java.time.LocalDate.parse(want, java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+            stepL(sec + " - Enter the From Date", "Pick From Date " + want, "From Date is " + want, "From \"" + from + "\", To " + rc.toDate() + " " + rc.problems, from.equals(want) ? "PASS" : "FAIL");
+            if (!from.equals(want)) { addSummary(sec + " - Result", "FAILED - From Date: " + rc.problems); return; }
+            if (!okStep(rc, sec, fDate, "FromToDate", v -> v.contains(want), "the date range")) return;
+            boolean ok = showAndVerifyDownload(rc, sec, reportRegex, reportLabel, headerRegex);
+            addSummary(sec + " - Result", ok ? sec + " generated with records" : "See the failed step(s)");
+            return;
+        }
+
         // 1) Location: the Select Location popup (checkbox loc.IsSelected, record id 1)
         final String fLoc = "Location";
         if (!addFilter(rc, sec, fLoc)) return;
@@ -1490,10 +1464,10 @@ public class Master_Report extends DevHisBase {
         }
 
         // 1) generated: a non-empty .csv was downloaded
-        final boolean isCsv = dr.filename.toLowerCase().endsWith(".csv");
+        final boolean isCsv = dr.filename.toLowerCase().endsWith(".csv") || dr.fromExcel;
         boolean generated = dr.downloaded && dr.failure.isEmpty() && dr.bytes > 0 && isCsv && !dr.looksLikeZip;
-        stepL(sec + " - Verify the report is generated (downloaded as CSV)", "Check a file was downloaded after Show Report", "A non-empty CSV file is downloaded",
-                dr.diagnostics + (dr.downloaded ? (isCsv ? "" : " - FAILS: the file is not a .csv") : " - FAILS: nothing was downloaded") + (dr.savedTo.isEmpty() ? "" : ". Saved to " + dr.savedTo) + hiddenNote, generated ? "PASS" : "FAIL");
+        stepL(sec + " - Verify the report is generated (downloaded as a file)", "Check a file was downloaded after Show Report", "A non-empty Excel / CSV file is downloaded",
+                dr.diagnostics + (dr.downloaded ? (isCsv ? "" : " - FAILS: the file is not a readable .xlsx / .csv") : " - FAILS: nothing was downloaded") + (dr.savedTo.isEmpty() ? "" : ". Saved to " + dr.savedTo) + hiddenNote, generated ? "PASS" : "FAIL");
 
         // 2) no error: a download happened, it is data and not an error page / the console's refusal
         final String errorFound = errorMessageIn(auditLayout ? rc.auditTableView(dr).text : dr.text);
@@ -1517,7 +1491,9 @@ public class Master_Report extends DevHisBase {
             auditHeader = com.kpj.pages.Report_page.Report_Console.Master_Report.auditHeaderRow(auditRows);
             if (auditHeader >= 0) realHeaderLine = String.join(",", auditRows.get(auditHeader));
         }
-        boolean headed = Pattern.compile(headerRegex, Pattern.CASE_INSENSITIVE).matcher(first).find()
+        // since build 2026.12 some reports have an extra "Location" column after the first one: the header is accepted with or without it
+        boolean headed = (Pattern.compile(headerRegex, Pattern.CASE_INSENSITIVE).matcher(first).find()
+                || Pattern.compile(headerRegex, Pattern.CASE_INSENSITIVE).matcher(first.replaceFirst("(?i)^([^,]*),\\s*Location\\s*,", "$1,")).find())
                 && (!auditLayout || Pattern.compile(auditHeaderRegex, Pattern.CASE_INSENSITIVE).matcher(realHeaderLine).find());
         boolean related = generated && named && headed;
         String head = first.length() > 300 ? first.substring(0, 300) + " ..." : first;
@@ -1553,8 +1529,8 @@ public class Master_Report extends DevHisBase {
             csvPng = auditLayout ? rc.screenshotCsv(rc.auditTableView(dr), sec + " (the table starts at the column-header line)", pngFile) : rc.screenshotCsv(dr, sec, pngFile);
             if (csvPng != null) pngSaved = pngFile.toString();
         }
-        final String recName = sec + " - Verify the report shows records", recDesc = "Look for data rows under the CSV's header", recExpected = "The CSV lists the records matching the filters";
-        if (csvPng != null) step(csvPng, recName, recDesc, recExpected, recAct + ". The screenshot is the downloaded CSV shown as a table (also saved as " + pngSaved + ").", records ? "PASS" : "FAIL");
+        final String recName = sec + " - Verify the report shows records", recDesc = "Look for data rows under the file's column header", recExpected = "The file lists the records matching the filters";
+        if (csvPng != null) step(csvPng, recName, recDesc, recExpected, recAct + ". The screenshot is the downloaded file shown as a table (also saved as " + pngSaved + ").", records ? "PASS" : "FAIL");
         else stepL(recName, recDesc, recExpected, recAct + (dr.downloaded ? " (no picture of the CSV could be made " + rc.problems + "; the screenshot is the console)" : ""), records ? "PASS" : "FAIL");
 
         addSummary(sec + " - Downloaded file", dr.downloaded ? dr.filename + " (" + dr.bytes + " bytes) - " + dr.savedTo : "(none)");

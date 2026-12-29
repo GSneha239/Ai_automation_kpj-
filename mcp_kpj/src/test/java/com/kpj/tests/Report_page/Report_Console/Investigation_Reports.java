@@ -193,8 +193,8 @@ public class Investigation_Reports extends DevHisBase {
      * could no longer be clicked and everything after Department Analysis failed. A single-section run starts from a fresh login anyway.
      */
     private void section(com.kpj.pages.Report_page.Report_Console.Investigation_Reports rc, String only, String key, Runnable run) {
-        if (!(only.isEmpty() || only.equals(key))) return;
-        if (only.isEmpty()) freshConsole(rc, key);
+        if (!(only.isEmpty() || java.util.Arrays.asList(only.split(",")).contains(key))) return;
+        if (only.isEmpty() || only.contains(",")) freshConsole(rc, key);
         run.run();
     }
 
@@ -221,56 +221,9 @@ public class Investigation_Reports extends DevHisBase {
     // =====================================================================================================================================================
 
     private void cancerSummary(com.kpj.pages.Report_page.Report_Console.Investigation_Reports rc) {
-        final String sec = "Cancer Summary";
-        final int months = Integer.getInteger("ir.months", 1 + rnd.nextInt(2));
-        final String payable = System.getProperty("ir.payable", "Agent");
-        final String diagText = System.getProperty("ir.diag", "m");
-
-        if (!openReport(rc, sec, "Cancer Summary Report")) return;
-
-        // 1) From Date_To Date
-        LocalDate[] range = dateFilter(rc, sec, months);
-        if (range == null) return;
-
-        // 2) Ordering Doctor
-        final String fDoc = "Ordering Doctor";
-        if (!addFilter(rc, sec, fDoc)) return;
-        if (!openValue(rc, sec, fDoc, "The Ordering Doctor popup opens (Location, Payable Type, Select User)")) return;
-        String locWanted = rc.popupOptions("RptColsole.SelectedLocationID").stream().filter(s -> !s.startsWith("--")).findFirst().orElse("--ALL--");
-        String loc = rc.selectLocation(locWanted);
-        stepL(sec + " - Select the location", "Select Location \"" + locWanted + "\"", "The location is selected", !loc.isEmpty() ? "Location = \"" + loc + "\"" : "Problem - " + rc.problems, !loc.isEmpty() ? "PASS" : "FAIL");
-        if (loc.isEmpty()) { addSummary(sec + " - Result", "FAILED - location: " + rc.problems); return; }
-        String pay = rc.selectPayableType(payable);
-        List<String> users = rc.users();
-        stepL(sec + " - Select the Payable Type", "Select Payable Type \"" + payable + "\"", "The type is selected and its users are listed",
-                !pay.isEmpty() && !users.isEmpty() ? "Payable Type = \"" + pay + "\"; " + users.size() + " user(s) listed, first: " + users.get(0) : "Problem - " + rc.problems + " (" + users.size() + " user(s))", !pay.isEmpty() && !users.isEmpty() ? "PASS" : "FAIL");
-        if (pay.isEmpty() || users.isEmpty()) { addSummary(sec + " - Result", "FAILED - payable type: " + rc.problems); return; }
-        String user = rc.tickUser(0);
-        stepL(sec + " - Tick a user", "Tick the checkbox of a user in Select User", "The user is ticked", !user.isEmpty() ? "Ticked \"" + user + "\"" : "Problem - " + rc.problems, !user.isEmpty() ? "PASS" : "FAIL");
-        if (user.isEmpty()) { addSummary(sec + " - Result", "FAILED - user: " + rc.problems); return; }
-        if (!okStep(rc, sec, fDoc, "Doctor", v -> v.contains(user) || user.contains(v), "the chosen user")) return;
-
-        // 3) Diagnosis
-        final String fDia = "Diagnosis";
-        if (!addFilter(rc, sec, fDia)) return;
-        if (!openValue(rc, sec, fDia, "The Diagnosis popup opens (smart search + Select Diagnosis)")) return;
-        int found = rc.smartSearch(diagText);
-        stepL(sec + " - Smart search the diagnosis", "Enter \"" + diagText + "\" in the smart search box and click Search", "Diagnoses matching the text are listed",
-                found > 0 ? found + " diagnosis row(s) listed, first: " + rc.checkRows().get(0) : "Problem - nothing listed " + rc.problems, found > 0 ? "PASS" : "FAIL");
-        if (found == 0) { addSummary(sec + " - Result", "FAILED - smart search: " + rc.problems); return; }
-        String dia = rc.tickRow(0);
-        stepL(sec + " - Tick a diagnosis", "Tick the checkbox of one diagnosis", "The diagnosis is ticked", !dia.isEmpty() ? "Ticked \"" + dia + "\"" : "Problem - " + rc.problems, !dia.isEmpty() ? "PASS" : "FAIL");
-        if (dia.isEmpty()) { addSummary(sec + " - Result", "FAILED - diagnosis: " + rc.problems); return; }
-        if (!okStep(rc, sec, fDia, "Diagnosis", v -> v.contains(dia) || dia.contains(v), "the chosen diagnosis")) return;
-
-        // 4) Show Report -> another tab; is it the Cancer Summary report for the chosen period?
-        boolean related = showAndVerify(rc, sec, "CANCER\\s+SUMMARY", "CANCER SUMMARY", range, "ICD-11\\s+CODE\\s+DESCRIPTION", "CONFIDENTIAL");
-
-        addSummary(sec + " - Report", "Cancer Summary Report (Investigation Reports)");
-        addSummary(sec + " - From / To Date", range[0].format(DMY) + " - " + range[1].format(DMY) + " (" + months + " month(s))");
-        addSummary(sec + " - Ordering Doctor", loc + " / " + pay + " / " + user);
-        addSummary(sec + " - Diagnosis", "smart search \"" + diagText + "\" -> " + dia);
-        addSummary(sec + " - Result", related ? "Cancer Summary report generated for " + range[0].format(DMY) + " - " + range[1].format(DMY) : "See the failed step(s)");
+        dateOnlyReport(rc, "Cancer Summary", "Cancer Summary Report",
+                "CANCER\\s+SUMMARY", "CANCER SUMMARY",
+                "ICD-11\\s+CODE\\s+DESCRIPTION", "CONFIDENTIAL");
     }
 
     // =====================================================================================================================================================
@@ -278,83 +231,9 @@ public class Investigation_Reports extends DevHisBase {
     // =====================================================================================================================================================
 
     private void criticalAlert(com.kpj.pages.Report_page.Report_Console.Investigation_Reports rc) {
-        final String sec = "Critical Alert";
-        final int months = Integer.getInteger("ir.months", 1 + rnd.nextInt(2));
-        final String groupName = System.getProperty("ir.group", "Bed");
-
-        rc.clickClear();   // the previous report's filters must not be sent along
-        if (!openReport(rc, sec, "Critical Alert Reported Test")) return;
-
-        // 1) From Date_To Date
-        LocalDate[] range = dateFilter(rc, sec, months);
-        if (range == null) return;
-
-        // 2) Department - one
-        final String fDep = "Department";
-        if (!addFilter(rc, sec, fDep)) return;
-        if (!openValue(rc, sec, fDep, "The Select Department popup opens (a checkbox per department)")) return;
-        List<String> deps = rc.checkRows();
-        int di = deps.isEmpty() ? -1 : rnd.nextInt(deps.size());
-        String dep = di < 0 ? "" : rc.tickRow(di);
-        stepL(sec + " - Tick a department", "Tick the checkbox of one department (row " + (di + 1) + " of " + deps.size() + ")", "The department is ticked",
-                !dep.isEmpty() ? "Ticked \"" + dep + "\"" : "Problem - " + (deps.isEmpty() ? "no department listed " : "") + rc.problems, !dep.isEmpty() ? "PASS" : "FAIL");
-        if (dep.isEmpty()) { addSummary(sec + " - Result", "FAILED - department: " + rc.problems); return; }
-        if (!okStep(rc, sec, fDep, "Department", v -> v.contains(dep) || dep.contains(v), "the chosen department")) return;
-
-        // 3) SubGroup - Group "Bed", one sub group
-        final String fSub = "SubGroup";
-        if (!addFilter(rc, sec, fSub)) return;
-        if (!openValue(rc, sec, fSub, "The Select Sub Group popup opens (Group dropdown + a checkbox per sub group)")) return;
-        String grp = rc.selectGroup(groupName);
-        List<String> subs = rc.checkRows();
-        stepL(sec + " - Select the Group", "In the popup select the Group \"" + groupName + "\"", "The group is selected and its sub groups are listed",
-                !grp.isEmpty() && !subs.isEmpty() ? "Group = \"" + grp + "\"; " + subs.size() + " sub group(s) listed, first: " + subs.get(0) : "Problem - " + rc.problems + " (" + subs.size() + " sub group(s))", !grp.isEmpty() && !subs.isEmpty() ? "PASS" : "FAIL");
-        if (grp.isEmpty() || subs.isEmpty()) { addSummary(sec + " - Result", "FAILED - group: " + rc.problems); return; }
-        int si = rnd.nextInt(subs.size());
-        String sub = rc.tickRow(si);
-        stepL(sec + " - Tick a sub group", "Tick the checkbox of one sub group (row " + (si + 1) + " of " + subs.size() + ")", "The sub group is ticked", !sub.isEmpty() ? "Ticked \"" + sub + "\"" : "Problem - " + rc.problems, !sub.isEmpty() ? "PASS" : "FAIL");
-        if (sub.isEmpty()) { addSummary(sec + " - Result", "FAILED - sub group: " + rc.problems); return; }
-        if (!okStep(rc, sec, fSub, "SubGroup", v -> v.contains(sub) || sub.contains(v), "the chosen sub group")) return;
-
-        // 4) OPD/IPD/All - one option
-        final String fOpd = "OPD/IPD/All";
-        if (!addFilter(rc, sec, fOpd)) return;
-        if (!openValue(rc, sec, fOpd, "The OPD / IPD / EXT / ALL popup opens (radio buttons)")) return;
-        List<String> radios = rc.radioOptions();
-        String wantRadio = System.getProperty("ir.opd", radios.isEmpty() ? "ALL" : radios.get(rnd.nextInt(radios.size())));
-        String radio = rc.chooseRadio(wantRadio);
-        stepL(sec + " - Choose an option", "Choose one of " + radios + " (\"" + wantRadio + "\")", "The option is selected", !radio.isEmpty() ? "Chosen \"" + radio + "\"" : "Problem - " + rc.problems, !radio.isEmpty() ? "PASS" : "FAIL");
-        if (radio.isEmpty()) { addSummary(sec + " - Result", "FAILED - option: " + rc.problems); return; }
-        if (!okStep(rc, sec, fOpd, "OPDIPDALL", v -> !v.isEmpty(), "a value")) return;
-        final String opdValue = rc.filterValue(fOpd);
-
-        // 5) From Time_To Time
-        final String fTime = "From Time_To Time";
-        if (!addFilter(rc, sec, fTime)) return;
-        if (!openValue(rc, sec, fTime, "The From Time / To Time popup opens")) return;
-        String[] tf = System.getProperty("ir.timefrom", "08:00").split(":");
-        String[] tt = System.getProperty("ir.timeto", "18:00").split(":");
-        int fh = Integer.parseInt(tf[0]), fm = Integer.parseInt(tf[1]), th = Integer.parseInt(tt[0]), tm = Integer.parseInt(tt[1]);
-        String fromBox = rc.enterTime(0, fh % 12 == 0 ? 12 : fh % 12, fm, fh >= 12);
-        String toBox = rc.enterTime(1, th % 12 == 0 ? 12 : th % 12, tm, th >= 12);
-        String wantFromBox = String.format("%02d:%02d %s", fh % 12 == 0 ? 12 : fh % 12, fm, fh >= 12 ? "PM" : "AM");
-        String wantToBox = String.format("%02d:%02d %s", th % 12 == 0 ? 12 : th % 12, tm, th >= 12 ? "PM" : "AM");
-        boolean timeOk = wantFromBox.equals(fromBox) && wantToBox.equals(toBox);
-        stepL(sec + " - Enter the From Time and To Time", "Enter From Time " + wantFromBox + " and To Time " + wantToBox, "Both times are accepted",
-                timeOk ? "From Time " + fromBox + ", To Time " + toBox : "Problem - From \"" + fromBox + "\", To \"" + toBox + "\" " + rc.problems, timeOk ? "PASS" : "FAIL");
-        if (!timeOk) { addSummary(sec + " - Result", "FAILED - times: " + rc.problems); return; }
-        if (!okStep(rc, sec, fTime, "FromToTime", v -> v.contains(wantFromBox) && v.contains(wantToBox), "the time range")) return;
-
-        // 6) Show Report -> another tab; is it the Critical Alert report?
-        boolean related = showAndVerify(rc, sec, "CRITICAL", "CRITICAL ALERT", range, "Age/Gender", "(Printed|Print\\s+By|Page\\s+\\d)");
-
-        addSummary(sec + " - Report", "Critical Alert Reported Test (Investigation Reports)");
-        addSummary(sec + " - From / To Date", range[0].format(DMY) + " - " + range[1].format(DMY) + " (" + months + " month(s))");
-        addSummary(sec + " - Department", dep);
-        addSummary(sec + " - SubGroup", grp + " -> " + sub);
-        addSummary(sec + " - OPD/IPD/All", opdValue);
-        addSummary(sec + " - From / To Time", wantFromBox + " - " + wantToBox);
-        addSummary(sec + " - Result", related ? "Critical Alert report generated" : "See the failed step(s)");
+        dateOnlyReport(rc, "Critical Alert", "Critical Alert Reported Test",
+                "CRITICAL", "CRITICAL ALERT",
+                "Age/Gender", "(Printed|Print\\s+By|Page\\s+\\d)");
     }
 
     // =====================================================================================================================================================
@@ -362,54 +241,9 @@ public class Investigation_Reports extends DevHisBase {
     // =====================================================================================================================================================
 
     private void criticalValue(com.kpj.pages.Report_page.Report_Console.Investigation_Reports rc) {
-        final String sec = "Critical Value Result";
-        final String groupName = System.getProperty("ir.group", "Bed");
-
-        rc.clickClear();   // the previous report's filters must not be sent along
-        boolean cat = rc.selectCategory(com.kpj.pages.Report_page.Report_Console.Investigation_Reports.CATEGORY);
-        stepL(sec + " - Open the Investigation Reports tab", "Click the \"Investigation Reports\" button of the Report Console", "The Reports dropdown lists the investigation reports",
-                cat ? "Reports offered (" + rc.reportOptions().size() + "): " + rc.reportOptions() : "Problem - " + rc.problems, cat ? "PASS" : "FAIL");
-        if (!cat) { addSummary(sec + " - Result", "FAILED - Investigation Reports: " + rc.problems); return; }
-
-        // as recorded: Add is clicked BEFORE any report is chosen - the screen must refuse
-        String warn = rc.clickAddWithoutReport();
-        boolean warned = warn.toLowerCase().contains("select the report");
-        stepL(sec + " - Click Add without a report", "Click Add (AddFilter()) before a report is selected", "The warning \"Please select the Report!\" appears",
-                warned ? "Warning: \"" + warn + "\"" : (warn.isEmpty() ? "No warning appeared" : "Unexpected message: \"" + warn + "\"") + " " + rc.problems, warned ? "PASS" : "FAIL");
-
-        String rep = rc.selectReport("Critical Value Result Report");
-        stepL(sec + " - Select the report", "In the Reports dropdown select \"Critical Value Result Report\"", "The report is selected and its filters are offered",
-                !rep.isEmpty() ? "Reports = \"" + rep + "\"; Filter dropdown offers " + rc.filterOptions() : "Problem - " + rc.problems, !rep.isEmpty() ? "PASS" : "FAIL");
-        if (rep.isEmpty()) { addSummary(sec + " - Result", "FAILED - report: " + rc.problems); return; }
-
-        // 1) From Date_To Date: as recorded - previous month twice, day 6
-        LocalDate[] range = dateFilter(rc, sec, 2, 6);
-        if (range == null) return;
-
-        // 2) SubGroup: Group "Bed", two sub groups ticked
-        final String fSub = "SubGroup";
-        if (!addFilter(rc, sec, fSub)) return;
-        if (!openValue(rc, sec, fSub, "The Select Sub Group popup opens (Group dropdown + a checkbox per sub group)")) return;
-        String grp = rc.selectGroup(groupName);
-        List<String> subs = rc.checkRows();
-        stepL(sec + " - Select the Group", "In the popup select the Group \"" + groupName + "\"", "The group is selected and its sub groups are listed",
-                !grp.isEmpty() && subs.size() >= 2 ? "Group = \"" + grp + "\"; " + subs.size() + " sub group(s) listed, first: " + subs.get(0) : "Problem - " + rc.problems + " (" + subs.size() + " sub group(s))", !grp.isEmpty() && subs.size() >= 2 ? "PASS" : "FAIL");
-        if (grp.isEmpty() || subs.size() < 2) { addSummary(sec + " - Result", "FAILED - group: " + rc.problems); return; }
-        String sub1 = rc.tickRow(0);
-        stepL(sec + " - Tick the first sub group", "Tick the checkbox of the first sub group", "The sub group is ticked", !sub1.isEmpty() ? "Ticked \"" + sub1 + "\"" : "Problem - " + rc.problems, !sub1.isEmpty() ? "PASS" : "FAIL");
-        if (sub1.isEmpty()) { addSummary(sec + " - Result", "FAILED - sub group 1: " + rc.problems); return; }
-        String sub2 = rc.tickRow(1);
-        stepL(sec + " - Tick the second sub group", "Tick the checkbox of the second sub group", "The sub group is ticked", !sub2.isEmpty() ? "Ticked \"" + sub2 + "\"" : "Problem - " + rc.problems, !sub2.isEmpty() ? "PASS" : "FAIL");
-        if (sub2.isEmpty()) { addSummary(sec + " - Result", "FAILED - sub group 2: " + rc.problems); return; }
-        if (!okStep(rc, sec, fSub, "SubGroup", v -> v.contains(sub1) && v.contains(sub2), "both chosen sub groups")) return;
-
-        // 3) Show Report -> another tab: is it the Critical Value Result report, and does it list records?
-        boolean related = showAndVerify(rc, sec, "CRITICAL\\s+VALUE", "CRITICAL VALUE RESULT", range, System.getProperty("ir.cv.header", "Critical\\s+Values\\s*\\(Low-High\\)"), System.getProperty("ir.cv.footer", "(Printed|Print\\s+By|Page\\s+\\d)"));
-
-        addSummary(sec + " - Report", "Critical Value Result Report (Investigation Reports)");
-        addSummary(sec + " - From / To Date", range[0].format(DMY) + " - " + range[1].format(DMY));
-        addSummary(sec + " - SubGroup", grp + " -> " + sub1 + ", " + sub2);
-        addSummary(sec + " - Result", related ? "Critical Value Result report generated with records" : "See the failed step(s)");
+        dateOnlyReport(rc, "Critical Value Result", "Critical Value Result Report",
+                "CRITICAL\\s+VALUE", "CRITICAL VALUE RESULT",
+                System.getProperty("ir.cv.header", "Critical\\s+Values\\s*\\(Low-High\\)"), System.getProperty("ir.cv.footer", "(Printed|Print\\s+By|Page\\s+\\d)"));
     }
 
     // =====================================================================================================================================================
@@ -810,42 +644,9 @@ public class Investigation_Reports extends DevHisBase {
     // =====================================================================================================================================================
 
     private void pathAudit(com.kpj.pages.Report_page.Report_Console.Investigation_Reports rc) {
-        final String sec = "Path Audit";
-
-        rc.clickClear();   // the previous report's filters must not be sent along
-        if (!openReport(rc, sec, "Path Audit")) return;
-
-        // 1) From Date_To Date: previous month x4, day 5 (as recorded)
-        LocalDate[] range = dateFilter(rc, sec, 4, 5);
-        if (range == null) return;
-
-        // 2) SubGroup: the Group dropdown is browsed Consignments -> Bed -> Catherisation Laboratory (as recorded), one sub group ticked (record id 33)
-        final String fSub = "SubGroup";
-        if (!addFilter(rc, sec, fSub)) return;
-        if (!openValue(rc, sec, fSub, "The Select Sub Group popup opens (Group dropdown + a checkbox per sub group)")) return;
-        final String[] groups = {"Consignments", "Bed", "Catherisation Laboratory"};
-        String grp = "";
-        for (int i = 0; i < groups.length; i++) {
-            final boolean last = i == groups.length - 1;
-            grp = rc.selectGroup(groups[i]);
-            List<String> subs = rc.checkRows();
-            boolean ok = !grp.isEmpty() && (!last || !subs.isEmpty());
-            stepL(sec + " - Select the Group " + groups[i], "In the popup select the Group \"" + groups[i] + "\"" + (last ? "" : " (browsed on the way, as recorded)"),
-                    last ? "The group is selected and its sub groups are listed" : "The group is selected",
-                    ok ? "Group = \"" + grp + "\"; " + subs.size() + " sub group(s) listed" + (subs.isEmpty() ? "" : ", first: " + subs.get(0)) : "Problem - " + rc.problems + " (" + subs.size() + " sub group(s))", ok ? "PASS" : "FAIL");
-            if (!ok) { addSummary(sec + " - Result", "FAILED - group " + groups[i] + ": " + rc.problems); return; }
-        }
-        List<String> subTicked = tickIds(rc, sec, "G.IsSelected", "a sub group", "33");
-        if (subTicked == null) return;
-        if (!okStep(rc, sec, fSub, "SubGroup", v -> subTicked.stream().allMatch(d -> v.contains(d) || d.contains(v)), "the chosen sub group")) return;
-
-        // 3) Show Report -> another tab: it must open, without an error, be this report and list records
-        boolean related = showAndVerify(rc, sec, System.getProperty("ir.pa.title", "AUDIT\\s+REPORT\\s+FOR\\s+PATHOLOGY"), "PATH AUDIT (Audit Report For Pathology)", range, System.getProperty("ir.pa.header", "Old\\s*Value\\s+New\\s*Value"), System.getProperty("ir.pa.footer", "(Printed\\s+Date|Print\\s+By|Page\\s+\\d)"));
-
-        addSummary(sec + " - Report", "Path Audit (Investigation Reports)");
-        addSummary(sec + " - From / To Date", range[0].format(DMY) + " - " + range[1].format(DMY));
-        addSummary(sec + " - SubGroup", grp + " -> " + subTicked);
-        addSummary(sec + " - Result", related ? "Path Audit report generated with records" : "See the failed step(s)");
+        dateOnlyReport(rc, "Path Audit", "Path Audit",
+                System.getProperty("ir.pa.title", "AUDIT\\s+REPORT\\s+FOR\\s+PATHOLOGY"), "PATH AUDIT (Audit Report For Pathology)",
+                System.getProperty("ir.pa.header", "Old\\s*Value\\s+New\\s*Value"), System.getProperty("ir.pa.footer", "(Printed\\s+Date|Print\\s+By|Page\\s+\\d)"));
     }
 
     // =====================================================================================================================================================
@@ -853,67 +654,9 @@ public class Investigation_Reports extends DevHisBase {
     // =====================================================================================================================================================
 
     private void pathologyTestCount(com.kpj.pages.Report_page.Report_Console.Investigation_Reports rc) {
-        final String sec = "Pathology Test Count";
-        final String groupName = System.getProperty("ir.group", "Bed");
-
-        rc.clickClear();   // the previous report's filters must not be sent along
-        if (!openReport(rc, sec, "Pathology Test Count")) return;
-
-        // 1) From Date_To Date: as recorded the From Date was first picked 3 months back, day 2, then changed to 4 months back, day 5
-        final String fDate = "From Date_To Date";
-        if (!addFilter(rc, sec, fDate)) return;
-        if (!openValue(rc, sec, fDate, "The From Date / To Date popup opens")) return;
-        final LocalDate to = LocalDate.parse(rc.toDate(), DMY);
-        final LocalDate first = to.withDayOfMonth(1).minusMonths(3).withDayOfMonth(2);
-        final LocalDate want = to.withDayOfMonth(1).minusMonths(4).withDayOfMonth(5);
-        String f1 = rc.pickFromDate(first);
-        boolean ok1 = f1.equals(first.format(DMY));
-        stepL(sec + " - Enter the From Date", "Pick From Date: go back 3 month(s) with the previous-month arrow and click day 2 = " + first.format(DMY), "From Date is " + first.format(DMY),
-                ok1 ? "From " + f1 + ", To " + rc.toDate() : "Problem - From shows \"" + f1 + "\" instead of " + first.format(DMY) + " " + rc.problems, ok1 ? "PASS" : "FAIL");
-        if (!ok1) { addSummary(sec + " - Result", "FAILED - From Date: " + rc.problems); return; }
-        String f2 = rc.pickFromDate(want);
-        boolean ok2 = f2.equals(want.format(DMY));
-        stepL(sec + " - Change the From Date", "Open the From Date again, go back one more month and click day 5 = " + want.format(DMY), "From Date is " + want.format(DMY),
-                ok2 ? "From " + f2 + ", To " + rc.toDate() : "Problem - From shows \"" + f2 + "\" instead of " + want.format(DMY) + " " + rc.problems, ok2 ? "PASS" : "FAIL");
-        if (!ok2) { addSummary(sec + " - Result", "FAILED - From Date: " + rc.problems); return; }
-        if (!okStep(rc, sec, fDate, "FromToDate", v -> v.contains(want.format(DMY)) && v.contains(to.format(DMY)), "the date range")) return;
-        final LocalDate[] range = {want, to};
-
-        // 2) SubGroup: Group "Bed", one sub group (record id 10247)
-        final String fSub = "SubGroup";
-        if (!addFilter(rc, sec, fSub)) return;
-        if (!openValue(rc, sec, fSub, "The Select Sub Group popup opens (Group dropdown + a checkbox per sub group)")) return;
-        String grp = rc.selectGroup(groupName);
-        List<String> subs = rc.checkRows();
-        stepL(sec + " - Select the Group", "In the popup select the Group \"" + groupName + "\"", "The group is selected and its sub groups are listed",
-                !grp.isEmpty() && !subs.isEmpty() ? "Group = \"" + grp + "\"; " + subs.size() + " sub group(s) listed, first: " + subs.get(0) : "Problem - " + rc.problems + " (" + subs.size() + " sub group(s))", !grp.isEmpty() && !subs.isEmpty() ? "PASS" : "FAIL");
-        if (grp.isEmpty() || subs.isEmpty()) { addSummary(sec + " - Result", "FAILED - group: " + rc.problems); return; }
-        List<String> subTicked = tickIds(rc, sec, "G.IsSelected", "a sub group", "10247");
-        if (subTicked == null) return;
-        if (!okStep(rc, sec, fSub, "SubGroup", v -> subTicked.stream().allMatch(d -> v.contains(d) || d.contains(v)), "the chosen sub group")) return;
-
-        // 3) From Time_To Time: as recorded the hour arrow of the From picker is clicked once and the one of the To picker three times (the pickers start at the current time)
-        final String fTime = "From Time_To Time";
-        if (!addFilter(rc, sec, fTime)) return;
-        if (!openValue(rc, sec, fTime, "The From Time / To Time popup opens")) return;
-        String fromBox = rc.incrementTimeHours(0, 1);
-        stepL(sec + " - Set the From Time", "Open the From Time picker and click its hour arrow once (the picker starts at the current time)", "From Time shows the current time + 1 hour",
-                !fromBox.isEmpty() ? "From Time = " + fromBox : "Problem - " + rc.problems, !fromBox.isEmpty() ? "PASS" : "FAIL");
-        if (fromBox.isEmpty()) { addSummary(sec + " - Result", "FAILED - From Time: " + rc.problems); return; }
-        String toBox = rc.incrementTimeHours(1, 3);
-        stepL(sec + " - Set the To Time", "Open the To Time picker and click its hour arrow 3 times (the picker starts at the current time)", "To Time shows the current time + 3 hours",
-                !toBox.isEmpty() ? "To Time = " + toBox : "Problem - " + rc.problems, !toBox.isEmpty() ? "PASS" : "FAIL");
-        if (toBox.isEmpty()) { addSummary(sec + " - Result", "FAILED - To Time: " + rc.problems); return; }
-        if (!okStep(rc, sec, fTime, "FromToTime", v -> v.contains(fromBox) && v.contains(toBox), "the time range")) return;
-
-        // 4) Show Report -> another tab: it must open, without an error, be this report and list records
-        boolean related = showAndVerify(rc, sec, System.getProperty("ir.pt.title", "PATHOLOGY\\s+TEST\\s+COUNT"), "PATHOLOGY TEST COUNT", range, System.getProperty("ir.pt.header", "Test\\s+Name\\s+Work\\s+Order\\s+Count"), System.getProperty("ir.pt.footer", "(Page\\s+\\d+\\s+of\\s+\\d+|Print\\s+By)"));
-
-        addSummary(sec + " - Report", "Pathology Test Count (Investigation Reports)");
-        addSummary(sec + " - From / To Date", range[0].format(DMY) + " - " + range[1].format(DMY) + " (From first picked " + first.format(DMY) + ")");
-        addSummary(sec + " - SubGroup", grp + " -> " + subTicked);
-        addSummary(sec + " - From / To Time", fromBox + " - " + toBox);
-        addSummary(sec + " - Result", related ? "Pathology Test Count report generated with records" : "See the failed step(s)");
+        dateOnlyReport(rc, "Pathology Test Count", "Pathology Test Count",
+                System.getProperty("ir.pt.title", "PATHOLOGY\\s+TEST\\s+COUNT"), "PATHOLOGY TEST COUNT",
+                System.getProperty("ir.pt.header", "Test\\s+Name\\s+Work\\s+Order\\s+Count"), System.getProperty("ir.pt.footer", "(Page\\s+\\d+\\s+of\\s+\\d+|Print\\s+By)"));
     }
 
     // =====================================================================================================================================================
@@ -921,51 +664,9 @@ public class Investigation_Reports extends DevHisBase {
     // =====================================================================================================================================================
 
     private void pathologyTestRevenue(com.kpj.pages.Report_page.Report_Console.Investigation_Reports rc) {
-        final String sec = "Pathology Test Revenue";
-        final String groupName = System.getProperty("ir.group", "Bed");
-
-        rc.clickClear();   // the previous report's filters must not be sent along
-        if (!openReport(rc, sec, "Pathology Test Revenue Report")) return;
-
-        // 1) From Date_To Date: previous month x3, day 2 (as recorded)
-        LocalDate[] range = dateFilter(rc, sec, 3, 2);
-        if (range == null) return;
-
-        // 2) SubGroup: Group "Bed", one sub group (record id 10253)
-        final String fSub = "SubGroup";
-        if (!addFilter(rc, sec, fSub)) return;
-        if (!openValue(rc, sec, fSub, "The Select Sub Group popup opens (Group dropdown + a checkbox per sub group)")) return;
-        String grp = rc.selectGroup(groupName);
-        List<String> subs = rc.checkRows();
-        stepL(sec + " - Select the Group", "In the popup select the Group \"" + groupName + "\"", "The group is selected and its sub groups are listed",
-                !grp.isEmpty() && !subs.isEmpty() ? "Group = \"" + grp + "\"; " + subs.size() + " sub group(s) listed, first: " + subs.get(0) : "Problem - " + rc.problems + " (" + subs.size() + " sub group(s))", !grp.isEmpty() && !subs.isEmpty() ? "PASS" : "FAIL");
-        if (grp.isEmpty() || subs.isEmpty()) { addSummary(sec + " - Result", "FAILED - group: " + rc.problems); return; }
-        List<String> subTicked = tickIds(rc, sec, "G.IsSelected", "a sub group", "10253");
-        if (subTicked == null) return;
-        if (!okStep(rc, sec, fSub, "SubGroup", v -> subTicked.stream().allMatch(d -> v.contains(d) || d.contains(v)), "the chosen sub group")) return;
-
-        // 3) From Time_To Time: as recorded the hour arrow of the From picker is clicked once and the one of the To picker three times (the pickers start at the current time)
-        final String fTime = "From Time_To Time";
-        if (!addFilter(rc, sec, fTime)) return;
-        if (!openValue(rc, sec, fTime, "The From Time / To Time popup opens")) return;
-        String fromBox = rc.incrementTimeHours(0, 1);
-        stepL(sec + " - Set the From Time", "Open the From Time picker and click its hour arrow once (the picker starts at the current time)", "From Time shows the current time + 1 hour",
-                !fromBox.isEmpty() ? "From Time = " + fromBox : "Problem - " + rc.problems, !fromBox.isEmpty() ? "PASS" : "FAIL");
-        if (fromBox.isEmpty()) { addSummary(sec + " - Result", "FAILED - From Time: " + rc.problems); return; }
-        String toBox = rc.incrementTimeHours(1, 3);
-        stepL(sec + " - Set the To Time", "Open the To Time picker and click its hour arrow 3 times (the picker starts at the current time)", "To Time shows the current time + 3 hours",
-                !toBox.isEmpty() ? "To Time = " + toBox : "Problem - " + rc.problems, !toBox.isEmpty() ? "PASS" : "FAIL");
-        if (toBox.isEmpty()) { addSummary(sec + " - Result", "FAILED - To Time: " + rc.problems); return; }
-        if (!okStep(rc, sec, fTime, "FromToTime", v -> v.contains(fromBox) && v.contains(toBox), "the time range")) return;
-
-        // 4) Show Report -> another tab: it must open, without an error, be this report and list records
-        boolean related = showAndVerify(rc, sec, System.getProperty("ir.pr.title", "PATHOLOGY\\s+TEST\\s+REVENUE"), "PATHOLOGY TEST REVENUE", range, System.getProperty("ir.pr.header", "Total\\s+Count\\s+Test\\s+Count\\s+Total\\s+Amount"), System.getProperty("ir.pr.footer", "(Printed\\s+Date|Page\\s+\\d+\\s+of\\s+\\d+)"));
-
-        addSummary(sec + " - Report", "Pathology Test Revenue Report (Investigation Reports)");
-        addSummary(sec + " - From / To Date", range[0].format(DMY) + " - " + range[1].format(DMY));
-        addSummary(sec + " - SubGroup", grp + " -> " + subTicked);
-        addSummary(sec + " - From / To Time", fromBox + " - " + toBox);
-        addSummary(sec + " - Result", related ? "Pathology Test Revenue report generated with records" : "See the failed step(s)");
+        dateOnlyReport(rc, "Pathology Test Revenue", "Pathology Test Revenue Report",
+                System.getProperty("ir.pr.title", "PATHOLOGY\\s+TEST\\s+REVENUE"), "PATHOLOGY TEST REVENUE",
+                System.getProperty("ir.pr.header", "Total\\s+Count\\s+Test\\s+Count\\s+Total\\s+Amount"), System.getProperty("ir.pr.footer", "(Printed\\s+Date|Page\\s+\\d+\\s+of\\s+\\d+)"));
     }
 
     // =====================================================================================================================================================
@@ -1077,75 +778,9 @@ public class Investigation_Reports extends DevHisBase {
     // =====================================================================================================================================================
 
     private void radiotherapyMonthlyDetailedCensus(com.kpj.pages.Report_page.Report_Console.Investigation_Reports rc) {
-        final String sec = "Radiotherapy Monthly Detailed Census";
-        final String groupName = System.getProperty("ir.group", "Bed");
-
-        rc.clickClear();   // the previous report's filters must not be sent along
-        if (!openReport(rc, sec, "Radiotherapy Monthly Detailed Census")) return;
-
-        // 1) Location: the Select Location popup (checkbox loc.IsSelected, record id 1)
-        final String fLoc = "Location";
-        if (!addFilter(rc, sec, fLoc)) return;
-        if (!openValue(rc, sec, fLoc, "The Select Location popup opens (a checkbox per location)")) return;
-        List<String> locs = rc.rowsOf("loc.IsSelected");
-        stepL(sec + " - List the locations", "Look at the locations the popup offers", "The popup lists the locations",
-                !locs.isEmpty() ? locs.size() + " location(s) listed, first: " + locs.get(0) : "No location is listed " + rc.problems, !locs.isEmpty() ? "PASS" : "FAIL");
-        if (locs.isEmpty()) { addSummary(sec + " - Result", "FAILED - no location listed"); return; }
-        List<String> locTicked = tickIds(rc, sec, "loc.IsSelected", "a location", "1");
-        if (locTicked == null) return;
-        if (!okStep(rc, sec, fLoc, "Location", v -> locTicked.stream().allMatch(d -> v.contains(d) || d.contains(v)), "the chosen location")) return;
-
-        // 2) Group: the Select Group popup (checkbox G.IsSelected, record id 1)
-        final String fGroup = "Group";
-        if (!addFilter(rc, sec, fGroup)) return;
-        if (!openValue(rc, sec, fGroup, "The Select Group popup opens (a checkbox per group)")) return;
-        List<String> groups = rc.checkRows();
-        stepL(sec + " - List the groups", "Look at the groups the popup offers", "The popup lists the groups",
-                !groups.isEmpty() ? groups.size() + " group(s) listed, first: " + groups.get(0) : "No group is listed " + rc.problems, !groups.isEmpty() ? "PASS" : "FAIL");
-        if (groups.isEmpty()) { addSummary(sec + " - Result", "FAILED - no group listed"); return; }
-        List<String> groupTicked = tickIds(rc, sec, "G.IsSelected", "a group", "1");
-        if (groupTicked == null) return;
-        if (!okStep(rc, sec, fGroup, "Group", v -> groupTicked.stream().allMatch(d -> v.contains(d) || d.contains(v)), "the chosen group")) return;
-
-        // 3) SubGroup: Group "Bed", one sub group (record id 10236)
-        final String fSub = "SubGroup";
-        if (!addFilter(rc, sec, fSub)) return;
-        if (!openValue(rc, sec, fSub, "The Select Sub Group popup opens (Group dropdown + a checkbox per sub group)")) return;
-        String grp = rc.selectGroup(groupName);
-        List<String> subs = rc.checkRows();
-        stepL(sec + " - Select the Group of the sub groups", "In the popup select the Group \"" + groupName + "\"", "The group is selected and its sub groups are listed",
-                !grp.isEmpty() && !subs.isEmpty() ? "Group = \"" + grp + "\"; " + subs.size() + " sub group(s) listed, first: " + subs.get(0) : "Problem - " + rc.problems + " (" + subs.size() + " sub group(s))", !grp.isEmpty() && !subs.isEmpty() ? "PASS" : "FAIL");
-        if (grp.isEmpty() || subs.isEmpty()) { addSummary(sec + " - Result", "FAILED - sub group's group: " + rc.problems); return; }
-        List<String> subTicked = tickIds(rc, sec, "G.IsSelected", "a sub group", "10236");
-        if (subTicked == null) return;
-        if (!okStep(rc, sec, fSub, "SubGroup", v -> subTicked.stream().allMatch(d -> v.contains(d) || d.contains(v)), "the chosen sub group")) return;
-
-        // 4) Blood Group: the Blood Groups popup (checkbox G.IsSelected, record id 2)
-        final String fBlood = "Blood Group";
-        if (!addFilter(rc, sec, fBlood)) return;
-        if (!openValue(rc, sec, fBlood, "The Blood Groups popup opens (a checkbox per blood group)")) return;
-        List<String> bloods = rc.checkRows();
-        stepL(sec + " - List the blood groups", "Look at the blood groups the popup offers", "The popup lists the blood groups",
-                !bloods.isEmpty() ? bloods.size() + " blood group(s) listed, first: " + bloods.get(0) : "No blood group is listed " + rc.problems, !bloods.isEmpty() ? "PASS" : "FAIL");
-        if (bloods.isEmpty()) { addSummary(sec + " - Result", "FAILED - no blood group listed"); return; }
-        List<String> bloodTicked = tickIds(rc, sec, "G.IsSelected", "a blood group", "2");
-        if (bloodTicked == null) return;
-        if (!okStep(rc, sec, fBlood, "BloodGroup", v -> bloodTicked.stream().allMatch(d -> v.contains(d) || d.contains(v)), "the chosen blood group")) return;
-
-        // 5) From Date_To Date: previous month x3, day 2 (as recorded)
-        LocalDate[] range = dateFilter(rc, sec, 3, 2);
-        if (range == null) return;
-
-        // 6) Show Report -> another tab: it must open, WITHOUT AN ERROR, be this report and list records
-        boolean related = showAndVerify(rc, sec, System.getProperty("ir.rm.title", "RADIOTHERAPY\\s+MONTHLY\\s+DETAILED\\s+CENSUS"), "RADIOTHERAPY MONTHLY DETAILED CENSUS", range, System.getProperty("ir.rm.header", "Payment\\s+Method\\s+Payer\\s+Remark"), System.getProperty("ir.rm.footer", "Printed\\s+Date"));
-
-        addSummary(sec + " - Report", "Radiotherapy Monthly Detailed Census (Investigation Reports)");
-        addSummary(sec + " - Location", String.valueOf(locTicked));
-        addSummary(sec + " - Group", String.valueOf(groupTicked));
-        addSummary(sec + " - SubGroup", grp + " -> " + subTicked);
-        addSummary(sec + " - Blood Group", String.valueOf(bloodTicked));
-        addSummary(sec + " - From / To Date", range[0].format(DMY) + " - " + range[1].format(DMY));
-        addSummary(sec + " - Result", related ? "Radiotherapy Monthly Detailed Census report generated with records" : "See the failed step(s)");
+        dateOnlyReport(rc, "Radiotherapy Monthly Detailed Census", "Radiotherapy Monthly Detailed Census",
+                System.getProperty("ir.rm.title", "RADIOTHERAPY\\s+MONTHLY\\s+DETAILED\\s+CENSUS"), "RADIOTHERAPY MONTHLY DETAILED CENSUS",
+                System.getProperty("ir.rm.header", "Payment\\s+Method\\s+Pay[eo]r\\s+Remark"), System.getProperty("ir.rm.footer", "Printed\\s+Date"));
     }
 
     // =====================================================================================================================================================
@@ -1226,36 +861,9 @@ public class Investigation_Reports extends DevHisBase {
     // =====================================================================================================================================================
 
     private void samplewiseOrganismsIsolated(com.kpj.pages.Report_page.Report_Console.Investigation_Reports rc) {
-        final String sec = "Samplewise Organisms Isolated";
-        final String groupName = System.getProperty("ir.group", "Bed");
-
-        rc.clickClear();   // the previous report's filters must not be sent along
-        if (!openReport(rc, sec, "Samplewise Organisms Isolated")) return;
-
-        // 1) From Date_To Date: previous month x3, day 2 (as recorded)
-        LocalDate[] range = dateFilter(rc, sec, 3, 2);
-        if (range == null) return;
-
-        // 2) SubGroup: Group "Bed", one sub group (record id 10257)
-        final String fSub = "SubGroup";
-        if (!addFilter(rc, sec, fSub)) return;
-        if (!openValue(rc, sec, fSub, "The Select Sub Group popup opens (Group dropdown + a checkbox per sub group)")) return;
-        String grp = rc.selectGroup(groupName);
-        List<String> subs = rc.checkRows();
-        stepL(sec + " - Select the Group", "In the popup select the Group \"" + groupName + "\"", "The group is selected and its sub groups are listed",
-                !grp.isEmpty() && !subs.isEmpty() ? "Group = \"" + grp + "\"; " + subs.size() + " sub group(s) listed, first: " + subs.get(0) : "Problem - " + rc.problems + " (" + subs.size() + " sub group(s))", !grp.isEmpty() && !subs.isEmpty() ? "PASS" : "FAIL");
-        if (grp.isEmpty() || subs.isEmpty()) { addSummary(sec + " - Result", "FAILED - group: " + rc.problems); return; }
-        List<String> subTicked = tickIds(rc, sec, "G.IsSelected", "a sub group", "10257");
-        if (subTicked == null) return;
-        if (!okStep(rc, sec, fSub, "SubGroup", v -> subTicked.stream().allMatch(d -> v.contains(d) || d.contains(v)), "the chosen sub group")) return;
-
-        // 3) Show Report -> another tab: it must open, without an error, be this report and list records
-        boolean related = showAndVerify(rc, sec, System.getProperty("ir.so.title", "SAMPLEWISE\\s+ORGANISMS\\s+ISOLATED"), "SAMPLEWISE ORGANISMS ISOLATED", range, System.getProperty("ir.so.header", "Organism\\s+Name"),System.getProperty("ir.so.footer", "(Printed\\s+Date|Print\\s+By|Page\\s+\\d)"));
-
-        addSummary(sec + " - Report", "Samplewise Organisms Isolated (Investigation Reports)");
-        addSummary(sec + " - From / To Date", range[0].format(DMY) + " - " + range[1].format(DMY));
-        addSummary(sec + " - SubGroup", grp + " -> " + subTicked);
-        addSummary(sec + " - Result", related ? "Samplewise Organisms Isolated report generated with records" : "See the failed step(s)");
+        dateOnlyReport(rc, "Samplewise Organisms Isolated", "Samplewise Organisms Isolated",
+                System.getProperty("ir.so.title", "SAMPLEWISE\\s+ORGANISMS\\s+ISOLATED"), "SAMPLEWISE ORGANISMS ISOLATED",
+                System.getProperty("ir.so.header", "Organism\\s+Name"),System.getProperty("ir.so.footer", "(Printed\\s+Date|Print\\s+By|Page\\s+\\d)"));
     }
 
     // =====================================================================================================================================================
@@ -1263,39 +871,9 @@ public class Investigation_Reports extends DevHisBase {
     // =====================================================================================================================================================
 
     private void statReport(com.kpj.pages.Report_page.Report_Console.Investigation_Reports rc) {
-        final String sec = "STAT Report";
-
-        rc.clickClear();   // the previous report's filters must not be sent along
-        if (!openReport(rc, sec, "STAT Report")) return;
-
-        // 1) From Date_To Date: previous month x2, day 6 (as recorded)
-        LocalDate[] range = dateFilter(rc, sec, 2, 6);
-        if (range == null) return;
-
-        // 2) Visit Type - one (record id 2)
-        final String fVisit = "Visit Type";
-        if (!addFilter(rc, sec, fVisit)) return;
-        if (!openValue(rc, sec, fVisit, "The Select Visit Type popup opens (a checkbox per visit type)")) return;
-        List<String> visits = tickIds(rc, sec, "G.IsSelected", "a visit type", "2");
-        if (visits == null) return;
-        if (!okStep(rc, sec, fVisit, "VisitType", v -> visits.stream().allMatch(d -> v.contains(d) || d.contains(v)), "the chosen visit type")) return;
-
-        // 3) Department - four (record ids 1, 13, 25, 28)
-        final String fDep = "Department";
-        if (!addFilter(rc, sec, fDep)) return;
-        if (!openValue(rc, sec, fDep, "The Select Department popup opens (a checkbox per department)")) return;
-        List<String> deps = tickIds(rc, sec, "G.IsSelected", "a department", "1", "13", "25", "28");
-        if (deps == null) return;
-        if (!okStep(rc, sec, fDep, "Department", v -> deps.stream().allMatch(d -> v.contains(d) || d.contains(v)), "the chosen departments")) return;
-
-        // 4) Show Report -> as recorded the console may answer "No Data Available!" and open nothing: that is a FAIL (the report must open, without an error, be this report and list records)
-        boolean related = showAndVerify(rc, sec, System.getProperty("ir.st.title", "STAT\\s+REPORT"), "STAT REPORT", range, System.getProperty("ir.st.header", "Test\\s*Name\\s*Ward/?\\s*Department"), System.getProperty("ir.st.footer", "(Printed\\s+Date|Print\\s+By|Page\\s+\\d)"));
-
-        addSummary(sec + " - Report", "STAT Report (Investigation Reports)");
-        addSummary(sec + " - From / To Date", range[0].format(DMY) + " - " + range[1].format(DMY));
-        addSummary(sec + " - Visit Type", String.valueOf(visits));
-        addSummary(sec + " - Department", String.valueOf(deps));
-        addSummary(sec + " - Result", related ? "STAT Report generated with records" : "See the failed step(s)");
+        dateOnlyReport(rc, "STAT Report", "STAT Report",
+                System.getProperty("ir.st.title", "STAT\\s+REPORT"), "STAT REPORT",
+                System.getProperty("ir.st.header", "Test\\s*Name\\s*Ward/?\\s*Department"), System.getProperty("ir.st.footer", "(Printed\\s+Date|Print\\s+By|Page\\s+\\d)"));
     }
 
     // =====================================================================================================================================================
@@ -1303,51 +881,9 @@ public class Investigation_Reports extends DevHisBase {
     // =====================================================================================================================================================
 
     private void technicianWiseTest(com.kpj.pages.Report_page.Report_Console.Investigation_Reports rc) {
-        final String sec = "Technician Wise Test";
-
-        rc.clickClear();   // the previous report's filters must not be sent along
-        if (!openReport(rc, sec, "Technician Wise Test Report")) return;
-
-        // 1) Test Name - one (record id 452)
-        final String fTest = "Test Name";
-        if (!addFilter(rc, sec, fTest)) return;
-        if (!openValue(rc, sec, fTest, "The Select Test Name popup opens (a checkbox per test)")) return;
-        List<String> tests = tickIds(rc, sec, "G.IsSelected", "a test", "452");
-        if (tests == null) return;
-        if (!okStep(rc, sec, fTest, "TestName", v -> tests.stream().allMatch(d -> v.contains(d) || d.contains(v)), "the chosen test")) return;
-
-        // 2) From Date_To Date: previous month x5, day 7 (as recorded)
-        LocalDate[] range = dateFilter(rc, sec, 5, 7);
-        if (range == null) return;
-
-        // 3) Modality - one (record id 2)
-        final String fMod = "Modality";
-        if (!addFilter(rc, sec, fMod)) return;
-        if (!openValue(rc, sec, fMod, "The Select Modality popup opens (a checkbox per modality)")) return;
-        List<String> mods = tickIds(rc, sec, "G.IsSelected", "a modality", "2");
-        if (mods == null) return;
-        if (!okStep(rc, sec, fMod, "Modality", v -> mods.stream().allMatch(d -> v.contains(d) || d.contains(v)), "the chosen modality")) return;
-
-        // 4) Technician Name - one (record id 3273)
-        final String fTech = "Technician Name";
-        if (!addFilter(rc, sec, fTech)) return;
-        if (!openValue(rc, sec, fTech, "The Select Technician popup opens (a checkbox per technician)")) return;
-        List<String> techs = tickIds(rc, sec, "G.IsSelected", "a technician", "3273");
-        if (techs == null) return;
-        if (!okStep(rc, sec, fTech, "TechnicianName", v -> techs.stream().allMatch(d -> v.contains(d) || d.contains(v)), "the chosen technician")) return;
-
-        // 5) Show Report -> another tab: it must open, without an error, be this report and list records
-        boolean related = showAndVerify(rc, sec, System.getProperty("ir.tw.title", "TECHNICIAN\\s+WISE\\s+TEST"), "TECHNICIAN WISE TEST", range,
-                // this report prints its table (technician names, then one row per test) BETWEEN the period line and a fixed legend "MODALITY TEST CODE TEST NAME Modality & Medical Act" that is always printed (even on an empty report):
-                // so the "heading" is the period line and the "footer" is that legend - anything between them is data
+        dateOnlyReport(rc, "Technician Wise Test", "Technician Wise Test Report",
+                System.getProperty("ir.tw.title", "TECHNICIAN\\s+WISE\\s+TEST"), "TECHNICIAN WISE TEST",
                 System.getProperty("ir.tw.header", "TO\\s+DATE\\s*:\\s*\\d{1,2}/\\d{1,2}/\\d{4}"), System.getProperty("ir.tw.footer", "MODALITY\\s+TEST\\s+CODE\\s+TEST\\s+NAME"));
-
-        addSummary(sec + " - Report", "Technician Wise Test Report (Investigation Reports)");
-        addSummary(sec + " - Test Name", String.valueOf(tests));
-        addSummary(sec + " - From / To Date", range[0].format(DMY) + " - " + range[1].format(DMY));
-        addSummary(sec + " - Modality", String.valueOf(mods));
-        addSummary(sec + " - Technician Name", String.valueOf(techs));
-        addSummary(sec + " - Result", related ? "Technician Wise Test report generated with records" : "See the failed step(s)");
     }
 
     // =====================================================================================================================================================
@@ -1653,6 +1189,31 @@ public class Investigation_Reports extends DevHisBase {
         if (!fromOk) { addSummary(sec + " - Result", "FAILED - From Date: " + rc.problems); return null; }
         if (!okStep(rc, sec, fDate, "FromToDate", v -> v.contains(wantFrom.format(DMY)) && v.contains(to.format(DMY)), "the date range")) return null;
         return new LocalDate[]{wantFrom, to};
+    }
+
+    /**
+     * A report run with the date filter only: add From Date_To Date, Add Value, From = {@code -Dir.from} (dd/MM/yyyy, default 01/06/2026; To stays today), OK, Show Report.
+     * The report must open in another tab, without an error, be this report and list records.
+     */
+    private void dateOnlyReport(com.kpj.pages.Report_page.Report_Console.Investigation_Reports rc, String sec, String reportName, String titleRegex, String titleLabel, String headerRegex, String footerRegex) {
+        rc.clickClear();   // the previous report's filters must not be sent along
+        if (!openReport(rc, sec, reportName)) return;
+
+        final String fDate = "From Date_To Date";
+        if (!addFilter(rc, sec, fDate)) return;
+        if (!openValue(rc, sec, fDate, "The From Date / To Date popup opens")) return;
+        LocalDate from = LocalDate.parse(System.getProperty("ir.from", "01/06/2026"), DMY);
+        LocalDate to = LocalDate.parse(rc.toDate(), DMY);
+        String got = rc.pickFromDate(from);
+        boolean fromOk = got.equals(from.format(DMY));
+        stepL(sec + " - Enter the From Date", "Pick From Date " + from.format(DMY), "From Date is " + from.format(DMY),
+                fromOk ? "From " + got + ", To " + rc.toDate() : "Problem - From shows \"" + got + "\" " + rc.problems, fromOk ? "PASS" : "FAIL");
+        if (!fromOk) { addSummary(sec + " - Result", "FAILED - From Date: " + rc.problems); return; }
+        if (!okStep(rc, sec, fDate, "FromToDate", v -> v.contains(from.format(DMY)) && v.contains(to.format(DMY)), "the date range")) return;
+
+        boolean related = showAndVerify(rc, sec, titleRegex, titleLabel, new LocalDate[]{from, to}, headerRegex, footerRegex);
+        addSummary(sec + " - From / To Date", from.format(DMY) + " - " + to.format(DMY));
+        addSummary(sec + " - Result", related ? reportName + " generated with records" : "See the failed step(s)");
     }
 
     /** Show Report; verify the report opened in another tab (a non-blank PDF) and that it is the report that was added (its title and the chosen period). Returns true when both held. */

@@ -50,6 +50,8 @@ public class Master_Report extends Investigation_Reports {
         public boolean looksLikeHtml;
         /** The file is a zip container (an .xlsx / .zip), not text. */
         public boolean looksLikeZip;
+        /** The report came as an Excel file (.xlsx, since build 2026.12) and its table was read into {@link #text} as CSV. */
+        public boolean fromExcel;
         public String diagnostics = "";
         /** When nothing was downloaded: what the screen said instead (e.g. the "No Data Available!" toast). */
         public String errorText = "";
@@ -203,7 +205,8 @@ public class Master_Report extends Investigation_Reports {
             Path target = dir.resolve(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) + "_" + (r.filename.isEmpty() ? "report" : r.filename).replaceAll("[^A-Za-z0-9._-]", "_"));
             byte[] data;
             String failure;
-            if (patientDataMode) {
+            final boolean excel = r.filename.toLowerCase().endsWith(".xlsx");
+            if (patientDataMode || excel) {
                 // PATIENT DATA: the raw download is never written to disk - it is read from Playwright's temporary copy, which is deleted at once; only the masked text is saved (below)
                 try (java.io.InputStream in = d.createReadStream()) { data = in == null ? new byte[0] : in.readAllBytes(); }
                 failure = d.failure();
@@ -217,7 +220,18 @@ public class Master_Report extends Investigation_Reports {
             r.failure = failure == null ? "" : failure;
             r.bytes = data.length;
             r.looksLikeZip = data.length > 3 && data[0] == 'P' && data[1] == 'K';
-            if (!r.looksLikeZip) {
+            if (r.looksLikeZip) {
+                // EXCEL: read in memory; the raw file is never written to disk (it can hold passwords / bank numbers) - only its table is saved, as a .csv, and the private columns are hidden in that
+                r.text = excelTableAsCsv(data);
+                r.looksLikeZip = false;
+                r.fromExcel = true;
+                for (String line : r.text.split("\\r?\\n")) if (!line.trim().isEmpty()) r.lines.add(line);
+                target = target.resolveSibling(target.getFileName().toString().replaceAll("(?i)\\.xlsx$", "") + ".csv");
+                if (!patientDataMode) {
+                    Files.write(target, ("\uFEFF" + r.text).getBytes(StandardCharsets.UTF_8));
+                    r.savedTo = target.toAbsolutePath().toString();
+                }
+            } else {
                 String t = new String(data, StandardCharsets.UTF_8);
                 if (t.startsWith("﻿")) t = t.substring(1);
                 r.text = t;
@@ -239,14 +253,89 @@ public class Master_Report extends Investigation_Reports {
                     r.savedTo = target.toAbsolutePath().toString();
                 }
             }
-            r.diagnostics = "downloaded \"" + r.filename + "\" (" + r.bytes + " bytes, " + (r.looksLikeZip ? "a zip container, not a CSV" : r.lines.size() + " non-blank line(s)") + ") about " + secondsToDownload + " s after Show Report, from " + r.url
+            r.diagnostics = "downloaded \"" + r.filename + "\" (" + r.bytes + " bytes, " + (r.fromExcel ? "Excel file, its table has " + r.lines.size() + " line(s) including the header" : r.lines.size() + " non-blank line(s)") + ") about " + secondsToDownload + " s after Show Report, from " + r.url
                     + (r.failure.isEmpty() ? "" : " - the download FAILED: " + r.failure);
         } catch (Exception e) {
-            if (patientDataMode) { r.text = ""; r.lines = new ArrayList<>(); r.savedTo = ""; r.hidden = new ArrayList<>(); }   // fail closed: no patient data is kept
+            if (patientDataMode || r.looksLikeZip) { r.text = ""; r.lines = new ArrayList<>(); r.savedTo = ""; r.hidden = new ArrayList<>(); }   // fail closed: no patient data is kept
             r.diagnostics = "a file \"" + r.filename + "\" was downloaded but could not be saved / read: " + String.valueOf(e.getMessage()).split("\n")[0];
             r.failure = r.failure.isEmpty() ? "could not be saved" : r.failure;
         }
         return r;
+    }
+
+    // ---- Excel ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+    /**
+     * The report table of an exported .xlsx as CSV text: its column-header row and the records under it. Left out: the letterhead, title and "Location :" lines above the header and the "Printed By" / "Printed Date" lines below
+     * the records, so a report without records is only a header line. The header is the last frozen row of the sheet (pane ySplit), else the first row with two or more filled cells. The Master Data Audit Trail
+     * (header "Sr No") keeps its title line and the lines after it, as its CSV had.
+     */
+    static String excelTableAsCsv(byte[] xlsx) throws Exception {
+        javax.xml.stream.XMLInputFactory f = javax.xml.stream.XMLInputFactory.newInstance();
+        f.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, false);
+        f.setProperty(javax.xml.stream.XMLInputFactory.IS_COALESCING, true);
+        List<String> shared = new ArrayList<>();
+        try (java.io.InputStream in = zipEntry(xlsx, "xl/sharedStrings.xml")) {
+            if (in != null) {
+                StringBuilder t = new StringBuilder();
+                for (javax.xml.stream.XMLStreamReader x = f.createXMLStreamReader(in, "UTF-8"); x.hasNext(); ) {
+                    int e = x.next();
+                    if (e == 1 && x.getLocalName().equals("si")) t.setLength(0);
+                    else if (e == 1 && x.getLocalName().equals("t")) t.append(x.getElementText());
+                    else if (e == 2 && x.getLocalName().equals("si")) shared.add(t.toString());
+                }
+            }
+        }
+        int frozen = 0, rowNo = 0, column = 0;
+        String type = "";
+        StringBuilder value = new StringBuilder();
+        List<String> row = new ArrayList<>();
+        List<List<String>> above = new ArrayList<>(), table = new ArrayList<>();   // above = the filled rows before the header
+        int width = 0;
+        try (java.io.InputStream in = zipEntry(xlsx, "xl/worksheets/sheet1.xml")) {
+            if (in == null) throw new java.io.IOException("the Excel file has no sheet1");
+            for (javax.xml.stream.XMLStreamReader x = f.createXMLStreamReader(in, "UTF-8"); x.hasNext(); ) {
+                int e = x.next();
+                if (e == 1) {
+                    String n = x.getLocalName();
+                    if (n.equals("pane") && x.getAttributeValue(null, "ySplit") != null) frozen = (int) Double.parseDouble(x.getAttributeValue(null, "ySplit"));
+                    else if (n.equals("row")) { rowNo = x.getAttributeValue(null, "r") == null ? rowNo + 1 : Integer.parseInt(x.getAttributeValue(null, "r")); row = new ArrayList<>(); column = 0; }
+                    else if (n.equals("c")) {
+                        String ref = x.getAttributeValue(null, "r");
+                        if (ref != null) { column = 0; for (char ch : ref.toCharArray()) if (Character.isLetter(ch)) column = column * 26 + (Character.toUpperCase(ch) - 'A' + 1); } else column++;
+                        type = String.valueOf(x.getAttributeValue(null, "t"));
+                        value.setLength(0);
+                    } else if (n.equals("t") || n.equals("v")) value.append(x.getElementText());
+                } else if (e == 2 && x.getLocalName().equals("c")) {
+                    String v = type.equals("s") && value.length() > 0 ? shared.get(Integer.parseInt(value.toString().trim())) : value.toString();
+                    if (!v.trim().isEmpty()) { while (row.size() < column) row.add(""); row.set(column - 1, v); }
+                } else if (e == 2 && x.getLocalName().equals("row")) {
+                    final long filled = row.stream().filter(v -> !v.trim().isEmpty()).count();
+                    if (filled == 0) continue;
+                    if (table.isEmpty()) {
+                        if (frozen > 0 ? rowNo == frozen : filled >= 2) { width = row.size(); table.add(row); } else above.add(row);
+                        continue;
+                    }
+                    final String only = filled == 1 ? String.join("", row).trim().toLowerCase() : "";
+                    if (only.startsWith("printed by") || only.startsWith("printed date") || only.matches("no (data|records?)\\b.*")) continue;   // not a record
+                    while (row.size() < width) row.add("");
+                    table.add(row);
+                }
+            }
+        }
+        StringBuilder out = new StringBuilder();
+        if (!table.isEmpty() && table.get(0).get(0).trim().equalsIgnoreCase("Sr No")) {
+            boolean title = false;
+            for (List<String> a : above) { title |= String.join(" ", a).toLowerCase().contains("audit trail"); if (title) csvLine(out, a); }
+        }
+        for (List<String> t : table) csvLine(out, t);
+        return out.toString();
+    }
+
+    private static java.io.InputStream zipEntry(byte[] zip, String name) throws java.io.IOException {
+        java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(zip));
+        for (java.util.zip.ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) if (e.getName().equals(name)) return z;
+        return null;
     }
 
     // ---- private data -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------

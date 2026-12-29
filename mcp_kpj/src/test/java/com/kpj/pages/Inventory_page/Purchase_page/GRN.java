@@ -88,7 +88,8 @@ public class GRN extends BasePage {
     public boolean onList() { return page.url().toLowerCase().matches(".*#/grnlist/?$"); }
     public boolean onForm() { return page.url().toLowerCase().contains("add-grn"); }
 
-    /** Click <b>New</b> ({@code AddGRN()}) and wait for the form. */
+    /** Click <b>New</b> ({@code AddG
+     * RN()}) and wait for the form. */
     public boolean clickNew() {
         if (!clickByHandler("AddGRN", null)) return false;
         try {
@@ -216,7 +217,7 @@ public class GRN extends BasePage {
         lastItemName = model("#txtServiceName", "GRNDetails.itemname");
         if (lastItemCode.isEmpty()) problems.add("choosing the suggestion did not fill the item code");
         return lastSuggestion;
-    }
+    } 
 
     /** Enter the quantity and press Enter (focus moves on to FOC). */
     public String enterQuantityAndEnter(String qty) {
@@ -234,6 +235,7 @@ public class GRN extends BasePage {
         if (!"FreeQtyid".equals(focus)) problems.add("Enter did not move focus to FOC (focus is on \"" + focus + "\")");
         return lastQty;
     }
+    
 
     /** Enter the FOC and press Enter in the same field — that adds the line to the List of Items. Returns the grid's row count. */
     public int enterFocAndEnter(String foc) {
