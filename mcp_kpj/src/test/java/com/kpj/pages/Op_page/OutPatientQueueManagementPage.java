@@ -42,13 +42,13 @@ public class OutPatientQueueManagementPage extends ReadOnlyScreen {
         // the queue". The screen opens fine through the sidebar (OP > Outpatient Queue Management) and by changing the hash inside the running app.
         // Already on the screen (a later section): leave via the dashboard first, so the screen starts fresh like the old full navigation did.
         if (onQueueScreen(0)) {
-            try { page.evaluate("() => { location.hash = '#/PatientDashboard'; }"); } catch (Exception ignore) { }
+            try { page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/PatientDashboard'); }"); } catch (Exception ignore) { }
             waitForAngular(2500);
         }
         boolean opened = openViaMenu();
         if (!opened) {
             System.out.println("navigateTo: the sidebar did not open the screen - changing the hash inside the app");
-            try { page.evaluate("() => { location.hash = '#/queueManagement'; }"); } catch (Exception ignore) { }
+            try { page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/queueManagement'); }"); } catch (Exception ignore) { }
             opened = onQueueScreen(40);
         }
         if (!opened) System.out.println("navigateTo: queue page not fully ready in time");
@@ -119,8 +119,9 @@ public class OutPatientQueueManagementPage extends ReadOnlyScreen {
                     + "   try{angular.element(dep).triggerHandler('change');}catch(x){} const $=window.jQuery; if($){try{$(dep).trigger('change');}catch(x){}} }"
                     + " const b=[...document.querySelectorAll('button')].find(x=>/^search$/i.test((x.innerText||'').trim()) && x.offsetParent!==null); if(b) b.click(); }";
 
-    /** Search the queue with a From/To date range (dd/MM/yyyy; toDate may be null). */
+    /** Search the queue with a From/To date range (dd/MM/yyyy; toDate null = today). Since 12-2026 setting From Date also moves To Date to the same day, so To Date is always set after it. */
     public void searchQueue(String fromDate, String toDate) {
+        if (toDate == null) toDate = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
         page.evaluate("(a) => { const [fd, td] = a;"
                 + " const set=(ng,v)=>{ if(v==null) return; const f=document.querySelector(\"input[ng-model='\"+ng+\"']\"); if(!f) return;"
                 + "   const c=angular.element(f).controller('ngModel'); f.value=v; if(c){c.$setViewValue(v);c.$render();} f.dispatchEvent(new Event('change',{bubbles:true})); };"
@@ -344,6 +345,13 @@ public class OutPatientQueueManagementPage extends ReadOnlyScreen {
      * Discharge Type / remark modal. Returns true if it opened. (Modal fields are best-effort — heal
      * the discharge-type/remark ng-models live.)
      */
+    /** Why the button with this handler cannot be used by the signed-in user; "" when it is shown and switched on. */
+    public String notAvailable(String handler) {
+        Object r = page.evaluate("(h) => { const b=[...document.querySelectorAll('button,a')].filter(x=>(x.getAttribute('ng-click')||'').includes(h));"
+                + " if(!b.length) return 'is not on the screen'; const s=b.filter(x=>x.offsetParent!==null); if(!s.length) return 'is not shown'; return s.every(x=>x.disabled) ? 'is switched off' : ''; }", handler);
+        return r == null ? "" : r.toString();
+    }
+
     public boolean clickCloseVisit() {
         page.evaluate("() => { window.__alerts=[];"
                 + " let b=[...document.querySelectorAll('button')].find(x=>/OpenDischargeTypeModal/.test(x.getAttribute('ng-click')||'') && x.offsetParent!==null);"
@@ -708,6 +716,30 @@ public class OutPatientQueueManagementPage extends ReadOnlyScreen {
 
     // ---- Consent / Forms --------------------------------------------------
 
+    /** True when the Forms Details window offers its forms in a drop down (current build) instead of a search box. */
+    private boolean consentDropdown() {
+        return Boolean.TRUE.equals(page.evaluate("() => { const e=document.querySelector('#consent #s2id_ddlQueueConsentForm'); return !!e && e.getBoundingClientRect().width>0; }"));
+    }
+
+    /** Select {@code wanted} (or any form when null) in the Forms drop down; "" when nothing could be selected. */
+    private String pickConsentForm(String wanted) {
+        try {
+            page.waitForFunction("() => { const s=document.querySelector('#ddlQueueConsentForm'); return !!s && s.options.length>1; }", null,
+                    new Page.WaitForFunctionOptions().setTimeout(20000));
+        } catch (Exception e) { System.out.println("pickConsentForm: the Forms list stayed empty"); return ""; }
+        java.util.List<String> names = com.kpj.pages.Select2Pick.names(page, "consent.consentid");
+        if (names.isEmpty()) return "";
+        String name = wanted == null ? names.get(new java.util.Random().nextInt(names.size()))
+                : names.stream().filter(n -> n.equalsIgnoreCase(wanted.trim())).findFirst().orElse("");
+        if (name.isEmpty()) return "";
+        String why = com.kpj.pages.Select2Pick.pick(page, "consent.consentid", name);
+        System.out.println("pickConsentForm: '" + name + "' of " + names.size() + (why.isEmpty() ? " selected" : " - " + why));
+        if (!why.isEmpty()) return "";
+        lastConsentForm = name;
+        waitForAngular(1500);
+        return name;
+    }
+
     /** Click Consent/Forms and wait for the Consent Details modal's search input to be visible. */
     public boolean clickConsentForms() {
         for (int attempt = 1; attempt <= 3; attempt++) {
@@ -729,7 +761,8 @@ public class OutPatientQueueManagementPage extends ReadOnlyScreen {
             catch (Exception e) { System.out.println("clickConsentForms: real click failed - " + e.getMessage()); }
             page.evaluate("() => { const e=document.getElementById('__opConsentBtn'); if(e) e.removeAttribute('id'); }");
             try {
-                page.waitForSelector("#txtConsentSearch",
+                // The Forms box is a drop down now (s2id_ddlQueueConsentForm); older builds had a search box.
+                page.waitForSelector("#txtConsentSearch, #s2id_ddlQueueConsentForm",
                         new Page.WaitForSelectorOptions()
                                 .setState(com.microsoft.playwright.options.WaitForSelectorState.VISIBLE)
                                 .setTimeout(8000));
@@ -750,7 +783,8 @@ public class OutPatientQueueManagementPage extends ReadOnlyScreen {
                 + " ['#consent'].forEach(id=>{ try{ $(id).modal('hide'); }catch(e){} const el=document.querySelector(id); if(el){ el.classList.remove('in'); el.style.display='none'; el.setAttribute('aria-hidden','true'); } });"
                 + " [...document.querySelectorAll('.modal-backdrop')].forEach(b=>b.remove()); document.body.classList.remove('modal-open'); }");
         waitForAngular(400);
-        clickButton("View Consent");
+        // The button's text changed ("View Consent" -> "View Consent/Form"); its handler did not.
+        page.evaluate("() => { const b=[...document.querySelectorAll('button,a')].find(x=>x.offsetParent!==null && /fnViewConsents/.test(x.getAttribute('ng-click')||'')); if(b) b.click(); }");
         // Wait for the View Consent/Forms modal to actually render before searching.
         try {
             page.waitForFunction(
@@ -781,6 +815,7 @@ public class OutPatientQueueManagementPage extends ReadOnlyScreen {
      * @return the chosen form's name, or "" when the list never populated
      */
     public String selectAnyConsentForm() {
+        if (consentDropdown()) return pickConsentForm(null);
         try {
             page.waitForSelector("input[placeholder*='type to search'], input[placeholder*='click to see all']",
                     new Page.WaitForSelectorOptions().setTimeout(15000));
@@ -823,6 +858,12 @@ public class OutPatientQueueManagementPage extends ReadOnlyScreen {
     }
 
     public void searchAndSelectConsentForm(String searchText, String formText) {
+        if (consentDropdown()) {
+            String picked = pickConsentForm(formText);
+            System.out.println("searchAndSelectConsentForm (drop down): " + picked);
+            if (picked.isEmpty()) throw new IllegalStateException("The form '" + formText + "' could not be selected in the Forms list");
+            return;
+        }
         try {
             page.waitForSelector("input[placeholder*='type to search'], input[placeholder*='click to see all']",
                     new Page.WaitForSelectorOptions().setTimeout(15000));
@@ -870,6 +911,14 @@ public class OutPatientQueueManagementPage extends ReadOnlyScreen {
      * form/report in a NEW tab). Returns the chosen form name (or "ERR:…").
      */
     public String selectAnyConsentFormAddSave() {
+        if (consentDropdown()) {
+            String picked = pickConsentForm(null);
+            if (picked.isEmpty()) return "ERR:no form could be selected in the Forms list";
+            waitForAngular(2500);
+            page.locator("#consent button[ng-click='IUDconsentdetail()']").first().click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(10000));
+            waitForAngular(1000);
+            return picked;
+        }
         Object name = page.evaluate("async () => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
                 + " const inp=[...document.querySelectorAll('input')].find(i=>/type to search|click to see all/i.test(i.getAttribute('placeholder')||'')); if(!inp) return 'ERR:no-typeahead';"
                 + " const sc=angular.element(inp).scope(); const list=(sc&&(sc.OPDconsentList||(sc.$parent&&sc.$parent.OPDconsentList)))||[]; if(!list.length) return 'ERR:no-forms';"
@@ -1654,7 +1703,7 @@ public class OutPatientQueueManagementPage extends ReadOnlyScreen {
         Object clicked = page.evaluate("() => { const b=[...document.querySelectorAll('button,a')].find(x=>(x.getAttribute('ng-click')||'').indexOf('BtnAssignTriage')>=0 && x.offsetParent!==null)"
                 + " || [...document.querySelectorAll('button,a')].find(x=>/^\\s*assign triage\\s*$/i.test((x.textContent||'').replace(/\\s+/g,' ').trim()) && x.offsetParent!==null);"
                 + " if(!b) return 'no-button';"
-                + " if(b.disabled){ let sc=null; document.querySelectorAll('*').forEach(el=>{ if(sc)return; try{ const s=angular.element(el).scope(); let x=s; for(let i=0;i<15&&x;i++){ if(typeof x.BtnAssignTriage==='function'){sc=x;break;} x=x.$parent; } }catch(e){} }); if(sc){ try{ sc.$apply(()=>sc.BtnAssignTriage()); }catch(e){} return 'scope'; } return 'disabled'; }"
+                + " if(b.disabled) return 'disabled';"
                 + " b.id='__triageBtn'; return 'tagged'; }");
         String how = String.valueOf(clicked);
         if ("no-button".equals(how)) { System.out.println("clickAssignTriage: 'Assign Triage' button not found"); return false; }

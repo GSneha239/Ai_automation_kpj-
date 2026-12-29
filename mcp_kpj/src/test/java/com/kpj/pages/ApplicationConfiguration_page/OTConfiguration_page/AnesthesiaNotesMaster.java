@@ -84,7 +84,7 @@ public class AnesthesiaNotesMaster extends BasePage {
         }
         if (!onScreen() && !lastRoute.isEmpty()) {
             String hash = lastRoute.startsWith("#") ? lastRoute : "#" + lastRoute;
-            try { page.evaluate("(h) => { window.location.hash = h; }", hash.substring(1)); }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", hash.substring(1)); }
             catch (Exception ignore) { }
             waitForAngular(3000);
             if (!onScreen()) {
@@ -217,6 +217,7 @@ public class AnesthesiaNotesMaster extends BasePage {
         }
         page.evaluate("() => { const e=document.getElementById('__anmAdd'); if(e) e.removeAttribute('id'); }");
         waitForAngular(1500);
+        for (int i = 0; i < 40 && !formOpen(); i++) page.waitForTimeout(500);   // a busy server can take several seconds to draw the form
         lastAdd = formOpen() ? "The form needed Add; it is now open." : "Add did not open a form.";
         return lastAdd;
     }
@@ -251,6 +252,24 @@ public class AnesthesiaNotesMaster extends BasePage {
                 && lastEntry.contains("Code=" + code)
                 && lastEntry.contains("ShortDescription=" + shortDescription);
     }
+
+    public String lastNoteType = "";
+
+    /**
+     * Select the <b>Note Type</b>: Pre, Intra or Post. It is one group of three radio buttons
+     * ({@code ispreintrapost} = 1 / 2 / 3), required by Submit. Clicked for real so Angular takes the value.
+     */
+    public String selectNoteType() {
+        com.microsoft.playwright.Locator radio = page.locator("input[type='radio'][ng-model$='.ispreintrapost']").first();
+        try { radio.click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(6000)); }
+        catch (Exception e) { lastNoteType = "(the Pre / Intra / Post choice is not on this form)"; return lastNoteType; }
+        waitForAngular(400);
+        lastNoteType = radio.isChecked() ? "Pre selected" : "(Pre was clicked but is not selected)";
+        System.out.println("AnesthesiaNotesMaster: note type -> " + lastNoteType);
+        return lastNoteType;
+    }
+
+    public boolean noteTypeSelected() { return lastNoteType != null && lastNoteType.endsWith(" selected") && !lastNoteType.startsWith("("); }
 
     public String lastConfirm = "", lastPopupsSeen = "";
     /** The message was recovered from the observer because it had faded before the poll. */

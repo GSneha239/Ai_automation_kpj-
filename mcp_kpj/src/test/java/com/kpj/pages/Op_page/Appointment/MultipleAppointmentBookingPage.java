@@ -29,7 +29,7 @@ public class MultipleAppointmentBookingPage extends BasePage {
      */
     public void navigateTo(String baseUrl) {
         // Use in-app hash navigation instead of page.goto() to avoid AngularJS SPA reloading issues
-        page.evaluate("() => { window.location.hash = '#/MultipleAppointmentBooking'; }");
+        page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/MultipleAppointmentBooking'); }");
         waitForAngular(3000);
 
         // Fallback: if not rendered, expand OP menu and click
@@ -160,7 +160,7 @@ public class MultipleAppointmentBookingPage extends BasePage {
      * real field by ng-model instead of DOM position.
      */
     public void selectTitleMr() {
-        setSelectByNgModel("PrefixID", "Mister", "Title");
+        setSelectByNgModel("PrefixID", "Mr|Mister", "Title");
         waitForAngular(300);
     }
 
@@ -314,14 +314,14 @@ public class MultipleAppointmentBookingPage extends BasePage {
                     "  const norm = s => (s||'').trim().replace(/\\.+$/,'').toLowerCase();" +
                     "  const el = [...document.querySelectorAll('select')].find(s => (s.getAttribute('ng-model')||'').indexOf(ngPart) >= 0);" +
                     "  if (!el) return { ok:false, status:'select-not-found' };" +
-                    "  const want = norm(text);" +
-                    "  let opt = [...el.options].find(o => norm(o.text) === want);" +
+                    "  let opt = null; const names = String(text).split('|').map(norm);" +
+                    "  for (const want of names) { opt = [...el.options].find(o => norm(o.text) === want); if (opt) break; }" +
                     // Word-boundary fallback, not a plain substring — confirmed live (2026-09-30) a naive
                     // includes() picks "Mrs" when searching "Mr" (mr IS a substring of mrs), silently saving the
                     // WRONG title. See BookAppointmentPage.installHelpers() for the identical fix + rationale.
-                    "  if (!opt) { const esc = want.replace(/[.*+?^${}()|[\\]\\\\]/g,'\\\\$&');" +
+                    "  for (const want of (opt ? [] : names)) { const esc = want.replace(/[.*+?^${}()|[\\]\\\\]/g,'\\\\$&');" +
                     "    const re = new RegExp('(^|[^a-z0-9])'+esc+'($|[^a-z0-9])','i');" +
-                    "    opt = [...el.options].find(o => re.test(norm(o.text))); }" +
+                    "    opt = [...el.options].find(o => re.test(norm(o.text))); if (opt) break; }" +
                     "  if (!opt) return { ok:false, status:'option-not-found', options:[...el.options].map(o=>o.text.trim()).join('|') };" +
                     "  el.value = opt.value; el.selectedIndex = opt.index;" +
                     "  el.dispatchEvent(new Event('change', { bubbles: true }));" +

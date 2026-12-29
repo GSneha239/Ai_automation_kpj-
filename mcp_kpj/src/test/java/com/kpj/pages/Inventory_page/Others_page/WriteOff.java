@@ -72,7 +72,7 @@ public class WriteOff extends BasePage {
           + "const vis=e=>!!e && !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);"
           + "const modal=()=>[...document.querySelectorAll('.modal')].filter(vis).pop();"
           + "const th=(t)=>[...t.querySelectorAll('th')].map(h=>norm(h.textContent)).join('|');"
-          + "const modalTable=re=>{ const m=modal(); return m? [...m.querySelectorAll('table')].filter(vis).find(t=>re.test(th(t))) : null; };"
+          + "const modalTable=re=>{ const m=modal(); if(!m) return null; const ts=[...m.querySelectorAll('table')].filter(vis); const two=ts.filter(t=>/Batch Code.*Available Stock/.test(th(t))); if(two.length>1) return re===BATCH? two[0] : two[two.length-1]; return ts.find(t=>re.test(th(t))) || null; };const colOf=(t,re,d)=>{ const i=[...t.querySelectorAll('th')].findIndex(h=>re.test(norm(h.textContent))); return i<0? d : i; };"
           + "const BATCH=/Batch Code.*Available Quantity/, SELECTED=/Available Stock/;";
 
     private static final String STORE_SELECT = "ScrapSale.SearchStoreID";
@@ -391,9 +391,9 @@ public class WriteOff extends BasePage {
     public String tickBatchRow() {
         problems.clear();
         Object t = page.evaluate("() => {" + JS + " const t=modalTable(BATCH); if(!t) return ''; const rows=[...t.querySelectorAll('tbody tr')].filter(r=>r.querySelector('input[type=checkbox]'));"
-                + " if(!rows.length) return ''; const qty=r=>{ const c=[...r.querySelectorAll('td')].map(x=>norm(x.textContent)); return parseFloat(c[3]); };"
+                + " if(!rows.length) return ''; const qty=r=>{ const c=[...r.querySelectorAll('td')].map(x=>norm(x.textContent)); return parseFloat((c[colOf(t,/^Available (Quantity|Stock)/,3)]||'').replace(/,/g,'')); };"
                 + " const row=rows.find(r=>qty(r)>0) || rows[0]; const cb=row.querySelector('input[type=checkbox]'); cb.id='__mpaBatchCb';"
-                + " return JSON.stringify({text:norm(row.textContent), batch:[...row.querySelectorAll('td')].map(x=>norm(x.textContent))[2]||'', checked:cb.checked}); }");
+                + " return JSON.stringify({text:norm(row.textContent), batch:[...row.querySelectorAll('td')].map(x=>norm(x.textContent))[colOf(t,/^Batch Code/,2)]||'', checked:cb.checked}); }");
         if (t == null || t.toString().isEmpty()) { problems.add("Items Batch List has no row to tick"); return ""; }
         lastBatch = jsonField(t.toString(), "text");
         lastBatchCode = jsonField(t.toString(), "batch");

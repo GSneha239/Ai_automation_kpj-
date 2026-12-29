@@ -129,7 +129,14 @@ public class NursingConsolePage extends ReadOnlyScreen {
         return r instanceof Number ? ((Number) r).intValue() : -1;
     }
 
-    public String totalPatient() { String v = inputValue(NG + "TotalPatient"); return v == null ? "" : v.trim(); }
+    /** The Total Patient box: by its model, or by its label (since 12-2026 the box carries no model any more). */
+    private static final String TOTAL_BOX_JS = "(document.querySelector(\"[ng-model='NursingConsole.TotalPatient']\") || [...document.querySelectorAll('input[type=text]')]"
+            + ".find(e => e.readOnly && e.offsetParent !== null && e.parentElement && e.parentElement.parentElement && /total patient/i.test(e.parentElement.parentElement.innerText || '')) || null)";
+
+    public String totalPatient() {
+        Object v = page.evaluate("() => { const e = " + TOTAL_BOX_JS + "; return e ? String(e.value || '').trim() : ''; }");
+        return v == null ? "" : v.toString();
+    }
 
     @SuppressWarnings("unchecked")
     private List<String> headerTexts() {
@@ -197,11 +204,11 @@ public class NursingConsolePage extends ReadOnlyScreen {
         if (!modelExists(M_LEADER)) miss.add("Team Leader dropdown");
         if (count("input[type=radio][ng-model='" + NG + "PatientType']") < 2) miss.add("Reg. Type OPD/IPD");
         if (!modelExists(NG + "isdischarged")) miss.add("Show Discharged Patients");
-        if (!modelExists(NG + "TotalPatient")) miss.add("Total Patient");
         Object ipd = page.evaluate("() => { const x = [...document.querySelectorAll(\"input[type=radio][ng-model='NursingConsole.PatientType']\")].find(e => e.checked); return x ? String(x.value) : ''; }");
         String lbl = String.valueOf(ipd);
-        Object ro = page.evaluate("() => { const e = document.querySelector(\"[ng-model='NursingConsole.TotalPatient']\"); return e ? (e.readOnly || e.disabled) : null; }");
-        if (!Boolean.TRUE.equals(ro)) miss.add("Total Patient is not read-only");
+        Object ro = page.evaluate("() => { const e = " + TOTAL_BOX_JS + "; return e ? (e.readOnly || e.disabled) : null; }");
+        if (ro == null) miss.add("Total Patient");
+        else if (!Boolean.TRUE.equals(ro)) miss.add("Total Patient is not read-only");
         Object def = page.evaluate("() => { const x = [...document.querySelectorAll(\"input[type=radio][ng-model='NursingConsole.PatientType']\")].find(e => e.checked);"
                 + " if (!x) return ''; const l = x.closest('label'); return (l ? l.innerText : (x.nextSibling ? x.nextSibling.textContent : '')).trim(); }");
         if (!norm(String.valueOf(def)).startsWith("ipd")) miss.add("default Reg. Type is '" + def + "', expected IPD (value " + lbl + ")");
@@ -286,15 +293,26 @@ public class NursingConsolePage extends ReadOnlyScreen {
     public String[] showDischarged() {
         if (!ensureOpen()) return openFailed();
         if (!hasPatients()) return noStation("Show Discharged Patients");
-        pickOptionAt(M_STATION, 1);
-        waitForAngular(3000);
-        int before = patientRows();
-        page.locator("input[ng-model='" + NG + "isdischarged']").first().dispatchEvent("click");
-        waitForAngular(3000);
-        int after = patientRows();
-        page.locator("input[ng-model='" + NG + "isdischarged']").first().dispatchEvent("click");
-        waitForAngular(1500);
-        return after >= before ? pass("Discharged patients included: " + before + " -> " + after + " row(s)") : differs("ticking Show Discharged reduced rows " + before + " -> " + after);
+        // The box lists the discharged patients of the station in place of the admitted ones; unselecting it brings the
+        // admitted ones back. Try the stations until one has discharged patients.
+        int stations = Math.min(stations().size(), 12);
+        String seen = "";
+        for (int s = 1; s <= stations; s++) {
+            pickOptionAt(M_STATION, s);
+            waitForAngular(3000);
+            int admitted = patientRows();
+            page.locator("input[ng-model='" + NG + "isdischarged']").first().dispatchEvent("click");
+            waitForAngular(3000);
+            int discharged = patientRows();
+            page.locator("input[ng-model='" + NG + "isdischarged']").first().dispatchEvent("click");
+            waitForAngular(3000);
+            int again = patientRows();
+            String station = selectedText(M_STATION);
+            if (again != admitted) return differs("Station '" + station + "': " + admitted + " admitted patient(s) were listed, but " + again + " after Show Discharged Patients was selected and cleared again");
+            if (discharged > 0) return pass("Station '" + station + "': " + discharged + " discharged patient(s) listed with the box selected; the " + admitted + " admitted patient(s) are back when it is cleared");
+            seen += (seen.isEmpty() ? "" : ", ") + station;
+        }
+        return noData("none of these stations has discharged patients: " + seen);
     }
 
     public String[] opdIpdSwitch() {

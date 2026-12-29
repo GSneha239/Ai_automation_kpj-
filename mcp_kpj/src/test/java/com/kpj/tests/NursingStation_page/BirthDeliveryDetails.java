@@ -45,7 +45,7 @@ public class BirthDeliveryDetails extends DevHisBase {
         if (!onScreen) { addSummary("Result", "FAILED — screen not reached"); return; }
 
         // Enter mother's MRN (best-effort; the newborn is registered against the mother).
-        String[] candidates = { "100000273", "100000025", "100000034", "100000990", "100001062" };
+        String[] candidates = { "1100339283", "1100339278", "ED000196", "1100338959", "100000273", "100000025", "100000034", "100000990", "100001062" };
         String mrn = "";
         for (String c : candidates) { if (bd.enterMrn(c)) { mrn = c; break; } }
         step(page, "Enter mother's MRN", "Type the MRN and click search (SearchPatientByMRNo)",

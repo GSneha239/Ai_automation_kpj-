@@ -337,6 +337,7 @@ public class CreditNoteRefundPage extends ReadOnlyScreen {
         if (status != null) clickRadio("PatientData.BillingType", status);
         dismissDatePicker();
         clearCaptured();
+        System.out.println("search: dates on screen " + inputValue(FROM_DATE) + " - " + inputValue(TO_DATE) + " (asked " + from + " - " + to + ")");
         Search out = new Search();
         Response r = waitForFlag("GETCREDITBILLDETAILSFORREFUND", () -> page.locator(ROOT + " " + SEARCH_BTN).first().click(), 30_000);
         if (r != null) {

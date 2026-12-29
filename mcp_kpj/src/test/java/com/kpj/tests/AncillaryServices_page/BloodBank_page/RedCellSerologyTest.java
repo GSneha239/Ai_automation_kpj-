@@ -193,6 +193,11 @@ public class RedCellSerologyTest extends ReadOnlyScenarioTestBase<RedCellSerolog
                 });
     }
 
+    /** "No Records Found!" is the screen's normal answer to a search without a match, not an error. */
+    private static boolean noError(List<String> alerts) {
+        return alerts.stream().allMatch(a -> a.toLowerCase().contains("no record"));
+    }
+
     @Test @Order(4) @DisplayName("Verify Search by date range")
     void searchByDateRange() {
         check("Verify Search by date range",
@@ -204,7 +209,7 @@ public class RedCellSerologyTest extends ReadOnlyScenarioTestBase<RedCellSerolog
                     String to = cfgValue("rcs.rangeTo", "RCS_RANGE_TO").isEmpty() ? "06/12/2026" : cfgValue("rcs.rangeTo", "RCS_RANGE_TO");
                     ListSearch o = screen.searchList(from, to, "");
                     String detail = from + " - " + to + ": " + o;
-                    if (!o.sent() || o.status >= 400 || !o.alerts.isEmpty()) return defect("The search failed - " + detail);
+                    if (!o.sent() || o.status >= 400 || !noError(o.alerts)) return defect("The search failed - " + detail);
                     String usedFrom = from, note = "";
                     if (o.rows == 0) {                       // Excel range empty here: repeat over a wide range, and say so
                         ListSearch w = screen.searchList("01/01/2000", today, "");
@@ -281,7 +286,7 @@ public class RedCellSerologyTest extends ReadOnlyScenarioTestBase<RedCellSerolog
                     List<String> errs = newConsoleErrors(console);
                     String detail = "all filters empty: " + o + (errs.isEmpty() ? "; no script error" : "; script errors " + errs);
                     if (!o.sent()) return defect("Search did not run - " + detail);
-                    return o.status < 400 && o.alerts.isEmpty() && errs.isEmpty() ? passed(detail) : defect("Error - " + detail);
+                    return o.status < 400 && noError(o.alerts) && errs.isEmpty() ? passed(detail) : defect("Error - " + detail);
                 });
     }
 

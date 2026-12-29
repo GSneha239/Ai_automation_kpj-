@@ -13,7 +13,7 @@ import java.util.Map;
  *
  * <ol>
  *   <li>Click <b>Application Configuration</b> → <b>Location</b> → <b>Hospital Location</b>.</li>
- *   <li>Verify the Location column in the grid reads <b>KPJ DAMANSARA SPECIALIST HOSPITAL</b>.</li>
+ *   <li>Verify the Location column in the grid reads the hospital the user is signed in to.</li>
  * </ol>
  */
 public class HospitalLocation extends DevHisBase {
@@ -21,7 +21,7 @@ public class HospitalLocation extends DevHisBase {
     /** Every environment (devhis/dsh/klg/ks) is scoped to its own hospital location, so this is NOT one constant
      *  across environments — override with {@code -Ddevhis.expectedLocation=...} when running against dsh/klg/ks.
      *  devhis's own location (verified live 2026-08-24) is the default. */
-    private static final String EXPECTED_LOCATION = System.getProperty("devhis.expectedLocation", "KPJ DAMANSARA SPECIALIST HOSPITAL");
+    private static final String PINNED_LOCATION = System.getProperty("devhis.expectedLocation", "");
 
     public HospitalLocation() { super("ApplicationConfig_Location_HospitalLocation"); }
 
@@ -36,7 +36,7 @@ public class HospitalLocation extends DevHisBase {
     @Override
     protected void body() {
         meta("Application Configuration - Location - Hospital Location", "Application Configuration > Location > Hospital Location",
-                "Open Hospital Location and verify the Location column reads " + EXPECTED_LOCATION + ".");
+                "Open Hospital Location and verify the Location column reads the hospital the user is signed in to.");
 
         LoginPage loginPage = new LoginPage(page);
         loginPage.login(BASE, USER, PASS);
@@ -51,8 +51,10 @@ public class HospitalLocation extends DevHisBase {
                 onScreen ? "PASS" : "FAIL");
         if (!onScreen) { addSummary("Result", "FAILED — screen not reached"); return; }
 
+        // The grid lists the hospital the user is signed in to; its name is shown in the page header.
+        final String EXPECTED_LOCATION = PINNED_LOCATION.isEmpty() ? hl.signedInLocation() : PINNED_LOCATION;
         List<Map<String, Object>> rows = hl.readRows();
-        boolean found = hl.hasLocation(EXPECTED_LOCATION);
+        boolean found = !EXPECTED_LOCATION.isEmpty() && hl.hasLocation(EXPECTED_LOCATION);
         StringBuilder actual = new StringBuilder();
         actual.append(rows.size()).append(" row(s): ");
         for (Map<String, Object> row : rows) actual.append("[Code=").append(row.get("Code")).append(", Location=").append(row.get("Name")).append(", Status=").append(row.get("Status")).append("] ");

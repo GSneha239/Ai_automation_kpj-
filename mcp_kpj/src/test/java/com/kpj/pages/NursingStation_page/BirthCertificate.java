@@ -63,7 +63,7 @@ public class BirthCertificate extends BasePage {
         System.out.println("BirthCertificate.nav: menu click left the screen blank — trying the hash route");
 
         // 2) hash change
-        try { page.evaluate("(h) => { window.location.hash = h; }", ROUTE); } catch (Exception ignore) { }
+        try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", ROUTE); } catch (Exception ignore) { }
         waitForAngular(2500);
         if (screenRendered()) return true;
         System.out.println("BirthCertificate.nav: hash route left the screen blank — trying a full page load");
@@ -635,6 +635,7 @@ public class BirthCertificate extends BasePage {
                         + "   .find(x=>/searchpatient\\s*\\(/i.test(x.getAttribute('ng-click')||'') || /^\\s*search\\s*$/i.test(norm(x.textContent)||x.value||''));"
                         + " if(!b) return false; b.id='__bcLookupSearch'; return true; }");
                 if (!Boolean.TRUE.equals(sb)) { tried.append(frag).append(" -> no Search button in the lookup; "); continue; }
+                widenVisitDate();
                 page.locator("#__bcLookupSearch").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(5000));
                 page.evaluate("() => { const e=document.getElementById('__bcLookupSearch'); if(e) e.removeAttribute('id'); }");
 
@@ -866,7 +867,7 @@ public class BirthCertificate extends BasePage {
                 + " if(b) b.click(); }");
         waitForAngular(2500);
         if (!page.url().toLowerCase().contains("birthcertificate")) {
-            try { page.evaluate("(h) => { window.location.hash = h; }", ROUTE); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", ROUTE); } catch (Exception ignore) { }
             waitForAngular(2500);
         }
 

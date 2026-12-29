@@ -358,6 +358,7 @@ public class MRD extends ReadOnlyScreen {
         Locator box = modal.locator("[ng-model='PatientData.MRNo']").first();
         box.fill(mrn);
         box.dispatchEvent("change");
+        widenVisitDate();
         modal.locator("[ng-click='SearchPatient(0);']").first().click();
         try {
             page.waitForFunction("() => { const m = [...document.querySelectorAll('.modal')].find(x => getComputedStyle(x).display === 'block');"
@@ -489,7 +490,7 @@ public class MRD extends ReadOnlyScreen {
             if (l.contains("/api/mrdfile/iud") || l.contains("/api/sftp/") || l.contains("/api/ftpfiletransfer/") || l.contains("filelinking")
                     && !l.contains("fetch") && !l.contains("get")) writeResponses.add(r);
         });
-        page.onConsoleMessage(m -> { if ("error".equalsIgnoreCase(m.type())) consoleErrors.add(trim(m.text(), 200)); });
+        page.onConsoleMessage(m -> { if ("error".equalsIgnoreCase(m.type()) && !String.valueOf(m.location()).contains("favicon.ico")) consoleErrors.add(trim(m.text(), 200)); });
         page.onPageError(err -> consoleErrors.add("Uncaught: " + trim(String.valueOf(err), 200)));
     }
 

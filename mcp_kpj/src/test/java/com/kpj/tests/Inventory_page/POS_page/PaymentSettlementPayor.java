@@ -231,6 +231,8 @@ public class PaymentSettlementPayor extends DevHisBase {
                     if (!why.isEmpty()) return new String[]{"BLOCKED", why};
                     pay.openTab("List Of Allocation");
                     if (pay.openFirstBillDetails() <= 0) { pay.dismissModals(); return new String[]{"BLOCKED", "No Bill Details row to print"}; }
+                    boolean off = Boolean.TRUE.equals(page.evaluate("() => { const m = [...document.querySelectorAll('.modal.in')].pop(); const b = m && m.querySelector('[ng-click^=\"fnPrintReceipt\"]'); return !!b && b.disabled; }"));
+                    if (off) { pay.dismissModals(); return new String[]{"BLOCKED", "The Print and Reprint buttons are switched off for this login (no reprint right)"}; }
                     String url = pay.printFirstReceiptInPopup();
                     pay.dismissModals();
                     if (url.isEmpty()) return r(false, "FAILURE REASON - Print opened nothing");

@@ -22,7 +22,7 @@ public class EmergencyVisits extends DevHisBase {
     // 09/09/2026 was 40+ days in the past, causing every queue-selection step here to fail with "No patient
     // in the queue"). Same fix pattern already used in OutPatientQueueManagementTest.
     private static final java.time.format.DateTimeFormatter DMY = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final String FROM_DATE = java.time.LocalDate.now().minusMonths(1).format(DMY);
+    private static final String FROM_DATE = java.time.LocalDate.now().minusYears(1).format(DMY);
     private static final String TO_DATE   = java.time.LocalDate.now().format(DMY);
 
     public EmergencyVisits() { super("emergency_EmergencyVisits"); }

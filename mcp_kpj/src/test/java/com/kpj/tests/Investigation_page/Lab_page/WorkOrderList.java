@@ -49,10 +49,10 @@ public class WorkOrderList extends DevHisBase {
     @Override
     protected void body() {
         meta("Investigation - Lab - Work Order List", "Investigation > Lab > Work Order List",
-                "Open the screen, enter a one-month date range, Search, check the records in Test Details, find one patient by MRN, then select the patient and book an appointment from the Appointment button (creates a real appointment).");
+                "Open the screen, enter a one-year date range, Search, check the records in Test Details, find one patient by MRN, then select the patient and book an appointment from the Appointment button (creates a real appointment).");
 
         String counter = System.getProperty("counter", COUNTER_FOR_MENU);
-        int months = Integer.getInteger("wol.months", 1);
+        int months = Integer.getInteger("wol.months", 12);
         String to = LocalDate.now().format(DMY), from = LocalDate.now().minusMonths(months).format(DMY);
         String tests = com.kpj.pages.Investigation_page.Lab_page.WorkOrderList.TESTS, orders = com.kpj.pages.Investigation_page.Lab_page.WorkOrderList.ORDERS;
 
@@ -108,7 +108,8 @@ public class WorkOrderList extends DevHisBase {
         if (n == 0) return;
 
         // 6) One patient: List of Orders
-        String mrn = wl.mrns(tests).get(0);
+        String bookable = wl.bookablePatient(wl.mrns(tests));   // an expired order cannot be booked: Appointment is switched off for it
+        String mrn = bookable.isEmpty() ? wl.mrns(tests).get(0) : bookable;
         int inRange = wl.recordsOf(tests, mrn);
         int o = wl.findPatient(mrn);
         List<String> orderMrns = wl.orderMrns();

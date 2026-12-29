@@ -94,6 +94,9 @@ public class OrderSet extends DevHisBase {
         step(page, "Add a service", "Service tab -> Add Services -> pick a Group -> Search -> tick a service -> Add",
                 "The service is in the List of Services", svc, svcOk ? "PASS" : "FAIL");
         addSummary("Service", svcOk ? os.lastServiceCode + " | " + os.lastServiceName + " (group " + os.lastServiceGroup + ")" : "(none added)");
+        String advice = os.fillAdvice();
+        step(page, "Fill the Advice tab", "Advice tab -> select the Department and Doctor, enter From Date and To Date (1 year)",
+                "The Department, Doctor and dates are filled", advice, advice.startsWith("(") ? "FAIL" : "PASS");
         os.showDefinitionTab();   // Submit re-enters Code and Remark, which sit on the first tab
 
         // 5) Submit — retry with different Code/Remark on "already exists"; any OTHER (non-success) toast

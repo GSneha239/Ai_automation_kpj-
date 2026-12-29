@@ -22,7 +22,7 @@ import java.util.List;
  *   <li>Click that record → verify it is displayed in <b>Indent Details</b>.</li>
  *   <li>Click <b>Print</b> → the report opens in a new tab (a PDF) → its screenshot is taken.</li>
  *   <li>Click <b>Approve</b> → verify the success toast.</li>
- *   <li>Select the <b>Approved</b> radio (Criteria=2) with the From/To Date set to today → verify the just-approved indent is listed in the <b>Indent List</b> table.</li>
+ *   <li>Select the <b>Approved</b> radio (Criteria=2) with the same one-year range and the Indent No. → verify the just-approved indent is listed in the <b>Indent List</b> table.</li>
  * </ol>
  *
  * <p>&#9888; A passing run APPROVES a real store indent: it leaves the Pending list, so each run uses up one pending indent. When neither store/criteria combination has a pending indent in
@@ -180,15 +180,15 @@ public class StoreIndentApproval extends DevHisBase {
                          : toast.isEmpty() ? "FAILED — no message appeared after Approve" + (sia.ok() ? "" : " (" + sia.problems + ")") : "FAILED — the screen answered \"" + toast + "\"",
                 approved ? "PASS" : "FAIL");
 
-        // 10) Approved radio + today's date range -> the just-approved indent is listed under Approved
-        String todayStr = today.format(f);
+        // 10) Approved radio + the same range + the indent number -> the just-approved indent is listed under Approved
+        // (the dates filter on the day the indent was made, not on the day it was approved)
         boolean approvedRadioOk = sia.selectCriteria("2");
-        step(page, "Select the Approved radio and today's date range", "Select the Approved radio; enter From Date and To Date as today (" + todayStr + ")",
-                "The Approved radio is selected and both dates hold today",
+        step(page, "Select the Approved radio and enter the indent number", "Select the Approved radio; keep the 1 year range (" + from + " - " + to + ") and enter the Indent No. " + no,
+                "The Approved radio is selected and the Indent No. is entered",
                 approvedRadioOk ? "Criteria radio set to Approved" : "FAILED — " + sia.problems, approvedRadioOk ? "PASS" : "FAIL");
         if (approvedRadioOk) {
-            String approvedDates = sia.enterDateRange(todayStr, todayStr);
-            approvedRadioOk = sia.ok();
+            String approvedDates = sia.enterDateRange(from, to);
+            approvedRadioOk = sia.ok() && sia.enterIndentNo(no);
             if (!approvedRadioOk) addSummary("Approved date range", "FAILED — " + sia.problems + " (" + approvedDates + ")");
         }
         boolean approvedListed = false;
@@ -198,10 +198,10 @@ public class StoreIndentApproval extends DevHisBase {
             approvedRows = sia.indentRows();
             for (List<String> row : approvedRows) if (String.join(" ", row).contains(no)) { approvedListed = true; break; }
         }
-        step(page, "Verify the approved record is listed in the Indent List table", "Search with Criteria=Approved and today's date range", "The just-approved indent (" + no + ") is listed",
+        step(page, "Verify the approved record is listed in the Indent List table", "Click Search with the Approved radio, the 1 year range and the Indent No.", "The just-approved indent (" + no + ") is listed",
                 !approvedRadioOk ? "FAILED — could not set the Approved radio/date range"
-                        : approvedListed ? no + " is listed among " + approvedRows.size() + " approved record(s) for today"
-                                         : "FAILED — " + no + " is not among the " + approvedRows.size() + " record(s) listed under Approved for today",
+                        : approvedListed ? no + " is listed among " + approvedRows.size() + " approved record(s) found"
+                                         : "FAILED — " + no + " is not among the " + approvedRows.size() + " record(s) listed under Approved",
                 approvedRadioOk && approvedListed ? "PASS" : "FAIL");
 
         addSummary("Dates", from + " - " + to);

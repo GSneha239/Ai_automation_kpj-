@@ -103,7 +103,7 @@ public class OrderSet extends BasePage {
         if (!onScreen()) {
             String route = menuHref.isEmpty() ? ROUTE : menuHref;
             System.out.println("OrderSet.nav: direct route " + route);
-            try { page.evaluate("(h) => { window.location.hash = h.replace(/^#/,''); }", route); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", route); } catch (Exception ignore) { }
             waitForAngular(2500);
         }
         return onScreen();
@@ -457,6 +457,37 @@ public class OrderSet extends BasePage {
             return "Service added: " + lastServiceCode + " | " + lastServiceName + " (group " + group + ") — List of Services now shows it";
         }
         return "(no Group returned any service" + (tried.isEmpty() ? "" : ": " + tried) + ")";
+    }
+
+    /**
+     * <b>Advice</b> tab: Department*, Doctor*, From Date*, To Date* (1 year). A new Order Set already holds empty advice rows, so Submit asks for
+     * these even when no advice was entered.
+     *
+     * @return "Department=... | Doctor=... | From=... | To=...", or "(reason)" when it could not be filled
+     */
+    public String fillAdvice() {
+        if (!clickTab("Advice")) return "(the Advice tab was not found)";
+        String pick = "([m,n]) => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim(); const e=document.querySelector(\"select[ng-model='OrderSet3.\"+m+\"']\"); if(!e) return '';"
+                + " const o=[...e.options].filter(x=>x.value && !/^-*\\s*select\\s*-*$/i.test(norm(x.textContent)))[n]; if(!o) return '';"
+                + " e.selectedIndex=[...e.options].indexOf(o); e.dispatchEvent(new Event('change',{bubbles:true})); try{ window.angular.element(e).triggerHandler('change'); }catch(x){} return norm(o.textContent); }";
+        String dep = "", doc = "";
+        for (int d = 0; d < 5 && doc.isEmpty(); d++) {
+            dep = String.valueOf(page.evaluate(pick, java.util.Arrays.asList("DietAdDeptIdId", d)));
+            if (dep.isEmpty()) break;
+            for (int i = 0; i < 16 && doc.isEmpty(); i++) {
+                page.waitForTimeout(400);
+                doc = String.valueOf(page.evaluate(pick, java.util.Arrays.asList("DietAdviceDoctorId", 0)));
+            }
+        }
+        java.time.format.DateTimeFormatter f = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+        String from = java.time.LocalDate.now().format(f), to = java.time.LocalDate.now().plusYears(1).format(f);
+        String setDate = "([m,v]) => { const e=document.querySelector(\"[ng-model='OrderSet3.\"+m+\"']\"); if(!e) return ''; const c=window.angular.element(e).controller('ngModel'); e.value=v;"
+                + " if(c){ c.$setViewValue(v); c.$render(); } e.dispatchEvent(new Event('change',{bubbles:true})); return e.value; }";
+        from = String.valueOf(page.evaluate(setDate, java.util.Arrays.asList("DietAdviceFromDate", from)));
+        to = String.valueOf(page.evaluate(setDate, java.util.Arrays.asList("DietAdviceToDate", to)));
+        waitForAngular(500);
+        if (dep.isEmpty() || doc.isEmpty()) return "(no " + (dep.isEmpty() ? "Department" : "Doctor") + " could be selected on the Advice tab)";
+        return "Department=" + dep + " | Doctor=" + doc + " | From=" + from + " | To=" + to;
     }
 
     private static String strOf(String json, String key) {

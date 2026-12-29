@@ -54,6 +54,12 @@ public class AddNurseCareReport extends BasePage {
 
     // ---- navigation ------------------------------------------------------------------------------------------
 
+    /** Select the first patient again when a pop-up cleared the selection. */
+    public void keepPatientSelected() {
+        Object any = page.evaluate("() => [...document.querySelectorAll(\"input[ng-model='Patient.IsSelected']\")].some(e=>e.checked)");
+        if (!Boolean.TRUE.equals(any)) tickFirstPatient();
+    }
+
     /** Nursing Station &gt; Nursing Console. Only opens the Nursing Station group when its entries are hidden. */
     public boolean navigateViaMenu(String baseUrl) {
         try { page.waitForFunction("() => window.angular", null, new Page.WaitForFunctionOptions().setTimeout(15000)); } catch (Exception ignore) { }
@@ -79,7 +85,7 @@ public class AddNurseCareReport extends BasePage {
             }
         }
         if (!onConsole()) {
-            try { page.evaluate("() => { window.location.hash = '#/NursingConsole'; }"); } catch (Exception ignore) { }
+            try { page.evaluate("() => { { const l = document.createElement('a'); l.href = '#' + String('#/NursingConsole').replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }"); } catch (Exception ignore) { }
             waitForAngular(2500);
         }
         try {
@@ -245,8 +251,15 @@ public class AddNurseCareReport extends BasePage {
 
     // ---- the five tag sections ---------------------------------------------------------------------------------
 
+    /** The search box of a section. Since 12-2026 Diagnosis searches the NANDA list only ("Search NANDA diagnosis by code or description") and takes no new entries. */
+    private static String searchBox(String section) {
+        return "Diagnosis".equals(section) ? "input[placeholder^='Search NANDA diagnosis'],input[placeholder^='Search Diagnosis']" : "input[placeholder^='Search " + section + "']";
+    }
+
     private Locator field(String section) {
-        return page.locator(".ncr-field:has(input[placeholder^='Search " + section + "'])").first();
+        // Interventions, Rationales and Evaluation are tables since 12-2026: their search box sits in the section, no longer in a field box
+        return page.locator("[data-testid^='bw739-section']").filter(new Locator.FilterOptions().setHas(page.locator(searchBox(section))))
+                .or(page.locator(".ncr-field").filter(new Locator.FilterOptions().setHas(page.locator(searchBox(section))))).first();
     }
 
     /**
@@ -258,12 +271,13 @@ public class AddNurseCareReport extends BasePage {
     @SuppressWarnings("unchecked")
     public List<String> chips(String section) {
         Object r = page.evaluate("(s) => {" + JS
-                + " const inp=[...document.querySelectorAll('input')].find(e=>(e.placeholder||'').startsWith('Search '+s));"
-                + " const f=inp && inp.closest('.ncr-field'); if(!f) return [];"
+                + " const inp=[...document.querySelectorAll('input')].find(e=>(e.placeholder||'').replace('Search NANDA diagnosis','Search Diagnosis').startsWith('Search '+s));"
+                + " const f=inp && (inp.closest('[data-testid^=bw739-section]') || inp.closest('.ncr-field')); if(!f) return [];"
                 + " const out=[];"
                 + " f.querySelectorAll('.ncr-chip').forEach(c=>out.push(norm(c.textContent).replace(/×$/,'').trim()));"
                 + " f.querySelectorAll('.ncr-check').forEach(c=>{ const cb=c.querySelector('input[type=checkbox]'); const l=c.querySelector('label');"
                 + "   out.push(norm(l?l.textContent:'') + (cb && !cb.checked ? ' [unticked]' : '')); });"
+                + " f.querySelectorAll('.ncr-tbl tbody tr').forEach(r=>{ const cb=r.querySelector('input[type=checkbox]'); if(cb) out.push(norm(r.cells[1].textContent) + (cb.checked ? '' : ' [unticked]')); });"
                 + " return out; }", section);
         java.util.ArrayList<String> out = new java.util.ArrayList<>();
         if (r instanceof List) for (Object o : (List<Object>) r) out.add(String.valueOf(o));
@@ -281,7 +295,7 @@ public class AddNurseCareReport extends BasePage {
     /** {@link #fillSection(String, String, String)} with a different wording for the new entry: when the search for {@code term} suggests nothing, {@code newEntry} is typed and Added. */
     public String fillSection(String section, String term, String preferRe, String newEntry) {
         Locator f = field(section);
-        Locator input = f.locator("input[placeholder^='Search " + section + "']").first();
+        Locator input = f.locator(searchBox(section)).first();
         int before = chips(section).size();
         try { f.scrollIntoViewIfNeeded(); } catch (Exception ignore) { }
         try {
@@ -300,8 +314,8 @@ public class AddNurseCareReport extends BasePage {
         String picked = "";
         if (suggested > 0) {
             Object idx = page.evaluate("(a) => {" + JS
-                    + " const inp=[...document.querySelectorAll('input')].find(e=>(e.placeholder||'').startsWith('Search '+a.s));"
-                    + " const f=inp.closest('.ncr-field');"
+                    + " const inp=[...document.querySelectorAll('input')].find(e=>(e.placeholder||'').replace('Search NANDA diagnosis','Search Diagnosis').startsWith('Search '+a.s));"
+                    + " const f=inp.closest('[data-testid^=bw739-section]') || inp.closest('.ncr-field');"
                     + " const lis=[...f.querySelectorAll('li')].filter(vis).filter(l=>/fnPickSearch/.test(l.getAttribute('ng-click')||''));"
                     + " let i=lis.findIndex(l=>norm(l.textContent).toLowerCase()===a.t.toLowerCase());"
                     + " if(i<0 && a.re) i=lis.findIndex(l=>new RegExp(a.re,'i').test(norm(l.textContent)));"
@@ -320,6 +334,7 @@ public class AddNurseCareReport extends BasePage {
             how = "no suggestion appeared for \"" + term + "\"; typed " + (newEntry.equals(term) ? "it" : "\"" + newEntry + "\"") + " as a new entry and clicked Add";
         }
         waitForAngular(800);
+        completeRows();
 
         List<String> after = chips(section);
         String expect = suggested > 0 ? picked : newEntry;
@@ -330,6 +345,30 @@ public class AddNurseCareReport extends BasePage {
         System.out.println("AddNurseCareReport." + section + ": " + result);
         try { f.scrollIntoViewIfNeeded(); } catch (Exception ignore) { }
         return result;
+    }
+
+    /**
+     * Fill what each selected row must carry since 12-2026: an Intervention its Start Date and Time and Duration, a Rationale its Frequency, Start Date and End Date,
+     * an Evaluation the Patient Condition. Values that are already there are kept.
+     */
+    public void completeRows() {
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        String at = now.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")), day = at.substring(0, 10), end = now.toLocalDate().plusDays(1).toString();
+        Locator rows = page.locator("[data-testid^='bw739-section'] .ncr-tbl tbody tr:has(td input[type=checkbox])");
+        for (int i = 0; i < rows.count(); i++) {
+            Locator r = rows.nth(i);
+            try {
+                Locator tick = r.locator("input[type=checkbox]").first();
+                if (!tick.isChecked()) { tick.check(new Locator.CheckOptions().setTimeout(4000)); waitForAngular(300); }
+                Locator time = r.locator("input[type='datetime-local']"), dates = r.locator("input[type=date]"), list = r.locator("select"), cond = r.locator("input[type=radio]");
+                if (time.count() > 0 && time.first().inputValue().isEmpty()) time.first().fill(at);
+                if (list.count() > 0 && "".equals(String.valueOf(list.first().evaluate("e => e.selectedIndex > 0 ? 'set' : ''")))) list.first().selectOption(new com.microsoft.playwright.options.SelectOption().setIndex(1));
+                if (dates.count() > 0 && dates.first().inputValue().isEmpty()) dates.first().fill(day);
+                if (dates.count() > 1 && dates.nth(1).inputValue().isEmpty()) dates.nth(1).fill(end);
+                if (cond.count() > 0 && r.locator("input[type=radio]:checked").count() == 0) cond.first().check(new Locator.CheckOptions().setTimeout(4000));
+            } catch (Exception e) { System.out.println("AddNurseCareReport.completeRows: row " + (i + 1) + " - " + String.valueOf(e.getMessage()).replaceAll("\\s+", " ").replaceAll("^(.{0,200}).*$", "$1")); }
+        }
+        waitForAngular(400);
     }
 
     // ---- Save --------------------------------------------------------------------------------------------------

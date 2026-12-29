@@ -232,6 +232,11 @@ public class BloodBagComponentExtractionTest extends ReadOnlyScenarioTestBase<Bl
                 });
     }
 
+    /** "No Records Found!" is the screen's normal answer to a search without a match, not an error. */
+    private static boolean noError(List<String> alerts) {
+        return alerts.stream().allMatch(a -> a.toLowerCase().contains("no record"));
+    }
+
     @Test @Order(5) @DisplayName("Verify Search by date range lists records within the range")
     void searchByDateRange() {
         check("Verify Search by date range lists records within the range",
@@ -242,7 +247,7 @@ public class BloodBagComponentExtractionTest extends ReadOnlyScenarioTestBase<Bl
                     String from = cfgValue("bbce.rangeFrom", "BBCE_RANGE_FROM").isEmpty() ? "01/12/2026" : cfgValue("bbce.rangeFrom", "BBCE_RANGE_FROM");
                     ListSearch o = screen.searchList(from, today, "");
                     String detail = from + " - " + today + ": " + o;
-                    if (!o.sent() || o.status >= 400 || !o.alerts.isEmpty()) return defect("The search failed - " + detail);
+                    if (!o.sent() || o.status >= 400 || !noError(o.alerts)) return defect("The search failed - " + detail);
                     if (o.rows == 0) {
                         ListSearch w = wideList();
                         if (w.rows <= 0) return dataMissing("no extraction record exists on this environment (" + detail + "; 01/01/2000 - " + today + ": " + w + ")");
@@ -304,7 +309,7 @@ public class BloodBagComponentExtractionTest extends ReadOnlyScenarioTestBase<Bl
                             + "; pager '" + screen.pagerText() + "'";
                     if (o.rows != 0) return defect("Rows were listed - " + detail);
                     if (!o.sent()) return automationFailure("The Search request was not seen within 15 s, so the result could not be judged - " + detail);
-                    return o.status < 400 && o.alerts.isEmpty() && errs.isEmpty() ? passed(detail) : defect("Error - " + detail);
+                    return o.status < 400 && noError(o.alerts) && errs.isEmpty() ? passed(detail) : defect("Error - " + detail);
                 });
     }
 
@@ -315,7 +320,10 @@ public class BloodBagComponentExtractionTest extends ReadOnlyScenarioTestBase<Bl
                 "Message 'From Date cannot be after To Date'; no search request is sent.",
                 () -> {
                     String[] b = requireList(); if (b != null) return b;
+                    screen.watchToasts();
                     ListSearch o = screen.searchList("10/12/2026", "01/12/2026", "");
+                    String onLeave = screen.dateOrderWarning();
+                    if (!onLeave.isEmpty()) return passed("The wrong To Date is refused as soon as it is entered ('" + onLeave + "') and set to the From Date");
                     String detail = "From 10/12/2026, To 01/12/2026: " + o;
                     boolean msg = o.alerts.stream().anyMatch(a -> a.toLowerCase().contains("from date cannot be after to date"));
                     if (o.sent()) return defect("The inverted range was sent to the server - " + detail);
@@ -335,7 +343,7 @@ public class BloodBagComponentExtractionTest extends ReadOnlyScenarioTestBase<Bl
                     List<String> errs = newConsoleErrors(console);
                     String detail = "all filters empty: " + o + (errs.isEmpty() ? "; no script error" : "; script errors " + errs);
                     if (!o.sent()) return defect("Search did not run - " + detail);
-                    return o.status < 400 && o.alerts.isEmpty() && errs.isEmpty() ? passed(detail) : defect("Error - " + detail);
+                    return o.status < 400 && noError(o.alerts) && errs.isEmpty() ? passed(detail) : defect("Error - " + detail);
                 });
     }
 

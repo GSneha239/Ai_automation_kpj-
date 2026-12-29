@@ -92,11 +92,13 @@ public class BillEstimationService extends DevHisBase {
         if (mrn.isEmpty()) { addSummary("Result", "FAILED - patient not picked"); return; }
         final String patientName = be.firstName();   // the form empties itself after Submit
 
+        if (be.hasLastName()) {
         String last = LAST_NAMES[new Random().nextInt(LAST_NAMES.length)];
         be.problems.clear();
         String typed = be.fillBox("BillEstimation.lastName", last);
         step(page, "Enter the Last Name", "Type \"" + last + "\" in Last Name* (generated; the recording typed another)", "The last name is accepted",
                 typed.isEmpty() ? "Problem - " + be.problems : "Last Name = " + typed, typed.equals(last) ? "PASS" : "FAIL");
+        } else addSummary("Last Name", "The form has no Last Name box");
 
         be.problems.clear();
         String tplMsg = be.pickTemplate(TEMPLATE);
@@ -115,7 +117,7 @@ public class BillEstimationService extends DevHisBase {
         boolean saved = toast.toLowerCase().contains("saved successfully");
         step(page, "Click Submit", "Click Submit (IUDBillEstimation())", "'Bill Estimation Saved Successfully.' toast",
                 toast.isEmpty() ? "No toast appeared" + (be.problems.isEmpty() ? "" : " - " + be.problems) : toast, saved ? "PASS" : "FAIL");
-        addSummary("Patient", "MRN " + mrn + ", " + patientName + " " + last);
+        addSummary("Patient", "MRN " + mrn + ", " + patientName);
         addSummary("Bill Template / total", TEMPLATE + " / " + totalAfter);
         addSummary("Submit toast", toast.isEmpty() ? "(none)" : toast);
         if (!saved) { addSummary("Result", "FAILED - not saved"); return; }

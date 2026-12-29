@@ -213,7 +213,7 @@ public class SetFormation extends BasePage {
         try { page.locator("#__sfAdd").click(new Locator.ClickOptions().setTimeout(6000)); }
         catch (Exception e) { problems.add("the Add link could not be clicked"); return false; }
         finally { page.evaluate("() => { const e=document.getElementById('__sfAdd'); if(e) e.removeAttribute('id'); }"); }
-        for (int i = 0; i < 80 && !onForm(); i++) page.waitForTimeout(250);
+        for (int i = 0; i < 240 && !onForm(); i++) page.waitForTimeout(250);   // the address changes at once, the form itself can take much longer
         if (!onForm()) { problems.add("the Set Formation form did not open (" + page.url() + ")"); return false; }
         for (int i = 0; i < 60 && options(M + "Storeid").size() < 2; i++) page.waitForTimeout(250);
         if (options(M + "Storeid").size() < 2) problems.add("the Store dropdown has no options");

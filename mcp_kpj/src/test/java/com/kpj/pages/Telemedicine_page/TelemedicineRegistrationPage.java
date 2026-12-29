@@ -30,7 +30,7 @@ public class TelemedicineRegistrationPage extends RegistrationPage {
         try {
             page.waitForSelector("#txtFirstName", new Page.WaitForSelectorOptions().setTimeout(8000));
         } catch (Exception e) {
-            page.evaluate("() => { window.location.hash = '#/VisitScreen'; }");
+            page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/VisitScreen'); }");
             page.waitForSelector("#txtFirstName", new Page.WaitForSelectorOptions().setTimeout(40000));
         }
         try { page.waitForLoadState(com.microsoft.playwright.options.LoadState.DOMCONTENTLOADED); } catch (Exception ignore) { }

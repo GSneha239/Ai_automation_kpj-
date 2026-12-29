@@ -257,6 +257,7 @@ public class PatientHistory extends BasePage {
                         + " const dlg=[...document.querySelectorAll('.modal,.modal-content,[role=dialog]')].filter(vis)[0];"
                         + " const b=[...dlg.querySelectorAll('button')].filter(vis).find(x=>x.getAttribute('ng-click')==='SearchPatient(0);'); if(!b) return false; b.id='__phPopSearch'; return true; }");
                 if (!Boolean.TRUE.equals(sb)) { tried.append(frag).append(" -> no Search button in the popup; "); continue; }
+                widenVisitDate();
                 page.locator("#__phPopSearch").click(new Locator.ClickOptions().setTimeout(6000));
                 page.evaluate("() => { const e=document.getElementById('__phPopSearch'); if(e) e.removeAttribute('id'); }");
                 waitForAngular(2500);

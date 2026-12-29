@@ -28,6 +28,28 @@ public abstract class BasePage {
         page.waitForTimeout(millis);
     }
 
+    /** Start remembering every message (toast) the screen shows from now on, also those that come up while a field is being left. */
+    public void watchToasts() {
+        page.evaluate("() => { window.__seenToasts = []; if (window.__seenToastObs) return;"
+                + " window.__seenToastObs = new MutationObserver(() => document.querySelectorAll('.toast').forEach(e => {"
+                + "   const t=(e.innerText||'').replace(/\\s+/g,' ').replace(/^×\\s*/,'').trim(); if (t && !window.__seenToasts.includes(t)) window.__seenToasts.push(t); }));"
+                + " window.__seenToastObs.observe(document.body, {childList:true, subtree:true, characterData:true}); }");
+    }
+
+    /** The messages shown since {@link #watchToasts()}. */
+    public java.util.List<String> seenToasts() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        Object r = page.evaluate("() => window.__seenToasts || []");
+        if (r instanceof java.util.List) for (Object o : (java.util.List<?>) r) out.add(String.valueOf(o));
+        return out;
+    }
+
+    /** The warning the application shows as soon as a To Date before the From Date is left (it then sets it to the From Date), "" when none was shown. */
+    public String dateOrderWarning() {
+        for (String t : seenToasts()) if (t.toLowerCase().contains("greater than or equal to from date")) return t;
+        return "";
+    }
+
     /**
      * Click a harmless, non-interactive spot on the page (top-left corner) to un-stick a rendering glitch.
      *
@@ -54,6 +76,8 @@ public abstract class BasePage {
           + "      if(cs.position==='absolute'||cs.position==='fixed'||/datepicker|dropdown-menu|popover/i.test(String(r.className||''))) break;"
           + "      r=r.parentElement; }"
           + "    if(!out.includes(r)) out.push(r); }"
+          // the calendar of the newer screens (Accounting Data ...): it is open while it carries this class
+          + "  for(const r of document.querySelectorAll('._720kb-datepicker-open')) if(!out.includes(r)) out.push(r);"
           + "  return out; };";
 
     /**
@@ -78,7 +102,7 @@ public abstract class BasePage {
             Object still = page.evaluate("() => {" + PICKER_ROOTS_JS + " return pickerRoots().length; }");
             int left = still instanceof Number ? ((Number) still).intValue() : 0;
             if (left > 0) {
-                page.evaluate("() => {" + PICKER_ROOTS_JS + " pickerRoots().forEach(r=>{ r.style.display='none'; }); }");
+                page.evaluate("() => {" + PICKER_ROOTS_JS + " pickerRoots().forEach(r=>{ if(r.classList.contains('_720kb-datepicker-open')) r.classList.remove('_720kb-datepicker-open'); else r.style.display='none'; }); }");
                 page.waitForTimeout(200);
             }
             System.out.println("dismissDatePicker: " + (open == 0 ? "no calendar was open" : "calendar was open"
@@ -327,6 +351,7 @@ public abstract class BasePage {
                         + " const dlg=[...document.querySelectorAll('.modal,.modal-content,[role=dialog]')].filter(vis)[0];"
                         + " const b=[...dlg.querySelectorAll('button')].filter(vis).find(x=>x.getAttribute('ng-click')==='SearchPatient(0);'); if(!b) return false; b.id='__popSearch'; return true; }");
                 if (!Boolean.TRUE.equals(sb)) { tried.append(frag).append(" -> no Search button in the popup; "); continue; }
+                widenVisitDate();
                 page.locator("#__popSearch").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(6000));
                 page.evaluate("() => { const e=document.getElementById('__popSearch'); if(e) e.removeAttribute('id'); }");
                 waitForAngular(2500);
@@ -347,6 +372,66 @@ public abstract class BasePage {
             }
         }
         lastPopupPickLog = "no row could be picked from the patient search popup: " + tried;
+        return false;
+    }
+
+    /**
+     * The patient search window opens with <b>Visit Date</b> selected and set to today, so it only finds patients who came today. Set its From Date to
+     * one year ago. Does nothing when the window is not open or the Visit Date filter is off.
+     */
+    protected void widenVisitDate() {
+        String from = java.time.LocalDate.now().minusYears(1).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        page.evaluate("(v) => { const vis=e=>!!(e.offsetWidth||e.offsetHeight||e.getClientRects().length); const g=n=>[...document.querySelectorAll(\"input[ng-model='PatientData.\"+n+\"']\")].find(vis);"
+                + " const c=g('ChkVisitDate'), f=g('VisitFromDate'); if(!c || !c.checked || !f) return; const m=angular.element(f).controller('ngModel'); f.value=v; if(m){ m.$setViewValue(v); m.$render(); } f.dispatchEvent(new Event('change',{bubbles:true})); }", from);
+        waitForAngular(300);
+    }
+
+    /**
+     * The <b>NOK/Guarantor</b> panel ({@code #nokRegRoot}) opens with the patient's existing next of kin copied into its
+     * form, and the window then refuses to save ("Please Select Add / Clear - NOK/Guarantor!") until the form is settled.
+     * A kin that is already in the panel's list is cleared from the form (the list keeps it); a new one is added.
+     *
+     * @return what was done, or "" when this window has no such panel
+     */
+    protected String settleNokPanel() {
+        Object what = page.evaluate("() => { const p=document.getElementById('nokRegRoot'); if(!p) return ''; const s=angular.element(p).scope(); const f=(s&&s.Registration)||{}; const list=(s&&s.KinDetailsList)||[];"
+                + " if(!f.KinName && !f.KinMobileNo && !f.KinRelationID) return 'the panel form is empty ('+list.length+' next of kin listed)';"
+                + " const same=list.some(k=>String(k.kinname||'').trim().toLowerCase()===String(f.KinName||'').trim().toLowerCase());"
+                + " const want=same?/CancelKinDetails/:/AddKinDetails/; const b=[...p.querySelectorAll('button')].find(x=>want.test(x.getAttribute('ng-click')||'')); if(!b) return 'no Add / Clear button in the panel';"
+                + " const n=f.KinName; b.click(); return (same?'cleared the form, ':'added ')+n+(same?' is already in the list':''); }");
+        waitForAngular(1200);
+        return what == null ? "" : what.toString();
+    }
+
+    /**
+     * Why a window did not open after its button was clicked, in plain words: the button is no longer on the screen, or it is switched off
+     * for this login (the server sends the right per user role). Returns "" when the button is there and active, i.e. the window really failed.
+     */
+    public String whyNotOpened(String button) {
+        Object r = page.evaluate("(n) => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase(); const vis=e=>!!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);"
+                + " const b=[...document.querySelectorAll('button,a')].filter(vis).filter(x=>norm(x.textContent)===norm(n)); if(!b.length) return 'missing';"
+                + " return b.every(x=>x.disabled || x.hasAttribute('disabled')) ? 'off' : ''; }", button);
+        String s = r == null ? "" : r.toString();
+        if ("missing".equals(s)) return "The " + button + " button is no longer on this screen, so this part could not be checked. Please confirm with the developers that it was removed on purpose.";
+        if ("off".equals(s)) return "The " + button + " button is switched off for this login with a patient selected, so this part could not be checked. The login needs the right for it.";
+        return "";
+    }
+
+    /** What a report says when {@link #managedCentrally()} is true. */
+    public static final String CENTRAL_ONLY = "This master is read-only on this site: the application lets it be changed only in the central (SDM) database, "
+            + "so its fields and Submit are switched off here and a new record cannot be saved.";
+
+    /**
+     * Whether the open form is one of the centrally managed masters, which the application keeps read-only in a hospital database: the controls
+     * that depend on its {@code isDisabled} switch are off. The switch is set after the form opened, so this waits up to 5 seconds for it.
+     */
+    public boolean managedCentrally() {
+        for (int i = 0; i < 10; i++) {
+            Object r = page.evaluate("() => { const vis=e=>!!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);"
+                    + " return [...document.querySelectorAll('[ng-disabled]')].filter(vis).some(e=>/\\b(isDisabled|fnIsSDMRole|fnIsHospitalUser)\\b/.test(e.getAttribute('ng-disabled')) && e.disabled); }");
+            if (Boolean.TRUE.equals(r)) return true;
+            page.waitForTimeout(500);
+        }
         return false;
     }
 

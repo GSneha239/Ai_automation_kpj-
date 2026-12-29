@@ -81,7 +81,7 @@ public class StoreIndent extends BasePage {
           + "const dlg=()=>[...document.querySelectorAll('.modal')].filter(vis).filter(m=>/Item Search/.test(m.textContent)).pop() || null;"
           + "const dlgTbl=()=>{ const m=dlg(); return m? [...m.querySelectorAll('table')].find(x=>/Item Code/.test(x.textContent) && x.querySelector('tbody')) : null; };"
           + "const dlgRows=()=>{ const t=dlgTbl(); return t? [...t.querySelectorAll('tbody tr')].filter(r=>r.querySelector('input[type=checkbox]')) : []; };"
-          + "const gridTbl=()=>[...document.querySelectorAll('table')].find(x=>vis(x) && !x.closest('.modal') && /Minimum\\s+Indent\\s+Quantity/.test(x.textContent));"
+          + "const gridTbl=()=>[...document.querySelectorAll('table')].find(x=>vis(x) && !x.closest('.modal') && /Minimum\\s+Indent\\s+(Quantity|Qty)/.test(x.textContent));"
           + "const gridRows=()=>{ const t=gridTbl(); return t? [...t.querySelectorAll('tbody tr')].filter(r=>r.querySelector('td') && r.querySelector('input[ng-model=\"Itm.unitqty\"]')) : []; };";
 
     private static final String HREF = "#/cssdstoreindentlist";
@@ -370,7 +370,10 @@ public class StoreIndent extends BasePage {
 
     /** The grid rows as header -> value maps (inputs by value, selects by the option shown, else the cell's text). */
     public List<JsonObject> gridRows() {
-        Object r = page.evaluate("() => {" + JS + " const t=gridTbl(); if(!t) return '[]'; const hs=[...t.querySelectorAll('thead th')].map(h=>norm(h.textContent));"
+        Object r = page.evaluate("() => {" + JS + " const t=gridTbl(); if(!t) return '[]'; let hs=[...t.querySelectorAll('thead th')].map(h=>norm(h.textContent));"
+                // since v2026.12 the columns carry shorter names; keep one name per column for the rest of this class
+                + " if(hs.includes('Indent Qty After Conversion')){ const N={'Indent Qty':'Unit Quantity','Indent Qty After Conversion':'Indent Quantity','Pending Indent Qty':'Pending Quantity','Minimum Indent Qty':'Minimum Indent Quantity',"
+                + "   'Min Qty':'Min Quantity','Max Qty':'Max Quantity','Re-Order Qty':'ReOrder Quantity','Available Stock':'Avl Quantity'}; hs=hs.map(h=>N[h]||h); }"
                 + " return JSON.stringify(gridRows().map(r=>{ const c=[...r.querySelectorAll('td')]; const o={}; hs.forEach((h,i)=>{ const td=c[i]; if(!td) return; const inp=td.querySelector('input:not([type=checkbox]):not([type=radio])'); const sel=td.querySelector('select');"
                 + " o[h]= inp? inp.value : sel? norm((sel.options[sel.selectedIndex]||{}).textContent) : norm(td.textContent); }); const cb=r.querySelector('input[ng-model^=\"Itm.isselect\"]'); o.__ticked=cb? String(cb.checked) : ''; o.__unitDisabled=String(r.querySelector('input[ng-model=\"Itm.unitqty\"]').disabled); return o; })); }");
         List<JsonObject> out = new ArrayList<>();
@@ -403,6 +406,11 @@ public class StoreIndent extends BasePage {
         waitForAngular(500);
         if (gridRowCount() >= before) problems.add("the row is still in the grid after Delete (" + gridRowCount() + " row(s))");
         return ok();
+    }
+
+    /** Since v2026.12 the indent grid has no Select column any more: every listed item is part of the indent. */
+    public boolean rowHasTick(int index) {
+        return Boolean.TRUE.equals(page.evaluate("(i) => {" + JS + " const r=gridRows()[i]; return !!r && !!r.querySelector('input[ng-model^=\"Itm.isselect\"]'); }", index));
     }
 
     /** Tick the row's Select checkbox (a real click) and check the row's own data holds it. */

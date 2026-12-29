@@ -189,10 +189,12 @@ public class PathologyInvestigationList extends Procedure {
      * is found by its "Tax Name" heading — the first {@code tt.Status} box on the page is the Code Type row's own status toggle.
      */
     public String selectTaxDetails(String percentage) {
+        if (Boolean.TRUE.equals(page.evaluate("() => !![...document.querySelectorAll('button')].find(b=>/openAddTaxPopup/.test(b.getAttribute('ng-click')||'') && b.offsetParent!==null)")))
+            return addTaxInPopup(percentage);
         Object r = page.evaluate("(pct) => new Promise(res => {" + H
                 + " const tbl=[...document.querySelectorAll('table')].find(t=>/Tax\\s*Name/i.test(t.textContent)&&/Applicable\\s*On/i.test(t.textContent));"
                 + " if(!tbl){ res('(no-tax-table) no Tax Details table on the form'); return; }"
-                + " const tr=tbl.querySelector('tbody tr'); if(!tr){ res('(no-tax-row)'); return; }"
+                + " const tr=[...tbl.querySelectorAll('tbody tr')].find(x=>x.querySelector('input[type=checkbox]')); if(!tr){ res('(no-tax-row)'); return; }"
                 + " tr.scrollIntoView({block:'center'});"
                 + " const chk=tr.querySelector('input[type=checkbox]'); if(!chk.checked) chk.click();"
                 + " const on=tr.querySelector(\"select[ng-model='tt.ApplicableOnID']\"), fo=tr.querySelector(\"select[ng-model='tt.ApplicableForID']\"), pc=tr.querySelector(\"input[ng-model='tt.Percentage']\");"
@@ -205,6 +207,32 @@ public class PathologyInvestigationList extends Procedure {
         lastTax = r == null ? "" : r.toString();
         waitForAngular(300);
         System.out.println("PathologyInvestigationList: tax -> " + lastTax);
+        return lastTax;
+    }
+
+    /** Taxes are now added through the <b>Add Tax</b> window (Tax Name, Applicable On, Percentage, Applicable For, Effective dates), one row per tax. */
+    private String addTaxInPopup(String percentage) {
+        page.evaluate("() => [...document.querySelectorAll('button')].find(b=>/openAddTaxPopup/.test(b.getAttribute('ng-click')||'') && b.offsetParent!==null).click()");
+        try { page.waitForFunction("() => { const m=document.getElementById('addTaxModal'); const s=m&&m.querySelector(\"select[ng-model='newTax.TaxID']\"); return m && m.offsetWidth>0 && s && s.options.length>1; }",
+                null, new Page.WaitForFunctionOptions().setTimeout(15000)); }
+        catch (Exception e) { lastTax = "(the Add Tax window did not open or its Tax Name list is empty)"; return lastTax; }
+        java.time.format.DateTimeFormatter dmy = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+        java.time.LocalDate today = java.time.LocalDate.now();
+        Object f = page.evaluate("(a) => {" + H
+                + " const m=document.getElementById('addTaxModal'); const q=n=>m.querySelector(\"[ng-model='newTax.\"+n+\"']\");"
+                + " const first=s=>{ const i=[...s.options].findIndex(o=>o.value && !/^-*\\s*select/i.test(norm(o.text))); if(i<0) return ''; s.selectedIndex=i; s.dispatchEvent(new Event('change',{bubbles:true})); if(window.jQuery) jQuery(s).trigger('change'); return norm(s.options[i].text); };"
+                + " const t=first(q('TaxID')), on=first(q('ApplicableOnID')), fo=first(q('ApplicableForID')); setNg(q('Percentage'),a.p); setNg(q('EffectiveFromDate'),a.f); setNg(q('EffectiveToDate'),a.t); if(q('Remarks')) setNg(q('Remarks'),'Automation tax');"
+                + " return t+' | Applicable On='+on+' | Percentage='+q('Percentage').value+' | Applicable For='+fo; }",
+                java.util.Map.of("p", percentage, "f", today.format(dmy), "t", today.plusYears(1).format(dmy)));
+        waitForAngular(500);
+        page.evaluate("() => [...document.querySelectorAll('#addTaxModal button')].find(b=>/saveTax/.test(b.getAttribute('ng-click')||'')).click()");
+        waitForAngular(2000);
+        Object rows = page.evaluate("() => { const t=[...document.querySelectorAll('table')].find(x=>x.offsetParent!==null && /Tax\\s*Name/i.test(x.textContent) && /Applicable\\s*On/i.test(x.textContent));"
+                + " if(!t) return ''; const r=[...t.querySelectorAll('tbody tr')].filter(x=>x.children.length>3)[0]; return r? r.innerText.replace(/\\s+/g,' ').trim() : ''; }");
+        String row = rows == null ? "" : rows.toString();
+        String said = String.valueOf(page.evaluate("() => [...document.querySelectorAll('.toast-message')].map(e=>e.textContent.trim()).join(' | ')"));
+        lastTax = (row.isEmpty() ? "(the tax was not added" + (said.isEmpty() ? "" : ", the screen said \"" + said + "\"") + ") " : "ticked ") + f;
+        System.out.println("PathologyInvestigationList: tax -> " + lastTax + " | row " + row);
         return lastTax;
     }
 

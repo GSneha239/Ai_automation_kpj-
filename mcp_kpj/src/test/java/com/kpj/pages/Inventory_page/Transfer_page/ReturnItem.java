@@ -89,7 +89,7 @@ public class ReturnItem extends BasePage {
     /** Re-open the screen through the menu to get a fresh controller (resets filters, grid and selection). */
     public String reload() {
         // navigating to the same hash is a no-op in ui-router, so step away first
-        try { page.evaluate("() => { location.hash = '#/LandingPage'; }"); } catch (Exception ignore) { }
+        try { page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/LandingPage'); }"); } catch (Exception ignore) { }
         waitForAngular(1200);
         return navigateViaMenu();
     }
@@ -209,7 +209,18 @@ public class ReturnItem extends BasePage {
         if (!value.isEmpty()) box.pressSequentially(value, new Locator.PressSequentiallyOptions().setDelay(40));
         dismissDatePicker();
         waitForAngular(300);
+        if (realDate(value) && box.inputValue().isEmpty()) {     // the box was emptied when its calendar closed: enter the date again without opening it
+            page.evaluate("([s,v]) => { const e=document.querySelector(s); e.value=v; ['input','change'].forEach(n=>e.dispatchEvent(new Event(n,{bubbles:true}))); }", java.util.List.of(selector, value));
+            waitForAngular(300);
+        }
         return new String[]{box.inputValue(), dateModel(selector)};
+    }
+
+    private static boolean realDate(String value) {
+        try {
+            java.time.LocalDate.parse(value, java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(java.time.format.ResolverStyle.STRICT));
+            return true;
+        } catch (Exception e) { return false; }
     }
 
     public String dateModel(String selector) {

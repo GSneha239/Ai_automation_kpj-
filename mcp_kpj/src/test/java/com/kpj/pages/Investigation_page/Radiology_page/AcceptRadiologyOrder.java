@@ -77,7 +77,7 @@ public class AcceptRadiologyOrder extends BasePage {
             waitForAngular(3500);
         }
         if (!onScreen()) {
-            try { page.evaluate("() => { window.location.hash = '/RadiologyAcceptLabOrder'; }"); }
+            try { page.evaluate("() => { { const l = document.createElement('a'); l.href = '#' + String('/RadiologyAcceptLabOrder').replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }"); }
             catch (Exception ignore) { }
             waitForAngular(4500);
         }
@@ -238,6 +238,22 @@ public class AcceptRadiologyOrder extends BasePage {
     }
 
     /** Click <b>Search</b> ({@code fnSearchorderbooking}). */
+    /** The departments of the Mark Visit dialog that were used already. */
+    private final java.util.Set<String> usedDepartments = new java.util.HashSet<>();
+
+    /** Fill the open Mark Visit dialog again with a department that was not used yet; false when there is none. */
+    public boolean nextDepartment() {
+        int used = usedDepartments.size();
+        fillMarkVisit();
+        return usedDepartments.size() > used && markVisitFilled();
+    }
+
+    /** Close the Mark Visit dialog, so that it does not cover what follows. */
+    public void closeMarkVisit() {
+        page.evaluate("() => { const m=document.querySelector('#VisitMarkModal'); const b=m&&[...m.querySelectorAll('button')].find(x=>/^\\s*close\\s*$/i.test(x.textContent||'') && x.offsetParent!==null); if(b) b.click(); }");
+        waitForAngular(1500);
+    }
+
     public String clickSearch() {
         // Sample Status defaults to "All", which leaves Accept and Reject DISABLED (disableAcceptReject==true); "Not Accepted" enables them.
         if (forceNotAccepted) {
@@ -401,6 +417,31 @@ public class AcceptRadiologyOrder extends BasePage {
         return lastAccept;
     }
 
+    /** True once the app refused to mark the visit: the "mark today's visit?" question is then answered No. */
+    private boolean withoutVisit = false;
+
+    /** Answer the open "mark today's visit?" question with <b>No</b>: the screen then goes on without marking the visit. */
+    private boolean answerNo() {
+        Object r = page.evaluate("() => {" + JS
+                + " const d=topDialog(); if(!d || !/visit/i.test(d.textContent||'')) return false;"
+                + " const n=[...d.querySelectorAll('button,a')].filter(vis).find(x=>/^no$/i.test(norm(x.textContent)));"
+                + " if(!n) return false; n.click(); return true; }");
+        waitForAngular(2500);
+        return Boolean.TRUE.equals(r);
+    }
+
+    /** Close Mark Visit, click Accept again and answer the visit question with No; the text of the dialog that follows. */
+    public String acceptWithoutVisit() {
+        withoutVisit = true;
+        closeMarkVisit();
+        String asked = clickAccept();
+        boolean no = answerNo();
+        Object r = page.evaluate("() => {" + JS + " const d=topDialog(); return d? norm(d.textContent).slice(0,90) : ''; }");
+        String now = r == null ? "" : r.toString();
+        return (now.contains("Acceptance Remark") ? "the Acceptance Remark dialog opened" : "the Acceptance Remark dialog did not open")
+                + (no ? " after answering No" : "; " + asked);
+    }
+
     /** Answer the confirmation with <b>Yes</b>. */
     public String confirmYes() {
         Object r = page.evaluate("() => {" + JS
@@ -438,8 +479,10 @@ public class AcceptRadiologyOrder extends BasePage {
         final java.util.regex.Pattern radiology = java.util.regex.Pattern.compile("radiolog|imaging|x.?ray", java.util.regex.Pattern.CASE_INSENSITIVE);
         cands.sort(java.util.Comparator.comparingInt(s -> radiology.matcher(s).find() ? 0 : 1));   // stable: keeps list order otherwise
         int tried = 0;
+        cands.removeIf(usedDepartments::contains);
         for (String cand : cands) {
             tried++;
+            usedDepartments.add(cand);
             int idx = Integer.parseInt(cand.substring(0, cand.indexOf('|')));
             page.evaluate("(a) => {" + JS
                     + " const e=[...document.querySelectorAll(\"select[ng-model='\"+a[0]+\"']\")].filter(vis)[0]; if(!e) return;"
@@ -469,7 +512,8 @@ public class AcceptRadiologyOrder extends BasePage {
         // candidate, so whichever one actually offers options is used and named in the report.
         String type = pick(M + "PatientSourceID", "Patient Type");
         if (type.startsWith("(")) type = pick(M + "VisitTypeID", "Patient Type (visit type)");
-        lastMarkVisit = "Department=" + dept + " | SubDepartment=" + sub + " | PatientType=" + type;
+        String doctor = pick(M + "DoctorID", "Doctor");            // without a doctor the visit is not saved
+        lastMarkVisit = "Doctor=" + doctor + " | Department=" + dept + " | SubDepartment=" + sub + " | PatientType=" + type;
         waitForAngular(700);
         System.out.println("AcceptRadiologyOrder: mark visit -> " + lastMarkVisit);
         return lastMarkVisit;
@@ -498,6 +542,15 @@ public class AcceptRadiologyOrder extends BasePage {
 
     /** Click <b>Mark Visit</b> ({@code fnMarkVisit}). */
     public String clickMarkVisit() {
+        java.util.function.Consumer<com.microsoft.playwright.Response> log = r -> {
+            if (!"POST".equals(r.request().method()) || r.url().contains("Internalmsg")) return;
+            try { System.out.println("MARKVISIT " + r.status() + " " + r.url().replaceAll("^https?://[^/]+", "") + " <- " + String.valueOf(r.request().postData()).replaceAll("^(.{0,500}).*$", "$1") + " -> " + r.text().replaceAll("\\s+", " ").replaceAll("^(.{0,500}).*$", "$1")); } catch (Exception ignore) { }
+        };
+        page.onResponse(log);
+        try { return markVisit(); } finally { page.offResponse(log); }
+    }
+
+    private String markVisit() {
         page.evaluate("() => {" + JS
                 + " const d=topDialog();"
                 + " const b=[...(d? d.querySelectorAll('button,a') : [])].filter(vis)"
@@ -506,7 +559,9 @@ public class AcceptRadiologyOrder extends BasePage {
                 + " if(b) b.click(); }");
         waitForAngular(4000);
         Object r = page.evaluate("() => {" + JS
-                + " const d=topDialog();"
+                + " const d=topDialog(); const mv=document.querySelector('#VisitMarkModal');"
+                + " if(vis(mv)){ const t=[...document.querySelectorAll('.toast,.ng-confirm-box')].filter(vis).map(x=>norm(x.textContent)).join(' | ');"
+                + "   return 'the visit was not marked: the Mark Visit dialog is still open'+(t? ' and the screen says \"'+t.slice(0,200)+'\"' : ' and no message is shown'); }"
                 + " return d? ('the next dialog reads: \"'+norm(d.textContent).slice(0,90)+'\"')"
                 + "         : 'no dialog is on screen after Mark Visit'; }");
         lastMarkVisitSave = r == null ? "" : r.toString();
@@ -594,6 +649,11 @@ public class AcceptRadiologyOrder extends BasePage {
                     + " return a.length? a.slice(0,4).join(' ;; ') : ''; }");
             seen = s == null ? "" : s.toString();
         } catch (Exception ignore) { }
+        // the screen shows the success message and then warns "Please select sub group" while it refreshes its list: the success counts
+        for (String one : seen.split(" ;; ")) {
+            String text = one.replaceAll("^[^A-Za-z0-9]+", "").replaceAll("^KPJ\\s*Portal\\s*", "").trim();
+            if (!isSuccess(toast) && isSuccess(text)) { toast = text; toastFromObserver = true; }
+        }
         if (toast.isEmpty() && !seen.isEmpty()) {
             java.util.regex.Matcher m = java.util.regex.Pattern
                     .compile("[^A-Za-z0-9]*(?:KPJ Portal)?\\s*([A-Za-z][^;]{3,120})").matcher(seen);
@@ -623,6 +683,7 @@ public class AcceptRadiologyOrder extends BasePage {
                 + "   .find(x=>/openRejectRemark/i.test(x.getAttribute('ng-click')||''));"
                 + " if(b) b.click(); }");
         waitForAngular(3500);
+        if (withoutVisit) answerNo();
         Object r = page.evaluate("() => {" + JS
                 + " const d=topDialog(); if(!d) return 'nothing came up after Reject';"
                 + " const text=norm(d.textContent).slice(0,100);"

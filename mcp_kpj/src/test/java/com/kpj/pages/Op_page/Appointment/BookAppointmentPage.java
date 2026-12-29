@@ -154,11 +154,12 @@ public class BookAppointmentPage extends BasePage {
                 // while still matching e.g. "Malaysia" inside "Malaysia (MY)".
                 + "window.__norm = function(s){ return (s||'').trim().replace(/\\.+$/,'').toLowerCase(); };"
                 + "window.__setSel = function(ng, text){ const e=[...document.querySelectorAll('select')].find(x=>x.getAttribute('ng-model')===ng);"
-                + "  if(!e) return ng+':no-select'; const want=window.__norm(text);"
-                + "  let i=[...e.options].findIndex(o=>window.__norm(o.text)===want);"
-                + "  if(i<0){ const esc=want.replace(/[.*+?^${}()|[\\]\\\\]/g,'\\\\$&');"
+                // text may name alternatives, "Mr|Mister": the first one this site's list offers is used
+                + "  if(!e) return ng+':no-select'; let i=-1; const names=String(text).split('|').map(window.__norm);"
+                + "  for(const want of names){ i=[...e.options].findIndex(o=>window.__norm(o.text)===want); if(i>=0) break; }"
+                + "  for(const want of (i<0?names:[])){ const esc=want.replace(/[.*+?^${}()|[\\]\\\\]/g,'\\\\$&');"
                 + "    const re=new RegExp('(^|[^a-z0-9])'+esc+'($|[^a-z0-9])','i');"
-                + "    i=[...e.options].findIndex(o=>re.test(window.__norm(o.text))); }"
+                + "    i=[...e.options].findIndex(o=>re.test(window.__norm(o.text))); if(i>=0) break; }"
                 + "  if(i<0) return ng+':no-opt (options: '+[...e.options].map(o=>o.text.trim()).join('|')+')';"
                 + "  e.selectedIndex=i; e.dispatchEvent(new Event('change',{bubbles:true})); const $=window.jQuery||window.$; if($){try{$(e).trigger('change');}catch(err){}}"
                 + "  return ng+':'+e.options[e.selectedIndex].text.trim(); };"
@@ -191,13 +192,13 @@ public class BookAppointmentPage extends BasePage {
         // rejected with "Please Enter Prefix"), and a naive substring match on "Mr" wrongly picked "Mrs" (Mr IS
         // a substring of Mrs) — fixed at the __setSel level too, but the real fix is asking for what's on screen.
         Object dropdownResults = page.evaluate("() => [ "
-                + "window.__setSel('PatientData.PrefixID','Mister'),"
+                + "window.__setSel('PatientData.PrefixID','Mr|Mister'),"
                 + "window.__setSel('PatientData.GenderID','Male'),"
                 + "window.__setSel('PatientData.NationalityID','Malaysia'),"
                 + "window.__setSel('PatientData.receivabletypeid','Patient'),"
                 + "window.__setSel('PatientData.BookingTypeID','KPJ'),"
                 + "window.__setSel('PatientData.AppointmentTypeID','Department'),"
-                + "window.__setSel('PatientData.DepartmentID','Cardiac Surgery')"
+                + "window.__setSel('PatientData.DepartmentID','Cardiac Surgery|Cardiothoracic Surgery|Cardiology|Emergency Department|General Surgery')"
                 + "].join(' | ')");
         System.out.println("fillMandatoryDetails: " + dropdownResults);
         waitForAngular(500);

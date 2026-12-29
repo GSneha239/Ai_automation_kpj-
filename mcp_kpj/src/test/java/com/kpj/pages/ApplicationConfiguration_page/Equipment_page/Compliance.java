@@ -66,7 +66,7 @@ public class Compliance extends BasePage {
         }
         if (!onScreen()) {
             // Fallback only — the menu href above is authoritative.
-            try { page.evaluate("() => { window.location.hash = '#/ComplianceList'; }"); } catch (Exception ignore) { }
+            try { page.evaluate("() => { { const l = document.createElement('a'); l.href = '#' + String('#/ComplianceList').replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }"); } catch (Exception ignore) { }
             waitForAngular(3000);
         }
         if (!onScreen()) {

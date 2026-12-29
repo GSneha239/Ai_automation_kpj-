@@ -59,7 +59,7 @@ public class HistoryMaster extends BasePage {
             try { body = r.text(); } catch (Exception ignore) { }
             if (fetch && r.status() < 400) {
                 List<Item> parsed = parseItems(body);
-                if (parsed.size() >= 50) items = parsed;                         // the whole tree (the screen also asks for each node's children, small answers)
+                if (parsed.size() >= items.size() && parsed.stream().anyMatch(x -> x.parentId == 0)) items = parsed;   // the whole tree holds the top-level types; the answers with one node's children do not
             }
             if (!write && !bad) return;
             String[] rec = {String.valueOf(r.status()), r.request().method(), URLDecoder.decode(u, StandardCharsets.UTF_8), body.length() > 800 ? body.substring(0, 800) : body};

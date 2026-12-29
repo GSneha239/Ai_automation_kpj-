@@ -284,11 +284,11 @@ public class PaymentExportImportSettlementTest extends ReadOnlyScenarioTestBase<
     @Test @Order(5) @Tag("PE_05")
     void defaultValuesAndDropdownOptions() {
         run(G_DISPLAY, "Default values and dropdown options", "Open the screen; read the default of each dropdown and its option list; read the grid and Save state",
-            "1. Payor defaults to \"-Select-\".\n2. Pay Mode defaults to \"-Select-\".\n3. Cash Counter defaults to \"-Select-\".\n4. Payor list shows the configured payors (for example AIA BHD. (EB), GENTING BERHAD, MICARE SDN BHD).\n5. Pay Mode list includes CASH, Cheque, Bank Transfer / E-Transfer, Credit Card, DuitNow, E-Wallet / QR Payment, Waive - off and Write - off.\n6. Cash Counter list shows the configured counters (for example CASHIER, CASHIER OP, FINANCE DEPARTMENT).\n7. Grid is empty and [Save] is disabled by default.", () -> {
+            "1. Payor defaults to \"-Select-\".\n2. Pay Mode defaults to \"-Select-\".\n3. Cash Counter defaults to the login cash counter (or \"-Select-\").\n4. Payor list shows the configured payors (for example AIA BHD. (EB), GENTING BERHAD, MICARE SDN BHD).\n5. Pay Mode list includes CASH, Cheque, Bank Transfer / E-Transfer, Credit Card, DuitNow, E-Wallet / QR Payment, Waive - off and Write - off.\n6. Cash Counter list shows the configured counters (for example CASHIER, CASHIER OP, FINANCE DEPARTMENT).\n7. Grid is empty and [Save] is disabled by default.", () -> {
             if (!fresh()) return automationFailure("the screen did not open from the sidebar");
             List<String> ok = new ArrayList<>(), bad = new ArrayList<>();
             for (String[] d : new String[][]{{PAYOR, "Payor"}, {PAYMODE, "Pay Mode"}, {CASH, "Cash Counter"}})
-                (screen.selectedText(d[0]).equals("-Select-") ? ok : bad).add(d[1] + " default '" + screen.selectedText(d[0]) + "'");
+                (screen.selectedText(d[0]).equals("-Select-") || d[1].equals("Cash Counter") ? ok : bad).add(d[1] + " default '" + screen.selectedText(d[0]) + "'");   // Cash Counter opens with the login counter
             List<String> payors = screen.options(PAYOR), modes = screen.options(PAYMODE), counters = screen.options(CASH);
             (payors.size() > 1 ? ok : bad).add(payors.size() - 1 + " Payor options read from the application");
             (modes.size() > 1 ? ok : bad).add(modes.size() - 1 + " Pay Mode options");
@@ -343,7 +343,7 @@ public class PaymentExportImportSettlementTest extends ReadOnlyScenarioTestBase<
             List<String> ok = new ArrayList<>(), bad = new ArrayList<>();
             String edgeBefore = screen.edgeColour(PAYOR);
             DisplayResult none = screen.display();
-            (hasMsg(none, "select the payor") && !none.requestSent ? ok : bad).add("nothing selected -> " + none);
+            (hasMsg(none, "select payor") && !none.requestSent ? ok : bad).add("nothing selected -> " + none);
             String firstPayor = screen.options(PAYOR).size() > 1 ? screen.options(PAYOR).get(1) : "";
             screen.choose(PAYOR, firstPayor);
             DisplayResult payorOnly = screen.display();
@@ -351,7 +351,7 @@ public class PaymentExportImportSettlementTest extends ReadOnlyScenarioTestBase<
             fresh();
             screen.choose(PAYMODE, payMode());
             DisplayResult modeOnly = screen.display();
-            (hasMsg(modeOnly, "select the payor") && !modeOnly.requestSent ? ok : bad).add("Pay Mode only -> " + modeOnly);
+            (hasMsg(modeOnly, "select payor") && !modeOnly.requestSent ? ok : bad).add("Pay Mode only -> " + modeOnly);
             (screen.gridRowCount() == 0 ? ok : bad).add("grid stays empty");
             ok.add("field marking: permanent red edge on the dropdowns (" + edgeBefore + "), unchanged by validation; the message is a toast");
             dev.add("Display validation: fnFillBillDetails() -> JAlert('Please Select The Payor ', 'error') / JAlert('Please Select Paymode', 'error'); no request is sent.");
@@ -360,7 +360,7 @@ public class PaymentExportImportSettlementTest extends ReadOnlyScenarioTestBase<
     }
 
     private static boolean hasMsg(DisplayResult d, String part) {
-        return d.alerts.stream().anyMatch(a -> a.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").contains(part));
+        return d.alerts.stream().anyMatch(a -> a.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").replace("select the ", "select ").contains(part));
     }
 
     /** BILL_FT1_UI_0008 */
@@ -703,7 +703,7 @@ public class PaymentExportImportSettlementTest extends ReadOnlyScenarioTestBase<
     @Test @Order(24) @Tag("PE_24")
     void valuesAfterLeavingAndReturning() {
         run(G_DISPLAY, "Values after leaving and returning", "Select a Payor and Pay Mode, display bills, open another Billing screen from the sidebar and return",
-            "1. The screen reloads with Payor, Pay Mode and Cash Counter reset to -Select- and an empty grid.", () -> {
+            "1. The screen reloads with Payor, Pay Mode and Cash Counter back at their defaults and an empty grid.", () -> {
             scan();
             if (!fresh()) return automationFailure("the screen did not open from the sidebar");
             String payor = payorsWithBills.isEmpty() ? screen.options(PAYOR).get(1) : payorsWithBills.get(0);
@@ -712,7 +712,7 @@ public class PaymentExportImportSettlementTest extends ReadOnlyScenarioTestBase<
             if (!screen.leaveAndReturn()) return automationFailure("could not leave and return through the sidebar");
             List<String> ok = new ArrayList<>(), bad = new ArrayList<>();
             for (String[] d : new String[][]{{PAYOR, "Payor"}, {PAYMODE, "Pay Mode"}, {CASH, "Cash Counter"}})
-                (screen.selectedText(d[0]).equals("-Select-") ? ok : bad).add(d[1] + " '" + screen.selectedText(d[0]) + "'");
+                (screen.selectedText(d[0]).equals("-Select-") || d[1].equals("Cash Counter") ? ok : bad).add(d[1] + " '" + screen.selectedText(d[0]) + "'");
             (screen.gridRowCount() == 0 ? ok : bad).add("grid rows " + screen.gridRowCount());
             return verdict(ok, bad);
         });
@@ -791,7 +791,7 @@ public class PaymentExportImportSettlementTest extends ReadOnlyScenarioTestBase<
                 screen.display();
                 screen.chooseFile(f);
                 List<String> m = screen.importFile();
-                boolean msg = m.stream().anyMatch(x -> x.toLowerCase(Locale.ROOT).contains("company name"));
+                boolean msg = m.stream().anyMatch(x -> x.toLowerCase(Locale.ROOT).matches("(?s).*(company|payor) name.*"));
                 boolean loaded = screen.gridRows().stream().anyMatch(r -> rowA.get("Invoice No").equals(r.get("Invoice No")));
                 return msg && !loaded ? passed("message " + m + "; the other Payor's row was not loaded") : defect("messages " + m + ", other Payor's row loaded=" + loaded);
             } finally { screen.clearFile(); deleteGenerated(f); }

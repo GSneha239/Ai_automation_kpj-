@@ -29,7 +29,7 @@ public class SapIntegration extends BasePage {
 
     public SapIntegration(Page page) {
         super(page);
-        page.onConsoleMessage(m -> { if ("error".equals(m.type())) consoleErrors.add(m.text()); });
+        page.onConsoleMessage(m -> { if ("error".equals(m.type()) && !String.valueOf(m.location()).contains("favicon.ico")) consoleErrors.add(m.text()); });
     }
 
     // ---- navigation -------------------------------------------------------

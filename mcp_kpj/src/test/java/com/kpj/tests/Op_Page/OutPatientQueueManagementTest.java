@@ -34,7 +34,7 @@ public class OutPatientQueueManagementTest extends DevHisBase {
     // returned an EMPTY grid — Change Doctor then failed with "no patient had a populated doctor dropdown" even
     // though the screen works perfectly (verified live: doctor list loads with 7 options for a today patient).
     private static final java.time.format.DateTimeFormatter DMY = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final String FROM_DATE = java.time.LocalDate.now().minusDays(30).format(DMY);
+    private static final String FROM_DATE = java.time.LocalDate.now().minusYears(1).format(DMY);
     private static final String TO_DATE   = java.time.LocalDate.now().format(DMY);
 
     public OutPatientQueueManagementTest() { super("Op_OutpatientQueueManagement"); }
@@ -514,6 +514,13 @@ public class OutPatientQueueManagementTest extends DevHisBase {
                 patient == null ? "FAIL" : "PASS");
         if (patient == null) return;
 
+        String off = qm.notAvailable("OpenNewCase");
+        if (!off.isEmpty()) {
+            step(page, "New Case · Click New Case", "Look for the button after selecting a patient", "The button can be clicked",
+                    "The button " + off + " for the user " + USER + ", because this login does not have the right. Please check this part with a login that has it.", "MANUAL");
+            addSummary("New Case · Result", "Not checked: the button " + off + " for this login");
+            return;
+        }
         boolean opened = qm.clickNewCase();
         step(page, "New Case · Click New Case", "Click 'New Case' (OpenNewCase); the New Case (View Case) modal opens",
                 "New Case modal opens", opened ? "New Case modal opened" : "New Case modal did NOT open",
@@ -722,6 +729,13 @@ public class OutPatientQueueManagementTest extends DevHisBase {
                 patient == null || patient.isEmpty() ? "FAIL" : "PASS");
         if (patient == null || patient.isEmpty()) return;
 
+        String off = qm.notAvailable("OpenPatientRegistrationPopupScreen");
+        if (!off.isEmpty()) {
+            step(page, "View Details · Open popup", "Look for the button after selecting a patient", "The button can be clicked",
+                    "The button " + off + " for the user " + USER + ", because this login does not have the right. Please check this part with a login that has it.", "MANUAL");
+            addSummary("View Details · Result", "Not checked: the button " + off + " for this login");
+            return;
+        }
         boolean opened = qm.clickViewDetails();
         step(page, "View Details · Open popup", "Click View Details (OpenPatientRegistrationPopupScreen)",
                 "The patient registration details popup opens",
@@ -777,6 +791,13 @@ public class OutPatientQueueManagementTest extends DevHisBase {
                 patient == null ? "FAIL" : "PASS");
         if (patient == null) return;
 
+        String off = qm.notAvailable("OpenDischargeTypeModal");
+        if (!off.isEmpty()) {
+            step(page, "Close Visit · Click Close Visit", "Look for the button after selecting a patient", "The button can be clicked",
+                    "The button " + off + " for the user " + USER + ", because this login does not have the right. Please check this part with a login that has it.", "MANUAL");
+            addSummary("Close Visit · Result", "Not checked: the button " + off + " for this login");
+            return;
+        }
         boolean opened = qm.clickCloseVisit();
         step(page, "Close Visit · Click Close Visit", "Click 'Close Visit' (OpenDischargeTypeModal); the modal opens",
                 "Discharge/remark modal opens", opened ? "Close Visit modal opened" : "Close Visit modal did NOT open",
@@ -870,6 +891,13 @@ public class OutPatientQueueManagementTest extends DevHisBase {
                 patient == null ? "FAIL" : "PASS");
         if (patient == null) return;
 
+        String off = qm.notAvailable("OpenMLCModal");
+        if (!off.isEmpty()) {
+            step(page, "Medico Legal · Click Medico Legal", "Look for the button after selecting a patient", "The button can be clicked",
+                    "The button " + off + " for the user " + USER + ", because this login does not have the right. Please check this part with a login that has it.", "MANUAL");
+            addSummary("Medico Legal · Result", "Not checked: the button " + off + " for this login");
+            return;
+        }
         boolean opened = qm.clickMedicoLegal();
         step(page, "Medico Legal · Click Medico Legal", "Click 'Medico Legal' (OpenMLCModal); the modal opens",
                 "Medico Legal (Police Station / Docket No / Remark) modal opens",

@@ -132,7 +132,8 @@ public class ExpiredItemReturnTest extends DevHisBase {
                     String chosen = eir.pickOptionAt(ExpiredItemReturn.SUPPLIER, 1);
                     if (chosen.equalsIgnoreCase(recSupplier)) chosen = eir.pickOptionAt(ExpiredItemReturn.SUPPLIER, 2);
                     eir.search();
-                    List<String> sups = eir.uiGridColumn("gridOptions", "supplier");
+                    List<String> sups = new java.util.ArrayList<>(eir.uiGridColumn("gridOptions", "supplier"));
+                    sups.removeIf(String::isBlank);
                     final String pick = chosen;
                     boolean ok = sups.stream().allMatch(s -> s.equalsIgnoreCase(pick));
                     return r(ok, "Chosen '" + chosen + "' (records belong to '" + recSupplier + "'); request " + eir.lastRequestBody
@@ -212,7 +213,8 @@ public class ExpiredItemReturnTest extends DevHisBase {
                 () -> {
                     eir.reopenList();
                     eir.clickPrint();
-                    String dlg = eir.confirmDialogText();
+                    String dlg = String.join(" ", eir.alerts());        // the message is a toast now
+                    if (dlg.isEmpty()) dlg = eir.confirmDialogText();
                     List<String> opened = eir.openedUrls();
                     eir.closeConfirmDialog();
                     return r(dlg.toLowerCase().contains("please select") && opened.isEmpty(), "Print " + eir.lastPrintClick + "; Dialog: '" + dlg + "' | report URLs: " + opened);
@@ -279,6 +281,7 @@ public class ExpiredItemReturnTest extends DevHisBase {
                 () -> {
                     eir.openNewForm();
                     String sup = eir.pickOptionAt(ExpiredItemReturn.SUPPLIER, 1);
+                    if (eir.selectedText(ExpiredItemReturn.STORE).toLowerCase().contains("select")) eir.pickOptionAt(ExpiredItemReturn.STORE, 1);      // Get Items asks for a store
                     eir.clickGetItems();
                     String title = eir.popupTitle();
                     int[] res = eir.searchExpiredStock(WIDE_FROM, "31/12/" + java.time.LocalDate.now().getYear());

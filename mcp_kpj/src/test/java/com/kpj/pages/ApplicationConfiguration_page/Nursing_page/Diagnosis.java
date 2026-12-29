@@ -104,7 +104,7 @@ public class Diagnosis extends BasePage {
         if (!onScreen()) {
             String route = menuHref.isEmpty() ? ROUTE : menuHref;
             System.out.println("Diagnosis.nav: direct route " + route);
-            try { page.evaluate("(h) => { window.location.hash = h.replace(/^#/,''); }", route); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", route); } catch (Exception ignore) { }
             waitForAngular(2500);
         }
         return onScreen();

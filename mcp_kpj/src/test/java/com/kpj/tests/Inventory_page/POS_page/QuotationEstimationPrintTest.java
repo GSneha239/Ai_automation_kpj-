@@ -78,9 +78,10 @@ public class QuotationEstimationPrintTest extends DevHisBase {
         qe.setNgInput(QuotationEstimation.LAST_NAME, last);
         qe.setNgInput(QuotationEstimation.FIRST_NAME, first);
         String lastNow = qe.inputValue(QuotationEstimation.LAST_NAME), firstNow = qe.inputValue(QuotationEstimation.FIRST_NAME);
-        boolean namesOk = last.equals(lastNow) && first.equals(firstNow);
-        step(page, "Enter Last Name and First Name", "Enter Last Name '" + last + "' and First Name '" + first + "'",
-                "Both names are entered", "Last Name='" + lastNow + "', First Name='" + firstNow + "'", namesOk ? "PASS" : "FAIL");
+        boolean hasLast = lastNow != null;   // the form now has a single Name box; Last Name was removed
+        boolean namesOk = (!hasLast || last.equals(lastNow)) && first.equals(firstNow);
+        step(page, hasLast ? "Enter Last Name and First Name" : "Enter Name", hasLast ? "Enter Last Name '" + last + "' and First Name '" + first + "'" : "Enter the Name '" + first + "'",
+                hasLast ? "Both names are entered" : "The name is entered", (hasLast ? "Last Name='" + lastNow + "', First Name='" : "Name='") + firstNow + "'", namesOk ? "PASS" : "FAIL");
 
         // Date: the MRN search replaces the whole form object with the patient record and BLANKS the Date box (it showed today before),
         // and Submit then fails with 'Cannot insert the value NULL into column date'. Enter today's date and say so.
@@ -165,6 +166,18 @@ public class QuotationEstimationPrintTest extends DevHisBase {
             System.out.println("QuotationEstimationPrint: no new tab - " + String.valueOf(e.getMessage()).split("\n")[0]);
         }
         List<String> pr = qe.alerts();
+        if (report == null && subOk && String.valueOf(pr).toLowerCase().contains("save the quotation")) {
+            // An unsaved quotation can no longer be printed: print the quotation just saved from the list instead.
+            qe.openList();
+            qe.setListDates(today, today);
+            qe.searchList();
+            page.waitForTimeout(1500);
+            try {
+                report = page.context().waitForPage(new BrowserContext.WaitForPageOptions().setTimeout(25000),
+                        () -> page.evaluate("() => { const b=[...document.querySelectorAll('.ui-grid-row [ng-click*=\"printReport\"]')].filter(e=>e.offsetParent!==null)[0]; if(b) b.click(); }"));
+                pr = java.util.Collections.emptyList();
+            } catch (Exception e) { System.out.println("QuotationEstimationPrint: no new tab from the list - " + String.valueOf(e.getMessage()).split("\n")[0]); pr = qe.alerts(); }
+        }
         if (report != null) {
             try { report.waitForLoadState(com.microsoft.playwright.options.LoadState.LOAD, new Page.WaitForLoadStateOptions().setTimeout(30000)); } catch (Exception ignore) { }
             report.waitForTimeout(4000);

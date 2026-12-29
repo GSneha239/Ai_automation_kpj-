@@ -75,7 +75,7 @@ public class PathologyReportUploadE2E extends ReadOnlyScreen {
             }
             if (url.contains(PHOTO_API)) photoCalls.add(shortUrl(url) + " -> " + r.status());
         });
-        page.onConsoleMessage(m -> { if ("error".equalsIgnoreCase(m.type())) consoleErrors.add(trim(m.text(), 220)); });
+        page.onConsoleMessage(m -> { if ("error".equalsIgnoreCase(m.type()) && !String.valueOf(m.location()).contains("favicon.ico")) consoleErrors.add(trim(m.text(), 220)); });
         page.onPageError(err -> consoleErrors.add("Uncaught: " + trim(String.valueOf(err), 220)));
     }
 
@@ -424,6 +424,7 @@ public class PathologyReportUploadE2E extends ReadOnlyScreen {
         page.locator(".modal.in input[ng-model='PatientData.MRNo']").first().focus();
         page.keyboard().press("Control+A");
         page.keyboard().type(mrn, new com.microsoft.playwright.Keyboard.TypeOptions().setDelay(20));
+        widenVisitDate();
         page.locator(".modal.in [ng-click='SearchPatient(0);']").first().click(new Locator.ClickOptions().setTimeout(10000));
         try {
             page.waitForFunction("(m) => { " + SELECT_JS + " return [...document.querySelectorAll('.modal.in button')].some(b => isSel(b)"

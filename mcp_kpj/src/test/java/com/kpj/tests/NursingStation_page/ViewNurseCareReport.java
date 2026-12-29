@@ -9,7 +9,7 @@ import com.kpj.pages.LoginPage;
  * Nursing Station &gt; Nursing Console &gt; <b>View Nurse Care Report</b>.
  *
  * <ol>
- *   <li>Open <b>Nursing Station</b> → <b>Nursing Console</b>; tick the patient with MRN <b>1000338160</b>.</li>
+ *   <li>Open <b>Nursing Station</b> → <b>Nursing Console</b>; tick the patient with MRN <b>1100338576</b>.</li>
  *   <li>Click <b>View Nurse Care Report</b>.</li>
  *   <li>In the <b>Action</b> column click <b>View</b> (eye); click <b>Back</b>.</li>
  *   <li>Click <b>Edit</b> (pencil); check through the form; edit a detail; click <b>Save</b>; verify the success toast.</li>
@@ -22,12 +22,12 @@ import com.kpj.pages.LoginPage;
  * Recommendation read back, because a toast alone does not prove the edit was stored.</p>
  *
  * <p>This test CHANGES a stored report (its Recommendation). The patient comes from {@code -Dmrn=} (default
- * 1000338160). It needs at least one report to exist for the patient — run {@code AddNurseCareReport} first if there
+ * 1100338576). It needs at least one report to exist for the patient — run {@code AddNurseCareReport} first if there
  * is none.</p>
  */
 public class ViewNurseCareReport extends DevHisBase {
 
-    static final String DEFAULT_MRN = "1000338160";
+    static final String DEFAULT_MRN = "1100338576";
 
     public ViewNurseCareReport() { super("NursingStation_ViewNurseCareReport"); }
 
@@ -43,7 +43,7 @@ public class ViewNurseCareReport extends DevHisBase {
     protected void body() {
         meta("Nursing Station - Nursing Console - View Nurse Care Report",
                 "Nursing Station > Nursing Console > View Nurse Care Report",
-                "Tick the patient (MRN 1000338160), open View Nurse Care Report, View (eye) the newest report and go Back, "
+                "Tick the patient (MRN 1100338576), open View Nurse Care Report, View (eye) the newest report and go Back, "
                         + "Edit (pencil) it, check the form, edit the Recommendation, Save and verify the success toast, "
                         + "then Back to the Nursing Console. CHANGES a stored report.");
 
@@ -109,7 +109,9 @@ public class ViewNurseCareReport extends DevHisBase {
         if (!onList1) { addSummary("Result", "FAILED — Back did not return to the list"); return; }
 
         // 6) Edit (pencil)
-        String editErr = vc.clickRowAction(0, "edit");
+        int editable = vc.editableRow();
+        String editErr = editable < 0 ? "Edit is switched off on every report of this patient. The app says only an Active report can be edited, but the Status column of the saved report is empty"
+                : vc.clickRowAction(editable, "edit");
         boolean editing = editErr.isEmpty() && vc.onForm() && vc.formEditable();
         step(page, "Click the Edit symbol", "Click the pencil icon in the Action column of the newest report",
                 "The report opens in the editable form",

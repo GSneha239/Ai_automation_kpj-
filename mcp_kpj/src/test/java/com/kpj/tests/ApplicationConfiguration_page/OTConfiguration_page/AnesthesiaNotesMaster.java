@@ -90,6 +90,15 @@ public class AnesthesiaNotesMaster extends DevHisBase {
                     : "FAILS because a value did not land in its own field: " + entry),
                 entered ? "PASS" : "FAIL");
 
+        // Note Type (Pre / Intra / Post) is required
+        String noteType = anm.selectNoteType();
+        boolean noteOk = anm.noteTypeSelected();
+        step(page, "Select note type", "Select Pre, Intra or Post",
+                "The note type is selected",
+                noteOk ? "PASSES because the choice is held by the form: " + noteType
+                       : "FAILS because no note type could be selected: " + noteType,
+                noteOk ? "PASS" : "FAIL");
+
         // 4) Submit -> toast
         String toast = anm.submitAndGetToast();
         boolean ok = com.kpj.pages.ApplicationConfiguration_page.OTConfiguration_page.AnesthesiaNotesMaster.isSuccess(toast);

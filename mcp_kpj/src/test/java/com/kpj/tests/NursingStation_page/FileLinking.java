@@ -74,7 +74,7 @@ public class FileLinking extends DevHisBase {
         if (!onScreen) { addSummary("Result", "FAILED — screen not reached"); return; }
 
         // Enter MRN directly (SearchPatientByMRNo) — try known-good candidates until one loads.
-        String[] candidates = { "100000273", "100000025", "100000034", "100000990", "100001062" };
+        String[] candidates = { "1100339283", "1100339278", "ED000196", "1100338959", "100000273", "100000025", "100000034", "100000990", "100001062" };
         String mrn = "";
         for (String c : candidates) { if (fl.enterMrn(c)) { mrn = c; break; } }
         step(page, "Enter MRN", "Type the MRN and click search (SearchPatientByMRNo)",

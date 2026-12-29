@@ -63,8 +63,8 @@ public class UnFreeze extends BasePage {
     private static final String JS =
             "const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
           + "const vis=e=>!!e && !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);"
-          + "const itemsTable=()=>[...document.querySelectorAll('table')].filter(vis).find(t=>/Batch Code/.test(norm(t.textContent)) && /Available Quantity/.test(norm(t.textContent)) && /Sr\\. No\\./.test(norm(t.textContent)));"
-          + "const headers=t=>[...t.querySelectorAll('th')].map(h=>norm(h.textContent));";
+          + "const itemsTable=()=>[...document.querySelectorAll('table')].filter(vis).find(t=>/Batch Code/.test(norm(t.textContent)) && /(Available|System) (Quantity|Stock)/.test(norm(t.textContent)) && /Sr\\. No\\./.test(norm(t.textContent)));"
+          + "const headers=t=>[...t.querySelectorAll('th')].map(h=>norm(h.textContent).replace(/^(Available|System) (Quantity|Stock)$/,'Available Quantity'));";
 
     private static final String STORE_NG = "UnFreeze.SearchStoreID";
     private static final String HREF = "#/unfreezelist";
@@ -224,7 +224,26 @@ public class UnFreeze extends BasePage {
         String held = model(STORE_NG);
         if (held.isEmpty() || "0".equals(held)) problems.add("the Store is not held by the model");
         if (!confirmText().isEmpty() || !toastsNow().isEmpty()) problems.add("choosing the store raised a message" + noticeSuffix());
+        if (ok()) selectFreezeNumber();
         return ok() ? lastStore : "";
+    }
+
+    public String lastFreezeNumber = "";
+
+    /** The items are now listed per <b>Freeze Number*</b>: choose the newest freeze the store has. */
+    private void selectFreezeNumber() {
+        String find = "() => { const e=document.querySelector(\"select[ng-model='UnFreeze.FreezeId']\"); if(!e) return 'none';"
+                + " const o=[...e.options].filter(x=>x.value && !/^-*\\s*select/i.test(x.textContent.trim())); return o.length? '' : 'empty'; }";
+        String state = "empty";
+        for (int i = 0; i < 20 && "empty".equals(state); i++) { page.waitForTimeout(500); state = String.valueOf(page.evaluate(find)); }
+        if ("none".equals(state)) return;                                        // an older build without the Freeze Number box
+        if ("empty".equals(state)) { problems.add("the store has no frozen stock: the Freeze Number list is empty, so there is nothing to unfreeze"); return; }
+        Object t = page.evaluate("() => { const e=document.querySelector(\"select[ng-model='UnFreeze.FreezeId']\");"
+                + " const o=[...e.options].filter(x=>x.value && !/^-*\\s*select/i.test(x.textContent.trim())).sort((a,b)=>b.textContent.localeCompare(a.textContent,undefined,{numeric:true}))[0];"
+                + " e.selectedIndex=o.index; e.dispatchEvent(new Event('change',{bubbles:true})); try{ if(window.jQuery) jQuery(e).trigger('change'); }catch(x){} return o.textContent.trim(); }");
+        lastFreezeNumber = String.valueOf(t);
+        System.out.println("UnFreeze: Freeze Number " + lastFreezeNumber);
+        waitForAngular(1500);
     }
 
     /** Number of rows in the item table. */

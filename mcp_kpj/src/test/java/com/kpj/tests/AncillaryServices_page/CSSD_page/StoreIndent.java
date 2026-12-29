@@ -188,9 +188,11 @@ public class StoreIndent extends DevHisBase {
         final String itemDesc = com.kpj.pages.AncillaryServices_page.CSSD_page.StoreIndent.describeRow(acceptRow);
 
         // 4) tick the item's row
-        boolean rowTick = si.tickRow(idx);
-        step("Tick the checkbox to select the item row", "Tick the Select checkbox of the item row", "The item row is selected",
-                rowTick ? "Row " + (idx + 1) + " (" + itemCode + ") ticked; the row's data holds it" : "Problem — " + si.problems, rowTick ? "PASS" : "FAIL");
+        boolean hasTick = si.rowHasTick(idx);
+        boolean rowTick = !hasTick || si.tickRow(idx);
+        step("Select the item row", "Select the item row (when the grid has a Select column)", "The item row is selected",
+                !hasTick ? "The grid has no Select column in this version: the listed item " + itemCode + " is part of the indent"
+                        : rowTick ? "Row " + (idx + 1) + " (" + itemCode + ") ticked; the row's data holds it" : "Problem — " + si.problems, rowTick ? "PASS" : "FAIL");
         if (!rowTick) { addSummary("[Manual] Result", "FAILED — row tick: " + si.problems); return; }
 
         // 5) unit quantity

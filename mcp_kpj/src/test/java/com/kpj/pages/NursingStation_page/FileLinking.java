@@ -64,6 +64,9 @@ public class FileLinking extends BasePage {
             loaded = v == null ? "" : v.toString().trim();
         }
         if (!loaded.isEmpty()) { lastPatient = loaded; return true; }
+        // once the patient is attached the MRN box is replaced by the patient's details, which show the MRN
+        Object shown = page.evaluate("(m) => { const t=(document.body.innerText||'').replace(/\\s+/g,' '); const x=t.match(/Name *: *(.{2,60}?) *DOB/i); return x && t.includes('MRN : '+m) ? x[1].trim() : ''; }", mrn);
+        if (shown != null && !shown.toString().isEmpty()) { lastPatient = shown.toString(); return true; }
         // fallback: MRN retained is enough (some builds don't expose a name field)
         Object still = page.evaluate("() => { const e=[...document.querySelectorAll(\"input[ng-model='filelinking.MRNo']\")].find(x=>x.offsetParent!==null); return e?e.value:''; }");
         String s = still == null ? "" : still.toString().trim();

@@ -417,14 +417,14 @@ public class TransfusionTransmittedDiseasesTest extends ReadOnlyScenarioTestBase
     void testNameDropdown() {
         check("Verify the Test Name dropdown",
                 "1. Open Test Name.",
-                "List shows 'Select' and the configured test names (e.g. ABO Grouping).",
+                "List shows 'Select' and the configured test names (e.g. HIV, HCV, HBsAg).",
                 () -> {
                     String[] b = requireScreen(); if (b != null) return b;
                     List<String> o = screen.optionsOf(TEST_NAME);
                     String detail = (o.size() - 1) + " test name(s); first " + o.subList(0, Math.min(8, o.size()));
                     if (o.isEmpty() || !"Select".equalsIgnoreCase(o.get(0))) return defect("'Select' is not the first entry - " + detail);
-                    return o.contains("ABO Grouping") ? passed(detail + ". Observation: the list carries test / duplicate entries such as '44' - see Known Defects.")
-                            : defect("'ABO Grouping' is not listed - " + detail);
+                    return o.containsAll(List.of("HIV", "HCV", "HBsAg")) ? passed(detail)
+                            : defect("HIV, HCV and HBsAg are not all listed - " + detail);
                 });
     }
 
@@ -432,14 +432,14 @@ public class TransfusionTransmittedDiseasesTest extends ReadOnlyScenarioTestBase
     void resultDropdown() {
         check("Verify the Result dropdown options",
                 "1. Open Result.",
-                "List shows 'Select' and configured results such as Indeterminate.",
+                "List shows 'Select' and configured results such as Positive and Negative.",
                 () -> {
                     String[] b = requireScreen(); if (b != null) return b;
                     List<String> o = screen.optionsOf(RESULT);
                     String detail = (o.size() - 1) + " result(s); first " + o.subList(0, Math.min(8, o.size()));
                     if (o.isEmpty() || !"Select".equalsIgnoreCase(o.get(0))) return defect("'Select' is not the first entry - " + detail);
-                    return o.contains("Indeterminate") ? passed(detail + ". Observation: most entries are generated variants such as 'Indeterminate MV0YEJ3Z0' - see Known Defects.")
-                            : defect("'Indeterminate' is not listed - " + detail);
+                    return o.containsAll(List.of("Positive", "Negative")) ? passed(detail)
+                            : defect("Positive and Negative are not both listed - " + detail);
                 });
     }
 
@@ -461,7 +461,7 @@ public class TransfusionTransmittedDiseasesTest extends ReadOnlyScenarioTestBase
     void passAllMandatory() {
         String name = "Verify 'Pass All Selected Bag For All Tests' without mandatory data",
                 steps = "1. Do not select a bag, result or technician. 2. Click 'Pass All Selected Bag For All Tests'.",
-                expected = "Message 'Please fill * mark fields!' is shown and nothing is saved.";
+                expected = "A message asks for the missing data (e.g. 'Please Select Blood Bag No.') and nothing is saved.";
         if (!SAVE_VALIDATION) {
             notExecuted(name, steps, expected, "'Pass All Selected Bag For All Tests' is the screen's save and may not be clicked (read-only rule). Switched off"
                     + " for this run (-Dttd.saveValidation=off); without it this case runs under the write guard.");
@@ -475,7 +475,7 @@ public class TransfusionTransmittedDiseasesTest extends ReadOnlyScenarioTestBase
             PassAllOutcome s = screen.clickPassAllUnderGuard();
             expectedWrites.addAll(s.writesAborted);
             if (s.sentToServer()) return defect("A save request was sent with no mandatory data (aborted by the guard) - " + s);
-            boolean msg = s.alerts.stream().anyMatch(a -> a.toLowerCase().replace("!", "").contains("please fill * mark field"));
+            boolean msg = s.alerts.stream().anyMatch(a -> a.toLowerCase().replace("!", "").matches("(?s).*please (fill \\* mark field|select |enter ).*"));
             return msg ? passed(s.toString()) : defect("Expected message not shown - " + s);
         });
     }

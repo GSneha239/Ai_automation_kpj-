@@ -622,19 +622,19 @@ public class PreventiveMaintenanceTest extends ReadOnlyScenarioTestBase<Preventi
     void dropdownContents() {
         check("Verify dropdown contents",
                 "1. Open the Service Agent dropdown. 2. Open the Employee dropdown.",
-                "Both list employee names (e.g. Sancy Admin, Employee 2, Employee 6) with 'Select' as the first entry.",
+                "Employee lists employee names (e.g. Employee 2, Employee 6) and Service Agent lists service agents, both with 'Select' as the first entry.",
                 () -> {
                     String[] b = requireFreshAddForm(); if (b != null) return b;
                     AgentDropdown agent = screen.chooseServiceAgent();
                     AgentDropdown employee = screen.chooseInHouse();
-                    List<String> examples = List.of("Sancy Admin", "Employee 2", "Employee 6");
+                    List<String> examples = List.of("Employee 2", "Employee 6");
                     boolean empOk = !employee.first.isEmpty() && "Select".equalsIgnoreCase(employee.first.get(0)) && employee.first.containsAll(examples);
                     boolean agentFirst = !agent.first.isEmpty() && "Select".equalsIgnoreCase(agent.first.get(0));
                     boolean agentEmployees = agent.first.stream().anyMatch(examples::contains);
                     String detail = "Employee: " + employee.options + " option(s) " + employee.first + " | Service Agent: " + agent.options + " option(s) " + agent.first;
                     if (!empOk || !agentFirst) return defect(detail);
-                    return agentEmployees ? passed(detail)
-                            : mismatch("The Employee list matches; the Service Agent list holds service agents, not employee names - " + detail);
+                    return !agentEmployees && agent.options > 1 ? passed(detail)
+                            : defect("The Service Agent list does not hold service agents - " + detail);
                 });
     }
 

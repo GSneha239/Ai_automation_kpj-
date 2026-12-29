@@ -94,7 +94,7 @@ public class ComplaintResolution extends BasePage {
         }
         if (!onScreen()) {
             System.out.println("ComplaintResolution.nav: falling back to direct route " + ROUTE);
-            try { page.evaluate("(h) => { window.location.hash = h; }", ROUTE); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", ROUTE); } catch (Exception ignore) { }
             waitForAngular(1800);
         }
         try {

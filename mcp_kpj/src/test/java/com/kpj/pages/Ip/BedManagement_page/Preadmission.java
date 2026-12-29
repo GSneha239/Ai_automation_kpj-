@@ -474,7 +474,7 @@ public class Preadmission extends BasePage {
      *  screen: if beds only exist under a Room Type past the cap, the loop stops before ever trying it. */
     public int loadReserveBedsIterating(int maxRoomTypes, int maxWards) {
         int n = loadReserveBeds();
-        if (n > 0) return n;
+        if (n > 0 && usableReserveBeds() > 0) return n;
         Object rtCountO = page.evaluate("() => { const e=document.querySelector(\"select[ng-model='Reservation.classid']\"); return e?[...e.options].filter(o=>o.value && !/^-*\\s*select/i.test((o.textContent||'').trim())).length:0; }");
         int rtCount = rtCountO instanceof Number ? ((Number) rtCountO).intValue() : 0;
         int roomTypes = maxRoomTypes > 0 ? Math.min(rtCount, maxRoomTypes) : rtCount;
@@ -492,7 +492,7 @@ public class Preadmission extends BasePage {
                 waitForAngular(700);
                 n = loadBedsQuick();
                 System.out.println("loadReserveBedsIterating: RoomType=" + rtName + " Ward=" + wName + " beds=" + n);
-                if (n > 0) return n;
+                if (n > 0 && usableReserveBeds() > 0) return n;
             }
         }
         return 0;
@@ -578,6 +578,29 @@ public class Preadmission extends BasePage {
         return r.toString();
     }
 
+    /** Beds the application listed as free but then refused with "Selected bed already reserved or occupied!" (row texts). */
+    public final java.util.Set<String> refusedReserveBeds = new java.util.LinkedHashSet<>();
+
+    /** How many listed beds have not been refused yet. */
+    private int usableReserveBeds() {
+        Object r = page.evaluate("(refused) => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
+                + " return [...document.querySelectorAll(\"input[type=checkbox][ng-model='nres.AddAdvanceDtl']\")].filter(x=>x.offsetParent!==null && !x.disabled)"
+                + "  .filter(x=>{ const row=x.closest('tr'); return !refused.includes(row?norm(row.textContent).slice(0,50):'bed'); }).length; }", new java.util.ArrayList<>(refusedReserveBeds));
+        return r instanceof Number ? ((Number) r).intValue() : 0;
+    }
+
+    /** Clear the selected bed and select the first listed bed that has not been refused yet. Returns the row text, or null when no other bed is listed. */
+    public String selectAnotherReserveBed() {
+        Object r = page.evaluate("(refused) => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
+                + " const text=c=>{ const row=c.closest('tr'); return row?norm(row.textContent).slice(0,50):'bed'; };"
+                + " const all=[...document.querySelectorAll(\"input[type=checkbox][ng-model='nres.AddAdvanceDtl']\")].filter(x=>x.offsetParent!==null);"
+                + " all.filter(x=>x.checked && !x.disabled).forEach(x=>x.click());"
+                + " const c=all.find(x=>!x.disabled && !refused.includes(text(x))); if(!c) return null;"
+                + " c.click(); return text(c); }", new java.util.ArrayList<>(refusedReserveBeds));
+        waitForAngular(400);
+        return r == null ? null : r.toString();
+    }
+
     /** Click <b>Reserve</b> ({@code savebedreservation()}), answer <b>Yes/OK</b> on any confirm dialog, and return the
      *  success toast (MutationObserver pattern). */
     public String clickReserveAndGetToast() {
@@ -604,6 +627,9 @@ public class Preadmission extends BasePage {
         // The "List of Reserved Beds" table only populates after a date Search — the reservation is dated TODAY,
         // so search today (retry a couple of times for the async grid) before checking for the MRN.
         String today = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        // Reserve leaves the reservation form open on this build; the list is on the Pre-admission list screen.
+        if (Boolean.TRUE.equals(page.evaluate("() => [...document.querySelectorAll('button')].some(b=>/savebedreservation/.test(b.getAttribute('ng-click')||'') && b.offsetParent!==null)")))
+            navigateViaMenu();
         for (int attempt = 0; attempt < 3; attempt++) {
             try { setDateAndSearch(today); } catch (Exception ignore) { }
             for (int i = 0; i < 8; i++) {
@@ -1219,7 +1245,7 @@ public class Preadmission extends BasePage {
         waitForAngular(1200);
         // Fallback: if the menu path didn't land us on the reservation list, hash-navigate directly.
         if (!page.url().toLowerCase().contains("reservationlist")) {
-            try { page.evaluate("() => { window.location.hash = '#/ReservationList'; }"); } catch (Exception ignore) {}
+            try { page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/ReservationList'); }"); } catch (Exception ignore) {}
             waitForAngular(1200);
         }
         try {

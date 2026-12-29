@@ -75,21 +75,10 @@ import java.util.regex.Pattern;
  * list in order and keeps whichever one still has transfers, the same "skip the exhausted one" shape as
  * {@code StandardDataCodeManagement}'s master walk.</p>
  *
- * <h2>GENUINE APP DEFECT, confirmed live 2026-12-09: the Requesting Store filter never matches anything</h2>
- * <p>Picking ANY Requesting Store (even with {@link #chooseRequestingStore(String)}'s correct binding — see
- * its own javadoc for the separate client-side binding bug this is NOT) and clicking Search returns ZERO
- * transfers, for every store tried, regardless of From Date/To Date width. Confirmed this is not a lack of
- * data: calling the screen's own {@code RecalledItemFactory.fetchIssueToStore()} directly with
- * {@code tostoreid: 0} (bypassing the Requesting Store filter the UI sends) returned 24 eligible transfers
- * on a fresh probe, spread across exactly the stores the dropdown offers — e.g. 10 for "Operation Theatres",
- * 7 for "Pharmacy Main Store", 5 for "Emergency Department", 2 for "Pharmacy (Central)" — yet searching with
- * any ONE of those same stores' real {@code tostoreid} through the normal UI flow returned 0 every time, on
- * repeated fresh attempts (a fresh login, a fresh add-form load). The server-side search appears unable to
- * match a transfer to the Requesting Store that is plainly recorded against it. This blocks the entire "New
- * Recall" write flow from reaching a Transfer List row at all right now — {@link #pickRequestingStoreWithTransfers(List)}
- * trying more candidates cannot work around it, since NO store works. Left as a confirmed-live app defect,
- * not a script defect; re-check whether this has been fixed before assuming the write flow is broken for a
- * script reason.</p>
+ * <h2>Why the Transfer List can be empty (checked 2026-12-29)</h2>
+ * <p>The server returns the transfers, but the screen leaves out every transfer whose received quantity is still "Pending": only
+ * received (Completed / Partial) transfers can be recalled. An empty list for every store therefore means no CSSD transfer has been
+ * received yet - receive one first. It is not an application defect, as an earlier note here said.</p>
  *
  * <p><b>A successful Recall navigates back to the list screen on its own</b> — {@code fnSaveRecall()} ends
  * with {@code $location.url('/RecalledItemList')}, and that screen's controller re-inits with the default

@@ -101,7 +101,9 @@ public class ServiceSchedulePage extends ReadOnlyScreen {
 
     /** Leave for the Patient Dashboard (a read-only landing page) with its sidebar link, so the next open starts a fresh controller. */
     public boolean leaveToDashboard() {
-        Object r = page.evaluate("() => { const a=[...document.querySelectorAll('a')].find(x=>x.getAttribute('href')==='#/PatientDashboard' && x.offsetParent!==null);"
+        // The dashboard link is inside a closed menu on this build: any other screen shown in the open sidebar does as well.
+        Object r = page.evaluate("() => { const all=[...document.querySelectorAll('ul.sidebar-menu a')].filter(x=>x.offsetParent!==null && /^#\\/\\w+$/.test(x.getAttribute('href')||''));"
+                + " const a=all.find(x=>x.getAttribute('href')==='#/PatientDashboard') || all.find(x=>x.getAttribute('href')!=='#/ServiceSchedule');"
                 + " if(!a) return false; a.click(); return true; }");
         waitForAngular(1500);
         dismissReloadPrompt();
@@ -109,12 +111,18 @@ public class ServiceSchedulePage extends ReadOnlyScreen {
     }
 
     /** The app guards a typed route / reload with a "Reload page - you will be logged out of nHIS" confirm: answer it with No, never Yes. */
+    /** True once the app asked "Reload page - you will be logged out" since the flag was last cleared. */
+    private boolean reloadAsked;
+
+    public void clearReloadAsked() { reloadAsked = false; page.evaluate("() => { window.__reloadSeen = false; }"); }
+    public boolean reloadWasAsked() { return reloadAsked || Boolean.TRUE.equals(page.evaluate("() => !!window.__reloadSeen")); }
+
     public boolean dismissReloadPrompt() {
         try {
-            Object r = page.evaluate("() => { const d=[...document.querySelectorAll('.swal2-popup,.swal2-container,.modal,.sweet-alert,[role=dialog]')]"
+            Object r = page.evaluate("() => { const d=[...document.querySelectorAll('.nhis-rc-backdrop,.swal2-popup,.swal2-container,.modal,.sweet-alert,[role=dialog]')]"
                     + ".find(x=>x.getClientRects().length>0 && /reload page|logged out of nhis/i.test(x.textContent||'')); if(!d) return false;"
                     + " const no=[...d.querySelectorAll('button')].find(b=>/^\\s*no\\s*$/i.test(b.textContent||'')); if(!no) return false; no.click(); return true; }");
-            if (Boolean.TRUE.equals(r)) { waitForAngular(600); return true; }
+            if (Boolean.TRUE.equals(r)) { reloadAsked = true; waitForAngular(600); return true; }
         } catch (Exception ignore) { }
         return false;
     }
@@ -152,7 +160,15 @@ public class ServiceSchedulePage extends ReadOnlyScreen {
     /** Type a date the way a user does (focus, replace, leave the field), then close the date picker. */
     public void setDate(String ng, String value) {
         Locator l = input(ng);
-        l.click();
+        try {
+            l.click(new Locator.ClickOptions().setTimeout(6000));
+        } catch (PlaywrightException e) {
+            System.out.println("setDate: field not clickable, covered by " + page.evaluate("ng => { const i=document.querySelector(\"[ng-model='\"+ng+\"']\"); if(!i) return 'nothing - field missing';"
+                    + " const r=i.getBoundingClientRect(); const e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);"
+                    + " return JSON.stringify([r.x,r.y,r.width,r.height,innerWidth,innerHeight])+' '+(e?e.tagName+'.'+e.className+' | '+(e.parentElement?e.parentElement.className:''):'none'); }", ng));
+            page.evaluate("() => window.scrollTo(0, 0)");
+            l.focus();
+        }
         l.fill(value);
         l.press("Tab");
         dismissDatePicker();

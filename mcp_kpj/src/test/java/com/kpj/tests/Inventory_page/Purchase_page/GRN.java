@@ -116,7 +116,7 @@ public class GRN extends DevHisBase {
         if (!g.ok()) { addSummary("Result", "FAILED — FOC / add line: " + g.problems); return; }
 
         // 4) the line: its batch and expiry (mandatory here), then its checkbox
-        String batch = "AUTOB" + String.valueOf(System.currentTimeMillis()).substring(6);
+        String batch = "AB" + String.valueOf(System.currentTimeMillis()).substring(5);
         String expiry = java.time.LocalDate.now().plusYears(4).withMonth(12).withDayOfMonth(31)
                 .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
         String be = g.fillBatchAndExpiry(batch, expiry);

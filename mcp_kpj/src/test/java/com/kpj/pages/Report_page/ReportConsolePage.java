@@ -70,7 +70,7 @@ public class ReportConsolePage extends BasePage {
             route.abort();
         });
         Consumer<ConsoleMessage> onConsole = m -> {
-            if ("error".equalsIgnoreCase(m.type())) {
+            if ("error".equalsIgnoreCase(m.type()) && !String.valueOf(m.location()).contains("favicon.ico")) {
                 synchronized (consoleErrors) { consoleErrors.add(m.text().replaceAll("\\s+", " ").trim()); }
             }
         };

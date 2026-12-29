@@ -129,6 +129,7 @@ public class PayableWaiver extends DevHisBase {
             if (taken) existingDepts.add(pw.lastDepartment);
             if (!pw.clickBack()) break;
             if (!(pw.clickAdd() && pw.addFormOpen())) break;
+            pw.selectLocation();   // the reopened form has no Location, and the Department list stays empty until one is selected
             if (taken) {
                 int next = pw.nextDepartmentIndexAvoiding(existingDepts, deptIndex);
                 if (next < 0) break;                       // no Department without a waiver is left

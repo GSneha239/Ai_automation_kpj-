@@ -307,6 +307,24 @@ public class WorkOrderList extends BasePage {
     // ---- Appointment ---------------------------------------------------------------------------------------------
 
     /**
+     * The first patient whose tests can still be booked: Appointment is switched off while a selected order is expired
+     * (the screen's "Expired" sample). Selects one patient after another, a fresh Search in between; "" when none can be booked.
+     */
+    public String bookablePatient(List<String> candidates) {
+        int tries = 0;
+        for (String m : candidates) {
+            if (++tries > 12) break;
+            if (selectPatient(m) > 0 && Boolean.TRUE.equals(page.evaluate("() => {" + JS + " const b=btn(/fnGetPatientInfoforAppointment[(][)]/); return !!b && !b.disabled; }"))) {
+                clickSearch();
+                return m;
+            }
+            clickSearch();
+        }
+        problems.clear();
+        return "";
+    }
+
+    /**
      * Tick the row-select symbol of every Test Details record of the MRN (the tick sits in the grid's pinned left column, so it is pressed with a real mouse click) and return how many of the
      * patient's records are then selected.
      */
@@ -317,11 +335,15 @@ public class WorkOrderList extends BasePage {
                 + "   if(row && String(row.entity.mrno||'').trim()===m){ b.scrollIntoView({block:'center'}); const q=b.getBoundingClientRect(); out.push({x:q.left+q.width/2,y:q.top+q.height/2,sel:!!row.isSelected}); } }catch(e){} });"
                 + " return out; }", mrn);
         if (!(ticks instanceof List) || ((List<?>) ticks).isEmpty()) { problems.add("no tick symbol found in Test Details for MRN " + mrn); return 0; }
-        for (Object o : (List<?>) ticks) {
-            Map<?, ?> t = (Map<?, ?>) o;
-            if (Boolean.TRUE.equals(t.get("sel"))) continue;
-            page.mouse().click(((Number) t.get("x")).doubleValue(), ((Number) t.get("y")).doubleValue());
-            waitForAngular(600);
+        // one click selects every test of the same order and a second one clears them again: read the state and the place of each tick just before clicking it
+        for (int i = 0; i < ((List<?>) ticks).size(); i++) {
+            Object now = page.evaluate("([m, i]) => {" + JS + " const g=grid('" + TESTS + "'); if(!g) return null;"
+                    + " const b=[...g.querySelectorAll('[ng-click*=selectButtonClick]')].filter(b=>{ try{ const row=angular.element(b).scope().row; return row && String(row.entity.mrno||'').trim()===m; }catch(e){ return false; } })[i];"
+                    + " if(!b || angular.element(b).scope().row.isSelected) return null; b.scrollIntoView({block:'center'}); const q=b.getBoundingClientRect(); return {x:q.left+q.width/2,y:q.top+q.height/2}; }",
+                    java.util.Arrays.asList(mrn, i));
+            if (!(now instanceof Map)) continue;
+            page.mouse().click(((Number) ((Map<?, ?>) now).get("x")).doubleValue(), ((Number) ((Map<?, ?>) now).get("y")).doubleValue());
+            waitForAngular(900);
         }
         Object n = page.evaluate("(m) => {" + JS + " const g=grid('" + TESTS + "'); if(!g) return 0; let c=0;"
                 + " [...g.querySelectorAll('[ng-click*=selectButtonClick]')].forEach(b=>{ try{ const row=angular.element(b).scope().row; if(row && String(row.entity.mrno||'').trim()===m && row.isSelected) c++; }catch(e){} });"
@@ -339,8 +361,8 @@ public class WorkOrderList extends BasePage {
         problems.clear();
         Object tagged = page.evaluate("() => {" + JS + " const b=btn(/fnGetPatientInfoforAppointment[(][)]/); if(!b) return false; b.scrollIntoView({block:'center'}); b.id='__wolApp'; return true; }");
         if (!Boolean.TRUE.equals(tagged)) { problems.add("the Appointment button is not on screen"); return false; }
-        try { page.locator("#__wolApp").click(new Locator.ClickOptions().setTimeout(6000)); }
-        catch (Exception e) { problems.add("the Appointment button could not be clicked: " + String.valueOf(e.getMessage()).split("\n")[0]); return false; }
+        try { page.locator("#__wolApp").click(new Locator.ClickOptions().setTimeout(20000)); }
+        catch (Exception e) { System.out.println("clickAppointment: " + e.getMessage()); problems.add("the Appointment button is shown but did not react to the click within 20 seconds"); return false; }
         try {
             page.waitForFunction("(m) => /#[/]new[/]?$/i.test(location.href) && ((document.getElementById('txtMRNo')||{}).value||'').trim()===m"
                             + " && ((document.getElementById('txtFirstName')||{}).value||'').trim().length>0",

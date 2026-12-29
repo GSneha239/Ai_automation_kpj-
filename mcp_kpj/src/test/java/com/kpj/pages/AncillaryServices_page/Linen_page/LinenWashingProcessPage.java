@@ -57,7 +57,7 @@ public class LinenWashingProcessPage extends ReadOnlyScreen {
     public static final String DETAIL_GRID = "gridOptions1";
     public static final String FROM_DATE = "input[ng-model='LinenWashingProcess.FromDate']";
     public static final String TO_DATE = "input[ng-model='LinenWashingProcess.ToDate']";
-    public static final String LIST_SEARCH = "button[ng-click='fngetDataForGrid1()']";
+    public static final String LIST_SEARCH = "button[ng-click^='fnSearchLinenWashing(']";
     public static final String NEW_BTN = "button[ng-click='AddWashingProcess()']";
 
     // ---- form ----
@@ -524,6 +524,25 @@ public class LinenWashingProcessPage extends ReadOnlyScreen {
         box.press("ArrowDown");
         box.press("Enter");
         waitForAngular(600);
+    }
+
+    /**
+     * Select a real item: the screen no longer accepts a typed-in item ("Please Select Item"). Chooses the store when none is chosen,
+     * types in Item Name and clicks the suggestion at {@code index}. Returns {code, name}, or null when nothing is suggested.
+     */
+    public String[] chooseItem(String query, int index) {
+        page.evaluate("([ng, name]) => { const e=document.querySelector(\"select[ng-model='\"+ng+\"']\"); if(!e) return;"
+                + " const o=[...e.options].find(x=>x.text.trim().toLowerCase()===name.toLowerCase()); if(!o || e.value===o.value) return;"
+                + " e.value=o.value; e.dispatchEvent(new Event('change',{bubbles:true})); if(window.jQuery) window.jQuery(e).trigger('change'); }",
+                Arrays.asList(STORE, System.getProperty("lwp.store", "Pharmacy Main Store")));
+        waitForAngular(700);
+        ItemLookup l = typeForItemLookup(ITEM_NAME, query, 45_000);
+        Locator items = page.locator(".ac-menu-item:visible");
+        try { items.first().waitFor(new Locator.WaitForOptions().setTimeout(8000)); } catch (Exception e) { System.out.println("chooseItem: no suggestion - " + l); return null; }
+        if (items.count() <= index) return null;
+        items.nth(index).locator("a").first().click();
+        waitForAngular(700);
+        return new String[]{model("itemcode"), model("itemname")};
     }
 
     public boolean saveVisible() { return isVisible(SAVE_BTN); }

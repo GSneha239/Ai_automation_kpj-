@@ -212,7 +212,7 @@ public class RegistrationPage extends BasePage {
             page.waitForSelector("#txtFirstName", new Page.WaitForSelectorOptions().setTimeout(8000));
         } catch (Exception e) {
             // Use in-app hash routing instead of page.navigate() to avoid SPA reload hangs
-            page.evaluate("() => { window.location.hash = '#/VisitScreen'; }");
+            page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/VisitScreen'); }");
             page.waitForSelector("#txtFirstName", new Page.WaitForSelectorOptions().setTimeout(40000));
         }
         try { page.waitForLoadState(com.microsoft.playwright.options.LoadState.DOMCONTENTLOADED); } catch (Exception ignore) {}
@@ -249,9 +249,9 @@ public class RegistrationPage extends BasePage {
         // fires (even if the hash was already set), then wait for the form (Save button + First Name).
         boolean formUp = false;
         for (int attempt = 0; attempt < 3 && !formUp; attempt++) {
-            try { page.evaluate("() => { window.location.hash = '#/PatientDashboard'; }"); } catch (Exception ignore) { }
+            try { page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/PatientDashboard'); }"); } catch (Exception ignore) { }
             waitForAngular(700);
-            try { page.evaluate("(h) => { window.location.hash = h; }", hashRoute); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })(h); }", hashRoute); } catch (Exception ignore) { }
             try {
                 page.waitForFunction("() => window.angular && document.querySelector(\"button[ng-click='IUDRegistration();']\") && document.getElementById('txtFirstName')",
                         null, new Page.WaitForFunctionOptions().setTimeout(attempt == 0 ? 20000 : 15000));

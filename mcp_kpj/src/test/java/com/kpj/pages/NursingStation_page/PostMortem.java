@@ -90,7 +90,7 @@ public class PostMortem extends BasePage {
         if (screenRendered()) return true;
 
         System.out.println("PostMortem.nav: menu click left the screen blank — trying the hash route");
-        try { page.evaluate("(h) => { window.location.hash = h; }", LIST_ROUTE); } catch (Exception ignore) { }
+        try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", LIST_ROUTE); } catch (Exception ignore) { }
         waitForAngular(2500);
         if (screenRendered()) return true;
 

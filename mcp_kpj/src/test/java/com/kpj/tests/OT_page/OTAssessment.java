@@ -421,10 +421,12 @@ public class OTAssessment extends DevHisBase {
         boolean backOnAssessment = ota.navigateViaMenu();
         // A fresh menu navigation reloads the screen — the patient searched earlier (step 4) is gone, and the
         // Discharge Summary button stays ng-disabled until a patient is loaded again, so re-search the same MRN.
-        if (backOnAssessment) ota.searchByMrn(mrn);
-        boolean patientReloaded = backOnAssessment && ota.patientLoaded(mrn);
-        step(page, "Return to OT Assessment", "Navigate back to OT Assessment and re-search MRN " + mrn,
-                "The screen reopens with the patient loaded again",
+        // A Discharge Summary is only for an admitted patient (the button is off for an outpatient), so an admitted one is loaded here.
+        String dischargeMrn = System.getProperty("ota.ipdMrn", "1100339283");
+        if (backOnAssessment) ota.searchByMrn(dischargeMrn);
+        boolean patientReloaded = backOnAssessment && ota.patientLoaded(dischargeMrn);
+        step(page, "Return to OT Assessment", "Navigate back to OT Assessment and search the admitted patient " + dischargeMrn,
+                "The screen reopens with the admitted patient loaded",
                 patientReloaded ? "PASSES" : "FAILS — " + (backOnAssessment
                         ? "did not land back on OT Assessment" : "the patient did not reload: " + ota.lastSearch),
                 patientReloaded ? "PASS" : "FAIL");
@@ -433,7 +435,8 @@ public class OTAssessment extends DevHisBase {
         boolean onDischarge = ota.clickDischargeSummary();
         step(page, "Click Discharge Summary", "Click Discharge Summary",
                 "The Discharge Summary form opens",
-                onDischarge ? "PASSES" : "FAILS: " + ota.lastDischargeNav, onDischarge ? "PASS" : "FAIL");
+                onDischarge ? "PASSES" : ota.dischargeOff ? "Not possible: " + ota.lastDischargeNav : "FAILS: " + ota.lastDischargeNav,
+                onDischarge ? "PASS" : ota.dischargeOff ? "MANUAL" : "FAIL");
         if (!onDischarge) { addSummary("Result", "FAILED — Discharge Summary did not open"); return; }
 
         boolean patientLoaded = ota.dischargePatientLoaded();

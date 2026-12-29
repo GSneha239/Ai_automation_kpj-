@@ -25,13 +25,14 @@ import com.kpj.pages.LoginPage;
 public class AddNurseCareReport extends DevHisBase {
 
     // Fixed, meaningful names (no timestamps): a later run finds them in the suggestions instead of adding duplicates.
-    static final String SUBJECTIVE = "Patient reports feeling feverish with chills since last night.";
-    static final String DIAGNOSIS = "fever";
-    static final String OUTCOME = "Body temperature returns to normal range";
-    static final String INTERVENTION = "Monitor temperature every 4 hours and give antipyretic as prescribed";
-    static final String RATIONALE = "Regular monitoring detects changes early and the antipyretic lowers the fever";
-    static final String EVALUATION = "Temperature within normal range after intervention";
-    static final String RECOMMENDATION = "Continue to monitor temperature and encourage oral fluids.";
+    static final String SUBJECTIVE = "Patient reports pain at the wound site since last night, worse on movement.";
+    static final String GOAL = "Patient is comfortable with a pain score of 3 or below within 24 hours.";
+    static final String DIAGNOSIS = "pain";
+    static final String OUTCOME = "Pain score reduced to 3 or below";
+    static final String INTERVENTION = "Check the pain score every 4 hours and give pain relief as prescribed";
+    static final String RATIONALE = "Regular checks show early whether the pain relief is working";
+    static final String EVALUATION = "Pain score lower after intervention";
+    static final String RECOMMENDATION = "Continue to check the pain score and encourage gentle movement.";
 
     public AddNurseCareReport() { super("NursingStation_AddNurseCareReport"); }
 
@@ -78,6 +79,21 @@ public class AddNurseCareReport extends DevHisBase {
         // 3) Add Nurse Care Report
         String blocked = nc.clickAddNurseCareReport();
         boolean form = blocked.isEmpty() && nc.onAddScreen();
+        // Since 12-2026 the report is locked until the patient's Nurse Care Plan Assessment Form is completed: complete it, then open the report again.
+        com.kpj.pages.NursingStation_page.CarePlanForm plan = new com.kpj.pages.NursingStation_page.CarePlanForm(page);
+        if (form && plan.reportIsLocked()) {
+            boolean back = nc.navigateViaMenu(BASE);
+            if (back) { nc.ensurePatients(); nc.tickFirstPatient(); }
+            boolean done = back && nc.patientTicked && plan.complete(System.getProperty("ncr.form", "FALL CARE PLAN : HUMPTY DUMPTY"));
+            String text = done ? plan.outcome : plan.outcome.isEmpty() ? "The patient could not be selected again on the Nursing Console" : plan.outcome;
+            if (plan.formShot != null) step(plan.formShot, "Complete the Nurse Care Plan Assessment Form", "The report asks for this form first: click Form, select the form, click Save, fill it in and click Submit", "The form is submitted", text, done ? "PASS" : "FAIL");
+            else step(page, "Complete the Nurse Care Plan Assessment Form", "The report asks for this form first: click Form, select the form, click Save, fill it in and click Submit", "The form is submitted", text, done ? "PASS" : "FAIL");
+            if (!done) { addSummary("Result", "FAILED — the assessment form was not completed"); return; }
+            nc.keepPatientSelected();
+            blocked = nc.clickAddNurseCareReport();
+            form = blocked.isEmpty() && nc.onAddScreen();
+            if (form && plan.reportIsLocked()) { form = false; blocked = "the report is still locked although the assessment form was submitted"; }
+        }
         String banner = form ? nc.patientBanner() : "";
         step(page, "Click Add Nurse Care Report", "Click Add Nurse Care Report (fnAddNurseCareReport)",
                 "The Add Nurse Care Report form is shown for the ticked patient",
@@ -99,8 +115,12 @@ public class AddNurseCareReport extends DevHisBase {
                 subj ? "Entered \"" + SUBJECTIVE + "\" and the model holds it" : "The Subjective Data did not stay in the box",
                 subj ? "PASS" : "FAIL");
 
+        // Goal (the former Objective Data) is mandatory since 12-2026
+        boolean goal = nc.fillObjective(GOAL);
+        step(page, "Enter the goal", "Enter the Goal", "The Goal is entered", goal ? "Entered \"" + GOAL + "\"" : "The Goal did not stay in the box", goal ? "PASS" : "FAIL");
+
         // 6-10) Diagnosis, Outcomes, Interventions, Rationales, Evaluation — same search-or-add logic
-        fillSection(nc, "Diagnosis", DIAGNOSIS, "^\\S+ - Fever, unspecified$", "Enter diagnosis",
+        fillSection(nc, "Diagnosis", DIAGNOSIS, "Acute Pain", "Enter diagnosis",
                 "Search \"" + DIAGNOSIS + "\" in Diagnosis and select one of the diagnoses that appear");
         fillSection(nc, "Outcomes", OUTCOME, null, "Enter outcomes",
                 "Search Outcomes; select a suggestion, or type a name and click Add");

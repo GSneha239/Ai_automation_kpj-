@@ -383,20 +383,20 @@ public class DoctorDashboard extends DevHisBase {
             return;
         }
 
-        // 3) From / To date, 1 month
-        String range = dd.setOneMonthRange();
+        // 3) From / To date, 1 year
+        String range = dd.setOneYearRange();
         boolean rangeOk = !range.startsWith("(");
         if (rangeOk) {
             try {
                 DateTimeFormatter f = DateTimeFormatter.ofPattern("dd/MM/yyyy");
                 LocalDate from = LocalDate.parse(dd.lastFrom, f), to = LocalDate.parse(dd.lastTo, f);
-                rangeOk = from.equals(to.minusMonths(1));
-                if (!rangeOk) range = range + " - but that is not a 1 month range";
+                rangeOk = from.equals(to.minusYears(1));
+                if (!rangeOk) range = range + " - but that is not a 1 year range";
             } catch (Exception e) { rangeOk = false; range = "the dates could not be read back (" + dd.lastFrom + " / " + dd.lastTo + ")"; }
         }
         dd.scrollTop();
-        step(page, "Select From Date and To Date (1 month range)", "Pick the From Date one month back and the To Date (today) in the calendars",
-                "From Date is one month before the To Date", rangeOk ? range : "Could not set the range - " + range, rangeOk ? "PASS" : "FAIL");
+        step(page, "Select From Date and To Date (1 year range)", "Pick the From Date one year back and the To Date (today) in the calendars",
+                "From Date is one year before the To Date", rangeOk ? range : "Could not set the range - " + range, rangeOk ? "PASS" : "FAIL");
         if (!rangeOk) { addSummary("Result", "FAILED - date range not set"); return; }
 
         // 4) Search
@@ -483,6 +483,15 @@ public class DoctorDashboard extends DevHisBase {
         if (forms) {
             pick = dd.pickForm(formName);
             pickOk = !pick.startsWith("(");
+            // each hospital has its own list of forms: when the usual one is not offered, use one that is
+            if (!pickOk && pick.contains("not in the dropdown list") && System.getProperty("form") == null) {
+                for (String offered : dd.s2Options("consent.consentid").stream().limit(3).toList()) {
+                    String p = dd.pickForm(offered);
+                    if (p.startsWith("(")) continue;
+                    formName = offered; pick = p; pickOk = true;
+                    break;
+                }
+            }
             step(page, "Select a form from the Forms drop down", "Open the Forms box and pick \"" + formName + "\" from the list",
                     "The form is chosen in the Forms box", pickOk ? pick : "Could not select the form - " + pick, pickOk ? "PASS" : "FAIL");
         } else {
@@ -546,6 +555,10 @@ public class DoctorDashboard extends DevHisBase {
         String confirm = "", msg = "", urlAfter = "";
         boolean confirmOk = false, yesOk = false, msgOk = false, okOk = false;
         if (tabOk) {
+            String filled = dd.fillNutritionScreening(ft);
+            if (!filled.isEmpty())
+                step(dd.shot(ft), "Fill the form", "Fill the mandatory answers of 1st Screening", "The answers are entered",
+                        filled.startsWith("(") ? "Not filled - " + filled : filled, filled.startsWith("(") ? "FAIL" : "PASS");
             confirm = dd.clickFormSubmit(ft);
             confirmOk = !confirm.startsWith("(") && confirm.toLowerCase().contains("are you sure");
             step(dd.shot(ft), "Click Submit", "Click Submit on the form",

@@ -117,6 +117,8 @@ public abstract class DevHisBase {
     private static final String RELOAD_NO_WATCHER_JS =
             "(() => { if (window.__nhisReloadWatch) return; window.__nhisReloadWatch = true; let last = 0;"
             + " setInterval(() => { try {"
+            + "   const card = document.querySelector('.nhis-rc-backdrop .nhis-rc-no');"
+            + "   if (card) { if (window.__nhisReloadPopup) window.__nhisReloadPopup(); window.__reloadSeen = true; card.click(); return; }"
             + "   const t = [...document.querySelectorAll('div,p,span')].find(e => e.children.length === 0"
             + "     && /are you sure you want to reload the page\\?/i.test(e.textContent || '') && e.offsetParent !== null);"
             + "   if (!t || Date.now() - last < 1500) return;"
@@ -282,6 +284,7 @@ public abstract class DevHisBase {
      *  Used by RunAll to run every test in ONE browser window. */
     public void attach(Playwright pw, Browser browser, BrowserContext ctx, Page page) {
         this.pw = pw; this.browser = browser; this.ctx = ctx; this.page = page; this.attached = true;
+        installReloadPopupWatcher();
     }
 
     public void start() {

@@ -163,7 +163,7 @@ public class Preadmission extends DevHisBase {
             details = pa.fillReserveDetails(today);
             pa.ensureRoomTypeAndWard();
             int beds = pa.loadReserveBedsIterating(0, 0);   // iterate ALL Room Types x ALL Wards (0 = no cap) until vacant beds appear
-            bed = beds > 0 ? pa.selectFirstReserveBed() : null;
+            bed = beds > 0 ? (pa.refusedReserveBeds.isEmpty() ? pa.selectFirstReserveBed() : pa.selectAnotherReserveBed()) : null;
             bedOk = bed != null;
             if (!bedOk) { usedMrn = null; continue; }      // no bed under this patient's fill state → try a different patient
             // The Room Type walk above can have cleared Department/Sub Dept/Doctor/Admission Type/Pricing —
@@ -171,7 +171,25 @@ public class Preadmission extends DevHisBase {
             String reasserted = pa.reassertDependentFields();
             if (!reasserted.isEmpty()) System.out.println("Reserve: re-asserted after bed search -> " + reasserted);
             toast = pa.clickReserveAndGetToast();
-            ok = toast != null && (toast.toLowerCase().contains("reserv") || toast.toLowerCase().contains("success") || toast.toLowerCase().contains("saved"));
+            ok = reservedOk(toast);
+            // "Selected bed already reserved or occupied!" is a refusal: the list offers beds that are not free, so try the next one.
+            while (!ok && toast != null && toast.toLowerCase().contains("already") && pa.refusedReserveBeds.size() < 15) {
+                pa.refusedReserveBeds.add(bed);
+                pa.clearToasts();
+                String next = pa.selectAnotherReserveBed();
+                if (next == null && pa.loadReserveBedsIterating(4, 0) > 0) {      // every bed of this ward was refused: next ward / room type
+                    pa.reassertDependentFields();
+                    next = pa.selectAnotherReserveBed();
+                }
+                if (next == null) break;
+                bed = next;
+                toast = pa.clickReserveAndGetToast();
+                ok = reservedOk(toast);
+            }
+            if (!ok && !pa.refusedReserveBeds.isEmpty()) {                       // the beds are the problem, not the patient
+                toast = "The application lists beds as free but refuses them (\"Selected bed already reserved or occupied!\"): " + String.join(" ; ", pa.refusedReserveBeds);
+                break;
+            }
             if (ok) break;                                // reserved successfully → done
             usedMrn = null;                               // reserve rejected this patient → try the next candidate
         }
@@ -195,6 +213,11 @@ public class Preadmission extends DevHisBase {
                 "The reserved bed is listed for the patient", listed ? "MRN " + usedMrn + " found in List of Reserved Beds" : "MRN not found in the list",
                 listed ? "PASS" : "FAIL");
         addSummary("Reserve · Result", "MRN " + usedMrn + " -> " + toast + (listed ? " | listed" : " | not listed"));
+    }
+
+    private static boolean reservedOk(String toast) {
+        String t = toast == null ? "" : toast.toLowerCase();
+        return !t.contains("already") && (t.contains("reserv") || t.contains("success") || t.contains("saved"));
     }
 
     // ===== Section: Print (bed reservation report) ======================

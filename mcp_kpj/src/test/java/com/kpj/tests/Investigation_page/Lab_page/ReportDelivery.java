@@ -72,6 +72,16 @@ public class ReportDelivery extends DevHisBase {
             "/api/commondropdown/fetchalllabelheader", NO_EXECFLAG,
             "/api/commondropdown/getuserid", NO_EXECFLAG,
             "/api/auth/getinternalmsgcountonly", NO_EXECFLAG);
+    /** Read calls the application itself sends on every page since build v2026.12.29 (dashboard figures, grid settings, dropdowns fetched in one batch). */
+    private static final java.util.Map<String, java.util.Set<String>> BACKGROUND_READS = java.util.Map.of(
+            "/api/commondropdown/fetchbatch", java.util.Set.of("LABSUBGROUP", "USERSUBGROUP", "USERLOCATION", "GETUSERDETAILS"),
+            "/api/columnsetting/fetchlistingsetting", NO_EXECFLAG,
+            "/api/configuredashboard/fetch", java.util.Set.of("ConfigureDashboardListFetch"),
+            "/api/appointment/fetch", java.util.Set.of("GetDashboardAccess"),
+            "/api/admindashboard/fetch", java.util.Set.of("GetCashCounterwiseCollection", "GetCriticalBedShortage", "GetDashboardCount",
+                    "GetDashboardListByUserId", "GetDiagnosisCount", "GetDispenseCount"));
+    /** The application's own background call that stores the grid's column list. It stays blocked, but it is not an action of the screen under test. */
+    private static final String COLUMN_SYNC = "/api/columnsetting/syncscreencolumns";
     private static final Pattern EXECFLAG = Pattern.compile("\"ExecFlag\"\\s*:\\s*\"([^\"]*)\"", Pattern.CASE_INSENSITIVE);
     private static final String EMPTY_MSG = "(message with no text)";
     private static final String NG = com.kpj.pages.Investigation_page.Lab_page.ReportDelivery.NG;
@@ -94,6 +104,7 @@ public class ReportDelivery extends DevHisBase {
     private final List<String> apiCalls = new ArrayList<>();
     private final List<String> apiFailures = new ArrayList<>();
     private final List<String> blockedWrites = new ArrayList<>();
+    private volatile int columnSyncs = 0;                            // the application's own column-list calls, blocked
     private final List<String> guardEchoes = new ArrayList<>();      // console lines caused by the guard's own aborts
     private final List<String> resourceFailures = new ArrayList<>(); // non-API page resources answered HTTP >= 400
     private final List<Response> dropdownResponses = new ArrayList<>();
@@ -502,7 +513,7 @@ public class ReportDelivery extends DevHisBase {
                         + " | search answers: " + searchSummary(),
                 errs.isEmpty() && fails.isEmpty() ? "PASS" : "FAIL");
         step("RD-23 Read-only guard", "Write calls stopped by the guard", "The run issues no write call",
-                blockedWrites.isEmpty() ? "None attempted" : blockedWrites.size() + " blocked: " + head(blockedWrites, 10),
+                blockedWrites.isEmpty() ? "The screen sent no write call" + (columnSyncs == 0 ? "" : " (the application's own column-list call was blocked " + columnSyncs + " time(s))") : blockedWrites.size() + " blocked: " + head(blockedWrites, 10),
                 blockedWrites.isEmpty() ? "PASS" : "FAIL");
     }
 
@@ -510,7 +521,7 @@ public class ReportDelivery extends DevHisBase {
 
     private void attachMonitors() {
         page.onConsoleMessage(m -> {
-            if (!"error".equals(m.type())) return;
+            if (!"error".equals(m.type()) || String.valueOf(m.location()).contains("favicon.ico")) return;
             String where = "";
             try { where = m.location(); } catch (Exception ignore) { }
             String line = route() + " " + trim(m.text(), 200) + (where == null || where.isBlank() ? "" : " @ " + trim(path(where), 140));
@@ -559,7 +570,8 @@ public class ReportDelivery extends DevHisBase {
                 api = isApi(u);
                 if (!api || "GET".equals(m) || "HEAD".equals(m) || "OPTIONS".equals(m)) { route.resume(); return; }
                 String flag = execFlagOf(route.request().postData());
-                if ("POST".equals(m) && allowedReadPost(path(u), flag)) { route.resume(); return; }
+                if ("POST".equals(m) && allowedReadPost(path(u), flag) && allFlagsAllowed(path(u), route.request().postData())) { route.resume(); return; }
+                if (COLUMN_SYNC.equals(path(u).toLowerCase(Locale.ROOT))) { columnSyncs++; route.abort(GUARD_ABORT); return; }
                 blockedWrites.add(route() + " " + m + " " + path(u) + (flag.isEmpty() ? "" : " [" + flag + "]"));
                 System.out.println("[" + testId + "] read-only guard blocked " + m + " " + path(u) + (flag.isEmpty() ? "" : " [" + flag + "]"));
                 route.abort(GUARD_ABORT);   // reported by the browser as net::ERR_BLOCKED_BY_CLIENT, so it is not mistaken for an application failure
@@ -575,10 +587,20 @@ public class ReportDelivery extends DevHisBase {
 
     /** True only for an allowlisted read-only POST: exact path (lower-case, no query) and an allowed ExecFlag for that path. */
     private static boolean allowedReadPost(String path, String execFlag) {
-        java.util.Set<String> flags = READ_ONLY_POSTS.get(path == null ? "" : path.toLowerCase(Locale.ROOT));
+        String key = path == null ? "" : path.toLowerCase(Locale.ROOT);
+        java.util.Set<String> flags = READ_ONLY_POSTS.containsKey(key) ? READ_ONLY_POSTS.get(key) : BACKGROUND_READS.get(key);
         if (flags == null) return false;                          // endpoint not on the list
+        if (key.endsWith("/commondropdown/fetchbatch"))           // reads several dropdown lists at once; it never saves
+            return !Pattern.compile("IUD|INSERT|UPDATE|DELETE|SAVE", Pattern.CASE_INSENSITIVE).matcher(execFlag).find();
         if (flags.isEmpty()) return execFlag.isEmpty();           // NO_EXECFLAG endpoint must not carry one
         return flags.contains(execFlag);                          // exact, case-sensitive ExecFlag match
+    }
+
+    /** A batched dropdown call carries several ExecFlags: every one of them must be on the list. */
+    private static boolean allFlagsAllowed(String path, String body) {
+        Matcher x = EXECFLAG.matcher(body == null ? "" : body);
+        while (x.find()) if (!allowedReadPost(path, x.group(1))) return false;
+        return true;
     }
 
     /** The ExecFlag of a JSON request body, or "" when there is none. */

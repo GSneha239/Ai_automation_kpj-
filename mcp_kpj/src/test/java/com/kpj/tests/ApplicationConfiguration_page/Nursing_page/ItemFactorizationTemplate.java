@@ -83,7 +83,11 @@ public class ItemFactorizationTemplate extends DevHisBase {
                          : "No row to select (the list is empty)",
                 haveList && detailRows > 0 ? "PASS" : "FAIL");
 
-        if (haveList) {
+        boolean printShown = Boolean.TRUE.equals(page.evaluate("() => [...document.querySelectorAll(\"[ng-click^='printReport']\")].some(b => b.offsetParent !== null)"));
+        if (haveList && !printShown) {
+            step(page, "Click Print - report opens in a new tab", "Click Print", "The report opens in a NEW tab (2 tabs open)",
+                    "This screen no longer has a Print button (only Search and New), so there is no report to check", "MANUAL");
+        } else if (haveList) {
             String expectedItem = ift.firstDetailItem();
             int tabsBefore = page.context().pages().size();
             String reportUrl = ift.clickPrintAndCaptureReport();
@@ -152,17 +156,14 @@ public class ItemFactorizationTemplate extends DevHisBase {
         step(page, "Enter Code, Template Name", "Enter Code (unique) and Template Name",
                 "Code and Template Name are entered", header, headerOk ? "PASS" : "FAIL");
 
-        String itemName = ift.pickItemName("a");
+        String itemName = ift.pickItemName("para");
         boolean itemOk = !itemName.isEmpty();
-        // The Item Name auto-complete's own backend call fails with HTTP 400 (twice over — see the
-        // ItemFactorizationTemplate page object Javadoc for the exact server errors, a real app defect, not a
-        // script issue). pickItemName() works around it by capturing and patching that request itself, so this
-        // step is expected to PASS; a FAIL here means either that workaround broke or a genuinely new problem.
         step(page, "Enter Item Name", "Search Item Name (auto-complete) and pick the first match",
                 "An item is selected into Item Name",
                 itemOk ? "Selected \"" + itemName + "\""
-                       : "Item Name could NOT be selected — the auto-complete's own request failed: " + ift.itemNameError,
+                       : "No item could be selected: " + ift.itemNameError,
                 itemOk ? "PASS" : "FAIL");
+        if (!itemOk) { addSummary("Result", "FAILED - no item can be selected, so a template cannot be saved: " + ift.itemNameError); return; }
 
         String details = ift.fillItemDetails();
         boolean detOk = details.contains("Batch=ok") && details.contains("Expiry=ok") && details.contains("Qty=ok") && details.contains("SellingPrice=ok");

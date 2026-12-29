@@ -414,11 +414,12 @@ public class AccountingConfigurationTest extends ReadOnlyScenarioTestBase<Accoun
             String before = screen.snapshot().get("opdsinglevoucherperday");
             screen.togglePanel("Inventory");
             (screen.panelOpen("Inventory") == !inv0 ? ok : bad).add("Inventory " + inv0 + " -> " + screen.panelOpen("Inventory"));
+            // accordion: opening one panel closes the other
+            (!screen.panelOpen("Billing") ? ok : bad).add("Billing closes when Inventory opens: open=" + screen.panelOpen("Billing"));
             screen.togglePanel("Billing");
-            boolean bill1 = screen.panelOpen("Billing");
-            (bill1 == !bill0 || !screen.panelOpen("Billing") == bill0 ? ok : bad).add("Billing " + bill0 + " -> " + bill1);
-            screen.togglePanel("Inventory");
-            (!screen.panelOpen("Inventory") ? ok : bad).add("Inventory collapses again: open=" + screen.panelOpen("Inventory"));
+            (screen.panelOpen("Billing") && !screen.panelOpen("Inventory") ? ok : bad).add("Billing opens again and Inventory closes: Billing open=" + screen.panelOpen("Billing") + ", Inventory open=" + screen.panelOpen("Inventory"));
+            screen.togglePanel("Billing");
+            (!screen.panelOpen("Billing") ? ok : bad).add("a second click collapses Billing: open=" + screen.panelOpen("Billing"));
             screen.ensurePanelOpen("Billing");
             (java.util.Objects.equals(before, screen.snapshot().get("opdsinglevoucherperday")) ? ok : bad).add("values retained across collapse/expand");
             List<String> ov = screen.overlappingControls();
@@ -756,6 +757,8 @@ public class AccountingConfigurationTest extends ReadOnlyScenarioTestBase<Accoun
             SearchResult s2 = screen.search(field, two, 6000);
             (s2.requestsSent > 0 && s2.status == 200 ? ok : bad).add("after 2 characters '" + two + "': requests " + s2.requestsSent + ", status " + s2.status + ", ledgers returned " + s2.names.size());
             if (s2.requestsSent > 0 && s2.itemRows == 0 && !s2.names.isEmpty()) return notLocated("the search request was sent and returned " + s2.names.size() + " ledgers, but the suggestion rows could not be located in the DOM; " + String.join("; ", ok));
+            // no ledger matching the text = no list to show
+            if (s2.names.isEmpty()) return dataMissing("the ledger search for '" + two + "' answered normally but no ledger is set up for it; " + String.join("; ", ok));
             (s2.containerVisible ? ok : bad).add("suggestion list shown (" + s2.itemRows + " rows)");
             return verdict(ok, bad);
         });

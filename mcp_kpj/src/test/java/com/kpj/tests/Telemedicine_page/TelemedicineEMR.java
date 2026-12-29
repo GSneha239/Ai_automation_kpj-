@@ -970,7 +970,7 @@ public class TelemedicineEMR extends DevHisBase {
 
     private final class Monitors {
         final Consumer<ConsoleMessage> onConsole = m -> {
-            if ("error".equals(m.type())) {
+            if ("error".equals(m.type()) && !String.valueOf(m.location()).contains("favicon.ico")) {
                 String where = m.location() == null ? "" : m.location().replaceFirst("^https?://[^/]+", "");
                 countConsole(m.text() + (where.isEmpty() ? "" : " @ " + where));
             }

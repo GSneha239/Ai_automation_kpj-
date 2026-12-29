@@ -168,9 +168,12 @@ public class InventoryDashboard extends DevHisBase {
                 () -> {
                     d.reopen();
                     d.clearCaptured();
+                    d.watchToasts();
                     d.setDates(TODAY, "01/01/" + LocalDate.now().getYear());
+                    String onLeave = d.dateOrderWarning();
+                    if (!onLeave.isEmpty()) return r(true, "The wrong To Date is refused as soon as it is entered: '" + onLeave + "'");
                     d.search();
-                    List<String> a = d.alerts();
+                    List<String> a = d.waitForAlert(3000);
                     return r(!a.isEmpty(), "Messages: " + (a.isEmpty() ? "(none)" : a) + " | request " + d.lastRequest);
                 });
 

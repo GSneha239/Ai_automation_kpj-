@@ -41,8 +41,8 @@ import java.util.Set;
 public class CathLabScheduleTest extends ReadOnlyScenarioTestBase<CathLabSchedulePage> {
 
     // ---- test data taken from the FT1 script (nothing invented) ------------------------------------------------------------------------
-    private static final String OPD_MRN = "1100339441";
-    private static final String IPD_MRN = "1100339572";
+    private static final String OPD_MRN = System.getProperty("cls.opdmrn", "ED000196");
+    private static final String IPD_MRN = System.getProperty("cls.ipdmrn", "1100339283");
     private static final String INVALID_MRN = "9999999999";
     private static final String INVALID_FROM = "12/12/2026", INVALID_TO = "11/12/2026";
     private static final String EMPTY_FROM = "01/01/2020", EMPTY_TO = "02/01/2020";
@@ -190,7 +190,7 @@ public class CathLabScheduleTest extends ReadOnlyScenarioTestBase<CathLabSchedul
             String[][] filters = {{"From Date", "input[ng-model='OTSchedule.fromdate']"}, {"To Date", "input[ng-model='OTSchedule.todate']"},
                     {"Cath Lab", "select[ng-model='OTSchedule.ottheaterid']"}, {"Cath Lab Room", "select[ng-model='OTSchedule.ottableid']"},
                     {"Cancelled", "input[ng-model='OTSchedule.IsCancelled']"}, {"Emergency", "input[ng-model='OTSchedule.IsEmergency1']"},
-                    {"Search", "[ng-click='fngetOTScheduleGrid()']"}};
+                    {"Search", "[ng-click^='fngetOTScheduleGrid(']"}};
             for (String[] f : filters) if (!screen.isVisible(f[1])) d.add("filter '" + f[0] + "' not shown");
             List<String> cols = new ArrayList<>();
             for (String h : screen.gridHeaders()) cols.add(norm(h));
@@ -222,7 +222,7 @@ public class CathLabScheduleTest extends ReadOnlyScenarioTestBase<CathLabSchedul
             if (!"select".equals(screen.controlType("OTSchedule.ottableid"))) d.add("Cath Lab Room is " + screen.controlType("OTSchedule.ottableid"));
             if (!screen.checkboxExists("OTSchedule.IsCancelled")) d.add("Cancelled is not a checkbox");
             if (!screen.checkboxExists("OTSchedule.IsEmergency1")) d.add("Emergency is not a checkbox");
-            if (!screen.isVisible("[ng-click='fngetOTScheduleGrid()']")) d.add("Search button not shown");
+            if (!screen.isVisible("[ng-click^='fngetOTScheduleGrid(']")) d.add("Search button not shown");
             List<String> starred = new ArrayList<>();
             for (String l : screen.formLabels()) if (l.contains("*")) starred.add(l);
             if (!starred.isEmpty()) d.add("mandatory (*) shown on " + starred);

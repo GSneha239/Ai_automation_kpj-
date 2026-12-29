@@ -27,9 +27,9 @@ import com.kpj.pages.LoginPage;
 public class PatientLinking extends DevHisBase {
 
     /** The patient in the Patient Detail half. */
-    public static final String DEFAULT_MRN = "100000956";
+    public static final String DEFAULT_MRN = "1100339278";
     /** The patient being linked to, in the Patient Link Details half. */
-    public static final String DEFAULT_LINK_MRN = "100000684";
+    public static final String DEFAULT_LINK_MRN = "1100338959";
 
     /** DevHIS only builds the nav menu for an outpatient counter. Override with {@code -Dcounter=}. */
     public static final String COUNTER_FOR_MENU = "OPD-B-01";

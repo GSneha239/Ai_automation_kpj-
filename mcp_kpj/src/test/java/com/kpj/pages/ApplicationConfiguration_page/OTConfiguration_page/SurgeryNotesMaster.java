@@ -84,7 +84,7 @@ public class SurgeryNotesMaster extends BasePage {
         }
         if (!onScreen() && !lastRoute.isEmpty()) {
             String hash = lastRoute.startsWith("#") ? lastRoute : "#" + lastRoute;
-            try { page.evaluate("(h) => { window.location.hash = h; }", hash.substring(1)); }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", hash.substring(1)); }
             catch (Exception ignore) { }
             waitForAngular(3000);
             if (!onScreen()) {
@@ -217,6 +217,7 @@ public class SurgeryNotesMaster extends BasePage {
         }
         page.evaluate("() => { const e=document.getElementById('__snmAdd'); if(e) e.removeAttribute('id'); }");
         waitForAngular(1500);
+        for (int i = 0; i < 40 && !formOpen(); i++) page.waitForTimeout(500);   // a busy server can take several seconds to draw the form
         lastAdd = formOpen() ? "The form needed Add; it is now open." : "Add did not open a form.";
         return lastAdd;
     }
@@ -255,37 +256,20 @@ public class SurgeryNotesMaster extends BasePage {
     public String lastNoteType = "", lastRemark = "";
 
     /**
-     * Tick <b>Pre</b>, <b>Intra</b> or <b>Post</b>.
-     *
-     * <p>The three boxes are separate models ({@code PreNote} / {@code IntraNote} / {@code PostNote}),
-     * matched on the model rather than the label — the labels are one word each and appear elsewhere on
-     * the page. The box is CLICKED, never assigned: an Angular checkbox set by hand leaves the model
-     * untouched, so the tick would show on screen while the record saved without it.</p>
+     * Select the <b>Note Type</b>: Pre, Intra or Post. It is one group of three radio buttons
+     * ({@code ispreintrapost} = 1 / 2 / 3), required by Submit. Clicked for real so Angular takes the value.
      */
-    public String tickNoteType() {
-        Object r = page.evaluate("() => {" + JS
-                + " const boxes=[...document.querySelectorAll(\"input[type='checkbox']\")].filter(vis)"
-                + "   .filter(e=>/prenote|intranote|postnote/i.test(ngOf(e)));"
-                + " if(!boxes.length) return '(no Pre/Intra/Post checkbox on this form)';"
-                + " const b=boxes[0];"
-                + " if(!b.checked) b.click();"
-                + " let model='(unreadable)';"
-                + " try{ const c=angular.element(b).controller('ngModel');"
-                + "      if(c) model=String(c.$modelValue); }catch(err){}"
-                + " return 'ticked \"'+norm(labelOf(b)).slice(0,20)+'\" ['+ngOf(b)+'] -> checked='"
-                + "   +b.checked+', model='+model+' (the form offers '+boxes.length"
-                + "   +': Pre, Intra and Post)'; }");
-        lastNoteType = r == null ? "" : r.toString();
-        waitForAngular(500);
+    public String selectNoteType() {
+        com.microsoft.playwright.Locator radio = page.locator("input[type='radio'][ng-model$='.ispreintrapost']").first();
+        try { radio.click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(6000)); }
+        catch (Exception e) { lastNoteType = "(the Pre / Intra / Post choice is not on this form)"; return lastNoteType; }
+        waitForAngular(400);
+        lastNoteType = radio.isChecked() ? "Pre selected" : "(Pre was clicked but is not selected)";
         System.out.println("SurgeryNotesMaster: note type -> " + lastNoteType);
         return lastNoteType;
     }
 
-    /** The box is ticked AND its model took the value. */
-    public boolean noteTypeTicked() {
-        return lastNoteType != null && lastNoteType.contains("checked=true")
-                && !lastNoteType.contains("model=false");
-    }
+    public boolean noteTypeSelected() { return lastNoteType != null && lastNoteType.endsWith(" selected") && !lastNoteType.startsWith("("); }
 
     /**
      * Enter the <b>Remark</b> ({@code SurgeryNotesMaster.description}).

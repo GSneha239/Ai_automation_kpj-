@@ -77,7 +77,7 @@ public class LaboratoryWorkOrder extends ReadOnlyScreen {
                 writeResponses.add(r);
             }
         });
-        page.onConsoleMessage(m -> { if ("error".equalsIgnoreCase(m.type())) consoleErrors.add(trim(m.text(), 220)); });
+        page.onConsoleMessage(m -> { if ("error".equalsIgnoreCase(m.type()) && !String.valueOf(m.location()).contains("favicon.ico")) consoleErrors.add(trim(m.text(), 220)); });
         page.onPageError(err -> consoleErrors.add("Uncaught: " + trim(String.valueOf(err), 220)));
     }
 
@@ -256,6 +256,7 @@ public class LaboratoryWorkOrder extends ReadOnlyScreen {
         box.focus();
         page.keyboard().press("Control+A");
         page.keyboard().type(mrn, new com.microsoft.playwright.Keyboard.TypeOptions().setDelay(20));
+        widenVisitDate();
         page.locator(".modal.in [ng-click='SearchPatient(0);']").first().click(new Locator.ClickOptions().setTimeout(10000));
         try {
             page.waitForFunction("(m) => { " + PATIENT_SELECT_JS + " return [...document.querySelectorAll('.modal.in button')].some(b => isSel(b)"
@@ -488,10 +489,10 @@ public class LaboratoryWorkOrder extends ReadOnlyScreen {
         page.locator("input[ng-model='Services.ServiceName']").first().fill(nameText);
         page.locator("[ng-click='fnSearch()']").first().click(new Locator.ClickOptions().setTimeout(10000));
         try {
-            page.waitForFunction("(t) => [...document.querySelectorAll(\"tr[ng-repeat^='Ser in ServiceDtlList']\")].some(r => r.innerText.includes(t))", serviceName,
+            page.waitForFunction("(t) => [...document.querySelectorAll(\"tr[ng-repeat*='ServiceDtlList']\")].some(r => r.innerText.includes(t))", serviceName,
                     new Page.WaitForFunctionOptions().setTimeout(20000));
         } catch (Exception ignore) { }
-        Locator row = page.locator("tr[ng-repeat^='Ser in ServiceDtlList']").filter(new Locator.FilterOptions().setHasText(serviceName)).first();
+        Locator row = page.locator("tr[ng-repeat*='ServiceDtlList']").filter(new Locator.FilterOptions().setHasText(serviceName)).first();
         if (row.count() == 0) return new ArrayList<>();
         row.locator("input[ng-model='Ser.ChkServiceList']").first().click(new Locator.ClickOptions().setTimeout(10000));
         page.locator("[ng-click='fnAdd()']").first().click(new Locator.ClickOptions().setTimeout(10000));
@@ -549,7 +550,7 @@ public class LaboratoryWorkOrder extends ReadOnlyScreen {
                     () -> page.locator(".modal.in [ng-click='fnSearch()']").first().click(new Locator.ClickOptions().setTimeout(10000)));
         } catch (Exception ignore) { }
         waitForAngular(1200);
-        Object r = page.evaluate("() => [...document.querySelectorAll(\".modal.in tr[ng-repeat^='Ser in ServiceDtlList']\")]"
+        Object r = page.evaluate("() => [...document.querySelectorAll(\".modal.in tr[ng-repeat*='ServiceDtlList']\")]"
                 + ".map(t => { const c = t.querySelectorAll('td'); return [...c].map(x => x.innerText.trim()).filter(Boolean).slice(0, 2).join(' | '); })");
         return r instanceof List ? (List<String>) r : new ArrayList<>();
     }
@@ -557,7 +558,7 @@ public class LaboratoryWorkOrder extends ReadOnlyScreen {
     /** Tick the Services rows containing each of {@code names} (none = tick nothing), click Add; returns the messages shown. */
     public List<String> tickAndAdd(List<String> names) {
         for (String n : names) {
-            Locator row = page.locator(".modal.in tr[ng-repeat^='Ser in ServiceDtlList']").filter(new Locator.FilterOptions().setHasText(n)).first();
+            Locator row = page.locator(".modal.in tr[ng-repeat*='ServiceDtlList']").filter(new Locator.FilterOptions().setHasText(n)).first();
             if (row.count() > 0) row.locator("input[ng-model='Ser.ChkServiceList']").first().click(new Locator.ClickOptions().setTimeout(10000));
         }
         clearCaptured();

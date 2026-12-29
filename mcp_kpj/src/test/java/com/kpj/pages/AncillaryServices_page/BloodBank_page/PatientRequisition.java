@@ -257,6 +257,7 @@ public class PatientRequisition extends BasePage {
                         + "   .find(x=>/searchpatient\\s*\\(/i.test(x.getAttribute('ng-click')||'') || /^\\s*search\\s*$/i.test(norm(x.textContent)||x.value||''));"
                         + " if(!b) return false; b.id='__prLkSearch'; return true; }");
                 if (!Boolean.TRUE.equals(sb)) { tried.append(frag).append(" -> no Search button in the popup; "); continue; }
+                widenVisitDate();
                 page.locator("#__prLkSearch").click(new Locator.ClickOptions().setTimeout(5000));
                 page.evaluate("() => { const e=document.getElementById('__prLkSearch'); if(e) e.removeAttribute('id'); }");
                 try {

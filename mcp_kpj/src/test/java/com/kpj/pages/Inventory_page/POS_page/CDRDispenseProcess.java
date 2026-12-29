@@ -33,7 +33,7 @@ public class CDRDispenseProcess extends ReadOnlyScreen {
     public static final String ROUTE = "#/CDRDispenseProcess";
     public static final String READY = "[ng-click='Getprescriptionlistsearch();']";
     public static final String LIST_API = "api/MedicationOrder/fetch";
-    public static final String PROGRESS = "MedicationOrder.Progress";
+    public static final String PROGRESS = "progressSelection";
 
     /** console.log lines from the screen's column-setting debug output ("BW-360 ..."). */
     public final AtomicInteger debugLogLines = new AtomicInteger();
@@ -51,6 +51,12 @@ public class CDRDispenseProcess extends ReadOnlyScreen {
     }
 
     public boolean open() { return openViaMenuPath(ROUTE, READY, "^\\s*Inventory\\s*$", "^\\s*POS\\s*$"); }
+
+    /** Dispensing Store is mandatory for Search. */
+    public void chooseDispensingStore() {
+        pickOption("MedicationOrder.DispensingStore", System.getProperty("cdr.store", "Pharmacy Main Store"));
+        waitForAngular(600);
+    }
 
     public boolean reopen() { goHome(); return open(); }
 
@@ -106,7 +112,7 @@ public class CDRDispenseProcess extends ReadOnlyScreen {
     /** PrescriptionDate of every prescription in the controller's list (not just the visible page). */
     @SuppressWarnings("unchecked")
     public List<String> prescriptionDates() {
-        Object r = page.evaluate("() => { const t = document.querySelector('[ng-click=\"GetprescriptionDruglistsearch(Pl)\"]');"
+        Object r = page.evaluate("() => { const t = document.querySelector('[ng-click*=\"GetprescriptionDruglistsearch(Pl)\"]');"
                 + " let s = t && angular.element(t).scope(); while (s && !Array.isArray(s.PrescriptionList)) s = s.$parent;"
                 + " return s ? s.PrescriptionList.map(x => String(x.PrescriptionDate || '')) : []; }");
         return r instanceof List ? (List<String>) r : new ArrayList<>();
@@ -138,7 +144,7 @@ public class CDRDispenseProcess extends ReadOnlyScreen {
 
     /** Index (on the visible page) of the prescription with the oldest PrescriptionDate, or -1. */
     public int oldestRowIndex() {
-        Object r = page.evaluate("() => { const boxes = [...document.querySelectorAll('[ng-click=\"GetprescriptionDruglistsearch(Pl)\"]')].filter(b => b.offsetParent !== null);"
+        Object r = page.evaluate("() => { const boxes = [...document.querySelectorAll('[ng-click*=\"GetprescriptionDruglistsearch(Pl)\"]')].filter(b => b.offsetParent !== null);"
                 + " const p = d => { const m = String(d).match(/(\\d{2})\\/(\\d{2})\\/(\\d{4})/); return m ? new Date(+m[3], +m[2] - 1, +m[1]).getTime() : Infinity; };"
                 + " let best = -1, bt = Infinity; boxes.forEach((b, i) => { const pl = angular.element(b).scope().Pl; const t = p(pl && pl.PrescriptionDate); if (t < bt) { bt = t; best = i; } });"
                 + " return best; }");
@@ -148,13 +154,13 @@ public class CDRDispenseProcess extends ReadOnlyScreen {
     /** Tick the selection checkbox of visible row {@code index} (ONLY that checkbox). */
     public void selectRow(int index) {
         clearCaptured();
-        page.locator("[ng-click='GetprescriptionDruglistsearch(Pl)']").nth(index).click();
+        page.locator("[ng-click*='GetprescriptionDruglistsearch(Pl)']").nth(index).click();
         waitForAngular(5000);
     }
 
     /** Untick whatever row is ticked (selection only - no data change). */
     public void unselectRows() {
-        page.evaluate("() => { [...document.querySelectorAll('[ng-click=\"GetprescriptionDruglistsearch(Pl)\"]')].filter(b => b.checked).forEach(b => b.click()); }");
+        page.evaluate("() => { [...document.querySelectorAll('[ng-click*=\"GetprescriptionDruglistsearch(Pl)\"]')].filter(b => b.checked).forEach(b => b.click()); }");
         waitForAngular(1500);
     }
 

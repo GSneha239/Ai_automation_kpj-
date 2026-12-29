@@ -31,7 +31,7 @@ import java.util.List;
 public class ItemSaleReturn extends DevHisBase {
 
     static final String STORE = System.getProperty("salereturn.store", "Pharmacy Main Store");
-    static final int DAYS_BACK = Integer.getInteger("salereturn.daysback", 30);
+    static final int DAYS_BACK = Integer.getInteger("salereturn.daysback", 365);
     static final int MAX_TRIES = Integer.getInteger("salereturn.maxtries", 15);
     static final String PINNED_MRN = System.getProperty("salereturn.mrn", "");
 

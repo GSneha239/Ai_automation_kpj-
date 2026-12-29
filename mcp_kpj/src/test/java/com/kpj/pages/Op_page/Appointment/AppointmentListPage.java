@@ -93,9 +93,9 @@ public class AppointmentListPage extends BasePage {
         // the AppointmentList controller RE-ENTERS FRESH each call — otherwise a no-op hash set (when
         // already on #/AppointmentList) leaves a previous section's filter/state, and the search returns
         // no rows.
-        page.evaluate("() => { window.location.hash = '#/PatientDashboard'; }");
+        page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/PatientDashboard'); }");
         waitForAngular(800);
-        page.evaluate("() => { window.location.hash = '#/AppointmentList'; }");
+        page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/AppointmentList'); }");
         waitForAngular(1500);
 
         // Fallback: if the list didn't render, expand the OP menu and click the Appointment List link.
@@ -188,7 +188,7 @@ public class AppointmentListPage extends BasePage {
     public String selectFirstAppointment(int skip) {
         Object r = page.evaluate("(skip) => {"
                 + "const tables=[...document.querySelectorAll('table')].filter(t=>/patient name|appointment no/i.test(t.innerText||''));"
-                + "const t=tables.sort((a,b)=>b.querySelectorAll('tbody tr').length-a.querySelectorAll('tbody tr').length)[0]; if(!t) return 'ERR:no-table';"
+                + "const shown=x=>[...x.querySelectorAll('tbody tr')].filter(r=>r.offsetParent!==null).length; const t=tables.sort((a,b)=>shown(b)-shown(a))[0]; if(!t) return 'ERR:no-table';"
                 + "const rows=[...t.querySelectorAll('tbody tr')].filter(r=>r.offsetParent!==null); if(!rows.length) return 'ERR:no-rows';"
                 + "const timesOf=app=>{ const out=[]; for(const k in app){ const v=app[k]; if(typeof v==='string' && /^\\s*\\d{1,2}:\\d{2}\\s*(AM|PM)\\s*$/i.test(v)) out.push(v.replace(/\\s+/g,' ').trim()); } return out; };"
                 + "const scoped=rows.map(row=>angular.element(row).scope()).filter(s=>s && s.app && typeof s.fnSelectAppointment==='function');"
@@ -722,6 +722,12 @@ public class AppointmentListPage extends BasePage {
      *       confirm is left open for {@link #confirmCreateMRD}).</li>
      * </ul>
      */
+    /** Whether Cancel Appointment is switched off because the login has no right to cancel appointments (the screen's {@code appointmentcancellationright}). */
+    public boolean noRightToCancel() {
+        return Boolean.TRUE.equals(page.evaluate("() => { const b=[...document.querySelectorAll(\"button[ng-click*='fnCancelAppointment']\")].find(x=>x.offsetParent!==null); if(!b||!b.disabled) return false;"
+                + " let s=angular.element(b).scope(); while(s){ if('appointmentcancellationright' in s) return s.appointmentcancellationright===true; s=s.$parent; } return false; }"));
+    }
+
     public MRDResult selectRowAndRequestMRD(int rowIndex) {
         MRDResult res = new MRDResult();
         mrdRowIndex = rowIndex;
@@ -864,6 +870,11 @@ public class AppointmentListPage extends BasePage {
     public MRDResult requestMRDFileAgainAndCaptureReport() {
         final int idx = mrdRowIndex;
         MRDResult res = new MRDResult();
+        // the list still holds the row as it was before the file was made: search again so the row carries its new file number
+        page.evaluate("() => { const b=[...document.querySelectorAll('button')].find(x=>x.getAttribute('ng-click')==='fnSearchAppointments();'); if(b) b.click(); }");
+        waitForAngular(2500);
+        try { page.waitForFunction("(i) => [...document.querySelectorAll(\"tr[ng-click*='fnSelectAppointment']\")].filter(x=>x.offsetParent!==null).length>i", idx, new Page.WaitForFunctionOptions().setTimeout(12000)); }
+        catch (Exception ignore) { System.out.println("requestMRDFileAgainAndCaptureReport: the list did not come back after the new search"); }
         Page reportTab = null;
         try {
             reportTab = page.context().waitForPage(
@@ -945,8 +956,12 @@ public class AppointmentListPage extends BasePage {
      * left untouched. Returns a short summary of the values applied.
      */
     public String fillReturnMRDDetails(String remark) {
+        // the user name is filled in a moment after the window opens; OK answers "Please fill all fields!" without it
+        try { page.waitForFunction("() => { const e=[...document.querySelectorAll(\"select[ng-model='MRDReturn.userid']\")].find(x=>x.closest('.modal')); return !!e && e.selectedIndex>0; }", null, new Page.WaitForFunctionOptions().setTimeout(10000)); }
+        catch (Exception ignore) { System.out.println("fillReturnMRDDetails: the user name was not filled in"); }
+        waitForAngular(500);
         Object r = page.evaluate("(rm) => {"
-                + "const m=[...document.querySelectorAll('.modal')].find(x=>x.getBoundingClientRect().width>0 && /MRDReturn/i.test(x.textContent||'')); if(!m) return '(no-popup)';"
+                + "const m=[...document.querySelectorAll('.modal')].find(x=>x.getBoundingClientRect().width>0 && x.querySelector(\"[ng-model^='MRDReturn.']\")); if(!m) return '(no-popup)';"
                 + "const setSel=ng=>{ const e=[...m.querySelectorAll('select')].find(x=>x.getAttribute('ng-model')===ng); if(!e) return '(missing)';"
                 + "  if(e.selectedIndex>0) return (e.options[e.selectedIndex].text||'').trim();"
                 + "  const idx=[...e.options].findIndex((o,i)=>i>0 && !/^-*\\s*select\\s*-*$/i.test(o.text||'')); if(idx<0) return '(no-opt)';"
@@ -971,7 +986,7 @@ public class AppointmentListPage extends BasePage {
                 + "if(window.__rtObs) window.__rtObs.disconnect();"
                 + "window.__rtObs=new MutationObserver(()=>{ document.querySelectorAll('.toast-message').forEach(el=>{ const m=(el.textContent||'').trim(); if(m && !window.__retToasts.includes(m)) window.__retToasts.push(m); }); });"
                 + "window.__rtObs.observe(document.body,{childList:true,subtree:true});"
-                + "const m=[...document.querySelectorAll('.modal')].find(x=>x.getBoundingClientRect().width>0 && /MRDReturn/i.test(x.textContent||''));"
+                + "const m=[...document.querySelectorAll('.modal')].find(x=>x.getBoundingClientRect().width>0 && x.querySelector(\"[ng-model^='MRDReturn.']\"));"
                 + "const scope=m||document;"
                 + "const b=[...scope.querySelectorAll('button')].find(x=>x.getAttribute('ng-click')==='fnIUDReturn()' && x.offsetParent!==null)"
                 + "  || [...scope.querySelectorAll('button')].find(x=>x.offsetParent!==null && /^ok$/i.test((x.textContent||'').trim()));"

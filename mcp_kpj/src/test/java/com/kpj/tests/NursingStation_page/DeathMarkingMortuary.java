@@ -50,7 +50,7 @@ public class DeathMarkingMortuary extends DevHisBase {
                 added ? "PASS" : "FAIL");
         if (!added) { addSummary("Result", "FAILED — add form not opened"); return; }
 
-        String[] candidates = { "100000273", "100000025", "100000034", "100000990", "100001062" };
+        String[] candidates = { "1100339283", "1100339278", "ED000196", "1100338959", "100000273", "100000025", "100000034", "100000990", "100001062" };
         String mrn = "";
         for (String c : candidates) { if (dm.enterMrnAndSearch(c)) { mrn = c; break; } }
         step(page, "Enter MRN & Search", "Type the MRN and click the search magnifier (span.glyphicon-search)",

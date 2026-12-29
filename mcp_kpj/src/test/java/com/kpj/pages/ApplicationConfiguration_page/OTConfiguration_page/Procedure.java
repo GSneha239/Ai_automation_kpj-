@@ -86,7 +86,7 @@ public class Procedure extends BasePage {
         }
         if (!onScreen() && !lastRoute.isEmpty()) {
             String hash = lastRoute.startsWith("#") ? lastRoute : "#" + lastRoute;
-            try { page.evaluate("(h) => { window.location.hash = h; }", hash.substring(1)); }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", hash.substring(1)); }
             catch (Exception ignore) { }
             waitForAngular(3000);
             if (!onScreen()) {
@@ -273,6 +273,7 @@ public class Procedure extends BasePage {
         }
         page.evaluate("() => { const e=document.getElementById('__prAdd'); if(e) e.removeAttribute('id'); }");
         waitForAngular(1500);
+        for (int i = 0; i < 40 && !formOpen(); i++) page.waitForTimeout(500);   // a busy server can take several seconds to draw the form
         lastAdd = formOpen() ? "The form needed Add; it is now open." : "Add did not open a form.";
         return lastAdd;
     }
@@ -344,7 +345,10 @@ public class Procedure extends BasePage {
     }
 
     /** Select a dropdown by its ng-model tail, reading the choice back off the control. */
-    private String pick(String tailRx, String id) {
+    private String pick(String tailRx, String id) { return pick(tailRx, id, 0); }
+
+    /** Like {@link #pick(String, String)}, but takes the {@code nth} real option (0 = the first). */
+    private String pick(String tailRx, String id, int nth) {
         Object info = page.evaluate("(a) => {" + JS
                 + " document.querySelectorAll('#'+a.id).forEach(e=>e.removeAttribute('id'));"
                 + " const re=new RegExp(a.rx,'i');"
@@ -354,8 +358,8 @@ public class Procedure extends BasePage {
                 + " if(!e) return null; e.id=a.id;"
                 + " const reals=[...e.options].map((o,i)=>({o,i}))"
                 + "   .filter(x=>x.o.value && !/^-*\\s*select/i.test(norm(x.o.text)));"
-                + " return {index: reals.length? reals[0].i : -1, ng:(ngOf(e)||'?'), count:reals.length}; }",
-                java.util.Map.of("rx", tailRx, "id", id));
+                + " return {index: reals.length>a.n? reals[a.n].i : -1, ng:(ngOf(e)||'?'), count:reals.length}; }",
+                java.util.Map.of("rx", tailRx, "id", id, "n", nth));
         if (info == null) return "(no dropdown matching /" + tailRx + "/)";
         @SuppressWarnings("unchecked")
         java.util.Map<String, Object> m = (java.util.Map<String, Object>) info;
@@ -374,8 +378,14 @@ public class Procedure extends BasePage {
     /** Select the <b>Group</b>. */
     public String selectGroup() {
         waitForOptions("group", 12000);
-        lastGroup = pick("^(groupid|group)$", "__prGroup");
-        if (lastGroup.startsWith("(")) lastGroup = pick("^group", "__prGroup");
+        // Not every Group has a Sub Group (12-2026: the first one has none), so go on to the first Group that has one.
+        String rx = pick("^(groupid|group)$", "__prGroup").startsWith("(") ? "^group" : "^(groupid|group)$";
+        for (int n = 0; n < 60; n++) {
+            String g = pick(rx, "__prGroup", n);
+            if (g.startsWith("(")) { if (n == 0) lastGroup = g; break; }
+            lastGroup = g;
+            if (waitForOptions("subgroup", 1500) > 0) break;
+        }
         System.out.println("Procedure: Group = " + lastGroup);
         return lastGroup;
     }

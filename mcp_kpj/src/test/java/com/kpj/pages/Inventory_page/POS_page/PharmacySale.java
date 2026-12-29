@@ -259,12 +259,29 @@ public class PharmacySale extends BasePage {
     /** Click <b>Mark Visit</b>, wait for the modal to close and the patient's visit to load. Returns "" when it did, else what went wrong. */
     public String clickMarkVisit() {
         problems.clear();
+        final String[] refused = {""};
+        java.util.function.Consumer<com.microsoft.playwright.Response> watch = r -> {
+            try { if (r.status() >= 500 && r.url().toLowerCase().contains("/bill/iud")) refused[0] = r.text(); } catch (Exception ignore) { }
+        };
+        page.onResponse(watch);
+        try {
+            String err = markVisitAndCheck();
+            if (err.isEmpty() || refused[0].isEmpty()) return err;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("duplicate key value is \\(([^)]*)\\)").matcher(refused[0]);
+            return m.find() ? "the application could not save the visit: it gave the new visit the number " + m.group(1) + ", which already exists (server error)"
+                            : "the application could not save the visit (server error)";
+        } finally { page.offResponse(watch); }
+    }
+
+    private String markVisitAndCheck() {
         if (!clickButton("fnMarkVisit", "mark visit")) return "the Mark Visit button was not found";
         try {
             page.waitForFunction("() => { const m=document.getElementById('VisitMarkModal'); return !m || !m.classList.contains('in'); }",
                     null, new Page.WaitForFunctionOptions().setTimeout(15000));
         } catch (Exception e) { return "the Mark Visit dialog did not close (" + toastsNow() + ")"; }
         waitForAngular(2500);
+        // the visit-not-marked question is raised once more behind the dialog although the visit is now marked: answer No and check the visit itself below
+        if (!confirms().isEmpty()) { dismissConfirms(); waitForAngular(1500); }
         List<String> c = confirms();
         if (!c.isEmpty()) return "a confirmation is on screen after Mark Visit: " + c.get(c.size() - 1);
         lastPatient = patientName();

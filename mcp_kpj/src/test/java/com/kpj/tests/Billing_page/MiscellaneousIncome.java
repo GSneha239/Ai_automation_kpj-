@@ -26,7 +26,7 @@ import java.util.Random;
  */
 public class MiscellaneousIncome extends DevHisBase {
 
-    private static final String DEPT = System.getProperty("mi.dept", "3RD FLOOR STORE").trim();
+    private static final String DEPT = System.getProperty("mi.dept", "BILLING DEPARTMENT").trim();
     private static final String AMOUNT = System.getProperty("mi.amount", "200").trim();
     private static final String COUNTER = System.getProperty("mi.counter", "").trim();
 

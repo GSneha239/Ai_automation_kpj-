@@ -287,10 +287,10 @@ public class PaymentExportImportSettlementPage extends ReadOnlyScreen {
     public List<String> select2Search(String ngModel, String text) {
         Object r = page.evaluate("async ([ng, t]) => { const s = document.querySelector('select[ng-model=\"' + ng + '\"]'); if (!s || !window.jQuery) return null;"
                 + " const $s = window.jQuery(s); $s.select2('open'); await new Promise(r => setTimeout(r, 300));"
-                + " const box = document.querySelector('.select2-drop-active .select2-input, .select2-search input'); if (!box) { $s.select2('close'); return null; }"
-                + " box.value = t; box.dispatchEvent(new Event('input', {bubbles: true})); box.dispatchEvent(new KeyboardEvent('keyup', {bubbles: true, key: 'a'}));"
-                + " await new Promise(r => setTimeout(r, 500));"
-                + " const out = [...document.querySelectorAll('.select2-drop-active .select2-results li')].map(li => li.textContent.trim()).filter(x => x);"
+                + " const box = [...document.querySelectorAll('.select2-drop .select2-input')].find(x => x.offsetParent !== null); if (!box) { $s.select2('close'); return null; }"
+                + " box.value = t; window.jQuery(box).trigger('input').trigger('keyup-change');"
+                + " await new Promise(r => setTimeout(r, 1200));"
+                + " const out = [...document.querySelectorAll('.select2-drop .select2-results li')].filter(x => x.offsetParent !== null).map(li => li.textContent.trim()).filter(x => x);"
                 + " $s.select2('close'); return out; }", Arrays.asList(ngModel, text));
         return r instanceof List ? (List<String>) r : null;
     }

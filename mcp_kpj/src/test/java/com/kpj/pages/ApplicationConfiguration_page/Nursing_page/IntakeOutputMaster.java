@@ -137,7 +137,7 @@ public class IntakeOutputMaster extends BasePage {
         Object r = page.evaluate("(a) => { const A=window.angular; " + BY_LABEL
                 + " const fill=(e,v)=>{ if(!e) return '(no)'; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); return v+' [ng='+(e.getAttribute('ng-model')||'?')+']'; };"
                 + " const cd=fill(byLabel(/^code/i), a.code);"
-                + " const rm=fill(byLabel(/remark/i), a.remark);"
+                + " const rm=fill(byLabel(/remark|description/i), a.remark);"
                 + " const un=fill(byLabel(/unit/i), a.unit);"
                 // "Intake": a radio/checkbox whose own label text says Intake (but not "Intake Output ..."), else a select option.
                 + " let ik='(not found)';"

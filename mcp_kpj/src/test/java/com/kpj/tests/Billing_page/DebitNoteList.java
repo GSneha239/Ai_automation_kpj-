@@ -43,6 +43,7 @@ public class DebitNoteList extends DevHisBase {
 
     private final String mrn = System.getProperty("dn.mrn", "1100339089");
     private final String billNo = System.getProperty("dn.bill", "OPB000000486");
+    private final String serviceTerm = System.getProperty("dn.service", "cons");
     private final String counterName = System.getProperty("dn.counter", "");
     private final String paymodeName = System.getProperty("dn.paymode", "");
     private final String stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyMMddHHmmss"));
@@ -124,12 +125,13 @@ public class DebitNoteList extends DevHisBase {
 
         if (bills.stream().anyMatch(b -> b.contains(billNo)) && !bills.get(0).contains(billNo)) dn.selectBill(billNo);
         int services = dn.serviceCount();
-        boolean ticked = services > 0 && dn.tickService(0);
+        int picked = dn.selectOpenService(serviceTerm);   // services already on the bill are locked: a new one is added and selected
+        boolean ticked = picked >= 0;
         String amt = dn.debitAmount();
-        stepL("Pick the bill and tick a service", "Bill " + (bills.stream().anyMatch(b -> b.contains(billNo)) ? billNo : "first listed") + "; tick the first service",
-                "The service is ticked; Debit Amount is filled", ticked ? "Ticked " + dn.services().get(0) + "; Debit Amount " + amt : "FAILED — " + services + " service(s) listed",
+        stepL("Pick the bill and select a service", "Bill " + (bills.stream().anyMatch(b -> b.contains(billNo)) ? billNo : "first listed") + "; add a service (the ones already on the bill are locked) and select it",
+                "The service is selected; Debit Amount is filled", ticked ? "Selected " + (dn.addedService.isEmpty() ? dn.services().get(picked) : dn.addedService) + "; Debit Amount " + amt : "FAILED — " + services + " service(s) listed, all already billed, and no new service could be added",
                 ticked ? "PASS" : "FAIL");
-        if (!ticked) { addSummary("Result", "FAILED — no service could be ticked"); return; }
+        if (!ticked) { addSummary("Result", "FAILED — no service could be selected"); return; }
 
         String cc = dn.pick(com.kpj.pages.Billing_page.DebitNoteList.A_COUNTER, counterName);
         String remark = dn.typeRemark("Nota debit ujian automasi " + stamp);
@@ -168,6 +170,13 @@ public class DebitNoteList extends DevHisBase {
                 row == null ? "FAILED — debit note id " + id + " is not listed" : rowText(row), row != null ? "PASS" : "FAIL");
         if (row == null) { addSummary("Debit note saved", "id " + id + " (" + amt + ") - not listed"); addSummary("Result", "FAILED — the new note is not listed"); return; }
 
+        if (dn.noRightToVerify()) {
+            stepL("Verify, Approve, Decline and Reject", "On " + no + ": Verify and Approve", "The debit note is verified and approved",
+                    "The Verify, Reject, Approve and Decline choices are switched off for this login, so these parts could not be checked. The login needs the right to verify and approve debit notes.", "MANUAL");
+            addSummary("Debit note saved", no + " (" + amt + ")");
+            addSummary("Result", "SAVED - " + no + "; verifying and approving needs a login with that right");
+            return;
+        }
         com.kpj.pages.Billing_page.DebitNoteList.Outcome v = dn.verifyOrReject(no, true);
         Map<String, String> rv = dn.rowById(id);
         boolean verified = v.sent() && "1".equals(v.resultStatus()) && v.alerts.toString().toLowerCase().contains("verified successfully")
@@ -250,7 +259,7 @@ public class DebitNoteList extends DevHisBase {
         List<String> bills = dn.billRows();
         if (bills.isEmpty()) return new String[]{"", "", "no bill for " + mrn + " (messages " + dn.alerts() + ")"};
         if (bills.stream().anyMatch(x -> x.contains(billNo)) && !bills.get(0).contains(billNo)) dn.selectBill(billNo);
-        if (dn.serviceCount() == 0 || !dn.tickService(0)) return new String[]{"", "", "no service could be ticked"};
+        if (dn.selectOpenService(serviceTerm) < 0) return new String[]{"", "", "no service could be selected"};
         String amt = dn.debitAmount();
         dn.pick(com.kpj.pages.Billing_page.DebitNoteList.A_COUNTER, counterName);
         dn.typeRemark("Nota debit ujian automasi " + label + " " + stamp);

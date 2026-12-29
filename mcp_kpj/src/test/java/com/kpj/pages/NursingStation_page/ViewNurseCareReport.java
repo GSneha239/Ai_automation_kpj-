@@ -156,6 +156,12 @@ public class ViewNurseCareReport extends BasePage {
         return t == null ? "" : t.toString();
     }
 
+    /** The first report whose Edit is available (-1 when the app allows it on none). */
+    public int editableRow() {
+        return intOf(page.evaluate("() => {" + JS + " return dataRows().findIndex(r=>[...r.querySelectorAll('[ng-click]')]"
+                + ".some(x=>(x.getAttribute('ng-click')||'').indexOf('fnEdit')>=0 && !x.classList.contains('ncr-disabled'))); }"));
+    }
+
     /**
      * Click an icon in the <b>Action</b> column of report row {@code i}: {@code "view"} (eye) or {@code "edit"}
      * (pencil). Found by handler ({@code fnView} / {@code fnEdit}); the Delete icon is never touched. Waits for the

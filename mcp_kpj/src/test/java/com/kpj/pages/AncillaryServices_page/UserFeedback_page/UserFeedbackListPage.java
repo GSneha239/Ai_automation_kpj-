@@ -76,7 +76,7 @@ public class UserFeedbackListPage extends BasePage {
         }
         if (!onList()) {
             lastProblem = "the menu did not open the list; the route " + LIST_ROUTE + " was used";
-            page.evaluate("(h) => { window.location.hash = h; }", LIST_ROUTE);
+            page.evaluate("(h) => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })(h); }", LIST_ROUTE);
             try { page.waitForSelector("button[ng-click^='addUserFeedback']", new Page.WaitForSelectorOptions().setTimeout(25000)); } catch (Exception ignore) { }
         }
         waitForAngular(2000);

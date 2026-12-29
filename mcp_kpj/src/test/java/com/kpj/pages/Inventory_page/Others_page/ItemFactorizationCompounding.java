@@ -132,7 +132,7 @@ public class ItemFactorizationCompounding extends BasePage {
             }
         }
         try {
-            page.waitForFunction("() => !![...document.querySelectorAll('button')].find(b=>/AddItemFacto\\(/.test(b.getAttribute('ng-click')||'') && b.offsetParent!==null)",
+            page.waitForFunction("() => !![...document.querySelectorAll('button')].find(b=>/AddItemFacto\\(|fnNew\\(/.test(b.getAttribute('ng-click')||'') && b.offsetParent!==null)",
                     null, new Page.WaitForFunctionOptions().setTimeout(15000));
         } catch (Exception ignore) { System.out.println("ItemFactorizationCompounding.nav: the New button is not ready"); }
         waitForAngular(1000);
@@ -142,8 +142,104 @@ public class ItemFactorizationCompounding extends BasePage {
     public boolean onList() { return page.url().toLowerCase().matches(".*#/itemfactorizationcompoundinglist/?$"); }
 
     public boolean onForm() {
+        if (newForm()) return true;
         return page.url().toLowerCase().matches(".*#/add-itemfactorizationcompounding/?$")
                 && Boolean.TRUE.equals(page.evaluate("(n) => {" + JS + " return !![...document.querySelectorAll(\"[ng-model='\"+n+\"']\")].find(vis); }", STORE_SELECT));
+    }
+
+    // ---- the redesigned form (Compounding / Repacking with templates) --------------------------------------------
+    //  Store -> Transaction Type -> Template (fills the Finished Product and the Ingredients) -> Quantity to Produce, New Batch No, New Expiry Date -> Send for Approval.
+
+    public String lastTemplate = "", lastProduct = "", lastIngredients = "";
+
+    /** True when the screen shows the redesigned form. */
+    public boolean newForm() {
+        return Boolean.TRUE.equals(page.evaluate("() => {" + JS + " return vis(document.getElementById('crPlanStore')); }"));
+    }
+
+    private String pick(String id, String want) {
+        Object t = page.evaluate("(a) => {" + JS + " const e=document.getElementById(a.id); if(!e) return ''; const os=[...e.options].filter(x=>x.value && !/^-*\\s*select/i.test(norm(x.textContent)));"
+                + " const p=os.find(x=>norm(x.textContent).toLowerCase()===a.w.toLowerCase()) || os.find(x=>norm(x.textContent).toLowerCase().includes(a.w.toLowerCase())); if(!p) return '';"
+                + " e.selectedIndex=p.index; e.dispatchEvent(new Event('change',{bubbles:true})); if(window.jQuery){ try{ jQuery(e).trigger('change'); }catch(x){} } return norm(p.textContent); }", Map.of("id", id, "w", want));
+        waitForAngular(2000);
+        return t == null ? "" : t.toString();
+    }
+
+    public String choosePlanStore(String want) {
+        problems.clear();
+        lastStore = pick("crPlanStore", want);
+        if (lastStore.isEmpty()) problems.add("the Store list has no \"" + want + "\"");
+        return lastStore;
+    }
+
+    public boolean chooseCompounding() {
+        problems.clear();
+        page.locator("#crTypeC").check(new Locator.CheckOptions().setForce(true));
+        waitForAngular(1500);
+        if (!page.locator("#crTypeC").isChecked()) problems.add("Compounding could not be selected");
+        return ok();
+    }
+
+    /** Select templates one after another until one has stock for its ingredients; returns the template ("" when there is none). */
+    public String chooseTemplate(String want) {
+        problems.clear();
+        lastTemplate = "";
+        List<String> all = toList(page.evaluate("() => {" + JS + " const e=document.getElementById('crTemplate'); return e? [...e.options].map(x=>norm(x.textContent)).filter(x=>x && !/^-*\\s*select/i.test(x)) : []; }"));
+        if (all.isEmpty()) { problems.add("no template is set up for this transaction type"); return ""; }
+        if (want != null && !want.isEmpty()) all = List.of(want);
+        StringBuilder why = new StringBuilder();
+        for (String name : all) {
+            String got = pick("crTemplate", name);
+            if (got.isEmpty()) continue;
+            page.waitForTimeout(1500);
+            lastProduct = tableText("Quantity to Produce", true);
+            lastIngredients = tableText("Available Qty", false);
+            if (lastIngredients.isEmpty()) { why.append(got).append(": no ingredients; "); continue; }
+            if (lastIngredients.toLowerCase().contains("insufficient stock")) { why.append(got).append(": not enough stock for its ingredients; "); continue; }
+            lastTemplate = got;
+            return got;
+        }
+        problems.add("no template can be used - " + why);
+        return "";
+    }
+
+    /** First data row of the table with this heading; {@code before} = the table just in front of it (the finished product's own table). */
+    private String tableText(String heading, boolean before) {
+        Object r = page.evaluate("(a) => {" + JS + " const ts=[...document.querySelectorAll('table')].filter(vis); let i=ts.findIndex(t=>norm(t.innerText).includes(a.h)); if(i<0) return ''; if(a.b && i>0) i--;"
+                + " return [...ts[i].querySelectorAll('tbody tr')].filter(vis).map(x=>norm(x.innerText)).filter(Boolean).join(' | '); }", Map.of("h", heading, "b", before));
+        return r == null ? "" : r.toString();
+    }
+
+    public String enterProduction(String qty, String batch, String expiry) {
+        problems.clear();
+        typeInto("input[ng-model='h.total']", qty, "Quantity to Produce");
+        typeInto("input[ng-model='h.newBatchNo']", batch, "New Batch No");
+        typeInto("#crNewExpiry", expiry, "New Expiry Date");
+        page.keyboard().press("Tab");
+        waitForAngular(1500);
+        String q = boxValue("input[ng-model='h.total']"), b = boxValue("input[ng-model='h.newBatchNo']"), e = boxValue("#crNewExpiry");
+        if (!q.equals(qty)) problems.add("Quantity to Produce shows \"" + q + "\"");
+        if (!b.equalsIgnoreCase(batch)) problems.add("New Batch No shows \"" + b + "\"");
+        if (!e.equals(expiry)) problems.add("New Expiry Date shows \"" + e + "\"");
+        lastIngredients = tableText("Available Qty", false);
+        return "Quantity to Produce " + q + ", New Batch No " + b + ", New Expiry Date " + e;
+    }
+
+    /** Click Send for Approval, answer a confirmation, and return what the screen says (toast, else the dialog). */
+    public String sendForApproval() {
+        problems.clear();
+        lastDialog = lastToast = "";
+        synchronized (saveCalls) { saveCalls.clear(); failedCalls.clear(); }
+        installToastWatch();
+        if (!clickByNg("fnSend\\(", "Send for Approval")) return "";
+        for (int i = 0; i < 24 && confirmText().isEmpty() && watchedToasts().isEmpty(); i++) page.waitForTimeout(250);
+        lastDialog = confirmText();
+        if (!lastDialog.isEmpty()) answerDialog();
+        for (int i = 0; i < 60 && watchedToasts().isEmpty(); i++) page.waitForTimeout(250);
+        page.waitForTimeout(600);
+        lastToast = watchedToasts().replaceAll("^[^A-Za-z0-9]*(KPJ\\s*Portal\\s*)?", "");
+        parseSaveAnswer();
+        return lastToast;
     }
 
     // ---- small helpers ---------------------------------------------------------------------------------------
@@ -231,7 +327,7 @@ public class ItemFactorizationCompounding extends BasePage {
     /** Click New on the list and wait for the form. */
     public boolean clickNew() {
         problems.clear();
-        if (!clickByNg("AddItemFacto\\(", "New")) return false;
+        if (!clickByNg("AddItemFacto\\(|fnNew\\(", "New")) return false;
         for (int i = 0; i < 80 && !onForm(); i++) page.waitForTimeout(250);
         waitForAngular(1500);
         if (!onForm()) problems.add("the Item Factorization Compounding form did not open (" + page.url() + ")");

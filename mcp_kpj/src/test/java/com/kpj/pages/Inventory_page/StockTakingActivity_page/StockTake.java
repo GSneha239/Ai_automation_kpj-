@@ -65,8 +65,8 @@ public class StockTake extends BasePage {
     private static final String JS =
             "const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
           + "const vis=e=>!!e && !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);"
-          + "const itemsTable=()=>[...document.querySelectorAll('table')].filter(vis).find(t=>/Physical Quantity/.test(norm(t.textContent)) && /Available Quantity/.test(norm(t.textContent)));"
-          + "const headers=t=>[...t.querySelectorAll('th')].map(h=>norm(h.textContent));";
+          + "const itemsTable=()=>[...document.querySelectorAll('table')].filter(vis).find(t=>/Physical Quantity/.test(norm(t.textContent)) && /(Available|System) (Quantity|Stock)/.test(norm(t.textContent)));"
+          + "const headers=t=>[...t.querySelectorAll('th')].map(h=>norm(h.textContent).replace(/^(Available|System) (Quantity|Stock)$/,'Available Quantity'));";
 
     private static final String STORE_NG = "PhysicalStock.SearchStoreID", CATEGORY_NG = "PhysicalStockData.StockTakeCategoryId";
     private static final String QTY_BOX = "input[ng-model='Itm.AdjustmentQty']";
@@ -222,7 +222,17 @@ public class StockTake extends BasePage {
         for (int i = 0; i < 80 && !onForm(); i++) page.waitForTimeout(250);
         waitForAngular(1500);
         if (!onForm()) problems.add("the Stock Take form did not open (" + page.url() + ")");
+        chooseWithoutFreeze();
         return ok();
+    }
+
+    /** The form starts on "With Freeze", which needs a Freeze Number; choose "Without Freeze" so the store's own items can be listed. */
+    private void chooseWithoutFreeze() {
+        Object done = page.evaluate("() => { const vis=e=>!!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);"
+                + " const r=[...document.querySelectorAll(\"input[type=radio][ng-model='Freeze.mode']\")].filter(vis).find(x=>/without\\s*freeze/i.test(((x.closest('label')||x.parentElement).textContent)||''));"
+                + " if(!r) return 'not offered'; r.click(); return 'chosen'; }");
+        waitForAngular(1000);
+        System.out.println("StockTake: Without Freeze " + done);
     }
 
     /** Choose the Store (empty by default). Matches ignoring case and spaces. */

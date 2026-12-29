@@ -53,6 +53,8 @@ public class NursingConsole extends DevHisBase {
     private static final String LOCATION = "PLASTIC SURGERY";
     private static final String TEST_NAME = "test|auto|dummy|demo|uat|\\bqa\\b";
     private static final String SUCCESS = "Nursing\\s*Staff\\s*&\\s*Location\\s*saved\\s*successfully";
+    /** A patient who has a saved nurse care report with a linked form. */
+    private static final String VIEW_STATION = "07", VIEW_MRN = "1100338576";
     /** The patient of the Add Nurse Care Report recording: preferred, like {@link #RECORDED_MRN}. */
     private static final String CARE_MRN = "PRN-01-1339714";
     private static final String CARE_SUCCESS = "Nurse\\s*Care\\s*Report\\s*saved\\s*successfully";
@@ -133,15 +135,16 @@ public class NursingConsole extends DevHisBase {
         // 9) it is really saved: open the console again and read the row
         boolean again = nc.reopen(nc.lastStation);
         java.util.Map<String, String> v = again ? nc.savedValues() : new java.util.LinkedHashMap<>();
-        boolean saved = again && resident.equalsIgnoreCase(v.get("Patient.ResidentDoctorID")) && nurse.equalsIgnoreCase(v.get("Patient.NursingStaffId"))
-                && location.equalsIgnoreCase(v.get("Patient.DepartmentID")) && remark.equals(v.get("Patient.Remark"));
+        boolean saved = again && picked.getOrDefault("Patient.ResidentDoctorID", resident).equalsIgnoreCase(v.get("Patient.ResidentDoctorID"))
+                && picked.getOrDefault("Patient.NursingStaffId", nurse).equalsIgnoreCase(v.get("Patient.NursingStaffId"))
+                && picked.getOrDefault("Patient.DepartmentID", location).equalsIgnoreCase(v.get("Patient.DepartmentID")) && remark.equals(v.get("Patient.Remark"));
         evidence(again ? nc.wholeRowPicture() : nc.picture(), "Re-open the console and verify the row", "Leave to the dashboard, open Nursing Console again and read the same patient's row", "The row shows the submitted values",
                 again ? "Resident Doctor \"" + v.get("Patient.ResidentDoctorID") + "\", Nursing \"" + v.get("Patient.NursingStaffId") + "\", Patient Movement Location \"" + v.get("Patient.DepartmentID")
                         + "\", Remark \"" + v.get("Patient.Remark") + "\"" + (saved ? "" : " - NOT what was submitted. " + nc.lastProblem)
                       : "The console could not be opened again. " + nc.lastProblem, saved ? "PASS" : "FAIL");
 
         addSummary("Patient", "list row " + nc.chosenRow + ", MRN ending " + nc.maskedMrn());
-        addSummary("Submitted", "Resident Doctor " + resident + " | Nursing " + nurse + " | Location " + location + " | Remark " + remark);
+        addSummary("Submitted", picked + " | Remark " + remark);
         addSummary("Result", success && saved ? "Saved: the success message appeared and the row holds the values" : "See the failed step(s)");
     }
 
@@ -165,6 +168,19 @@ public class NursingConsole extends DevHisBase {
         com.kpj.pages.NursingStation_page.AddNurseCareReport form = new com.kpj.pages.NursingStation_page.AddNurseCareReport(page);
         String blocked = form.clickAddNurseCareReport();
         boolean onForm = blocked.isEmpty() && form.onAddScreen();
+        // Since 12-2026 the report is locked until the patient's Nurse Care Plan Assessment Form is completed: complete it, then open the report again.
+        com.kpj.pages.NursingStation_page.CarePlanForm plan = new com.kpj.pages.NursingStation_page.CarePlanForm(page);
+        if (onForm && plan.reportIsLocked()) {
+            if (!openAndSelect(nc, station, System.getProperty("nc.mrn", CARE_MRN).trim())) return;
+            boolean done = plan.complete(System.getProperty("ncr.form", "FALL CARE PLAN : HUMPTY DUMPTY"));
+            if (plan.formShot != null) step(plan.formShot, "Complete the Nurse Care Plan Assessment Form", "The report asks for this form first: click Form, select the form, click Save, fill it in and click Submit", "The form is submitted", plan.outcome, done ? "PASS" : "FAIL");
+            else step(page, "Complete the Nurse Care Plan Assessment Form", "The report asks for this form first: click Form, select the form, click Save, fill it in and click Submit", "The form is submitted", plan.outcome, done ? "PASS" : "FAIL");
+            if (!done) { addSummary("Result", "FAILED - the assessment form was not completed"); return; }
+            form.keepPatientSelected();
+            blocked = form.clickAddNurseCareReport();
+            onForm = blocked.isEmpty() && form.onAddScreen();
+            if (onForm && plan.reportIsLocked()) { onForm = false; blocked = "the report is still locked although the assessment form was submitted"; }
+        }
         List<String> prefilled = onForm ? form.chips("Diagnosis") : new ArrayList<>();
         step(page, "Click Add Nurse Care Report", "Click Add Nurse Care Report (fnAddNurseCareReport)", "The Add Nurse Care Report form opens for the ticked patient",
                 onForm ? "The form opened" + (prefilled.isEmpty() ? "" : "; Diagnosis already holds " + prefilled + " before anything was entered") : "The form did not open: " + blocked, onForm ? "PASS" : "FAIL");
@@ -180,7 +196,7 @@ public class NursingConsole extends DevHisBase {
 
         // Diagnosis and the care plan sections (search terms and picks as recorded)
         List<String> entered = new ArrayList<>();
-        if (!section(form, entered, "Diagnosis", "blood-pressure", "^R03", "Abnormal blood-pressure reading")) return;
+        if (!section(form, entered, "Diagnosis", "pain", "Acute Pain", "Acute Pain")) return;
         if (!section(form, entered, "Outcomes", "outc", "^Auto outcome", "Blood pressure returns to the patient's usual range")) return;
         if (!section(form, entered, "Interventions", "inter", "^Auto intervention", "Monitor blood pressure every 4 hours")) return;
         if (!section(form, entered, "Rationales", "ra", "^Auto rationale", "Regular checks pick up a further rise early")) return;
@@ -256,7 +272,7 @@ public class NursingConsole extends DevHisBase {
     private boolean section(com.kpj.pages.NursingStation_page.AddNurseCareReport form, List<String> entered, String name, String term, String preferRe, String newEntry) {
         List<String> before = form.chips(name);
         Pattern wanted = Pattern.compile(preferRe, Pattern.CASE_INSENSITIVE);
-        String have = "Diagnosis".equals(name) ? before.stream().filter(c -> wanted.matcher(c).find()).findFirst().orElse("") : "";
+        String have = before.stream().filter(c -> wanted.matcher(c).find() && !c.endsWith("[unticked]")).findFirst().orElse("");      // selecting a diagnosis may already add the linked entries
         String actual;
         boolean ok;
         if (!have.isEmpty()) {
@@ -306,8 +322,8 @@ public class NursingConsole extends DevHisBase {
     private static final String[] LIST_COLUMNS = {"Added Date and Time", "Added By", "Evaluation Date and Time", "Linked Assessment Forms", "Action", "Status Tag", "Status", "Delivered", "View Log"};
 
     private void viewNurseCareReport(com.kpj.pages.NursingStation_page.NursingConsole nc) {
-        final String station = System.getProperty("nc.station", STATION);
-        if (!openAndSelect(nc, station, System.getProperty("nc.mrn", CARE_MRN).trim())) return;
+        final String station = System.getProperty("nc.station", VIEW_STATION);
+        if (!openAndSelect(nc, station, System.getProperty("nc.mrn", VIEW_MRN).trim())) return;
 
         // 1) View Nurse Care Report: the patient's report list
         com.kpj.pages.NursingStation_page.ViewNurseCareReport view = new com.kpj.pages.NursingStation_page.ViewNurseCareReport(page);
@@ -333,7 +349,8 @@ public class NursingConsole extends DevHisBase {
         }
 
         // 2) Linked Assessment Forms of the first report
-        com.kpj.pages.NursingStation_page.NursingConsole.Modal forms = nc.openRowModal(0, "fnShowLinkedForms");
+        int linkedRow = nc.rowWith("fnShowLinkedForms");       // a report without linked forms has no View link in that column
+        com.kpj.pages.NursingStation_page.NursingConsole.Modal forms = nc.openRowModal(Math.max(linkedRow, 0), "fnShowLinkedForms");
         boolean formsOk = forms.open && forms.title.toLowerCase().contains("linked assessment forms") && forms.headers.contains("Assessment Form") && forms.headers.contains("Date and Time");
         boolean ticked = formsOk && !forms.rows.isEmpty() && nc.tickModalCheckbox();
         String formsText = forms.open ? "Pop-up \"" + forms.title + "\" with " + forms.rows.size() + " form(s)" + (forms.rows.isEmpty() ? "" : ": " + forms.rows.get(0).get(forms.rows.get(0).size() - 2) + " (" + forms.rows.get(0).get(forms.rows.get(0).size() - 1) + ")")
@@ -372,7 +389,7 @@ public class NursingConsole extends DevHisBase {
         if (!onListAgain) { addSummary("Result", "FAILED - Back did not return to the list"); return; }
 
         // 6) View Log: it must list the access just made
-        java.time.LocalDateTime before = java.time.LocalDateTime.now();
+        java.time.LocalDateTime before = java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Kuala_Lumpur"));      // the site shows Malaysia time
         com.kpj.pages.NursingStation_page.NursingConsole.Modal log = nc.openRowModal(0, "fnShowViewLog");
         boolean logOk = log.open && log.title.toLowerCase().contains("view log") && log.headers.contains("User Name") && log.headers.contains("Date and Time Accessed") && !log.rows.isEmpty();
         String user = nc.signedInName();
@@ -411,9 +428,17 @@ public class NursingConsole extends DevHisBase {
         else step(page, name, desc, expected, actual, status);
     }
 
+    /** What was really selected in the row, by field (the wanted name or the first one offered). */
+    private final java.util.Map<String, String> picked = new java.util.LinkedHashMap<>();
+
     private boolean choose(com.kpj.pages.NursingStation_page.NursingConsole nc, String name, String ngModel, String field, String wanted) {
         String shown = nc.pick(ngModel, wanted);
+        if (!wanted.equalsIgnoreCase(shown)) {                 // that person is not offered any more: take the first one offered
+            String offered = nc.firstOption(ngModel);
+            if (!offered.isEmpty()) { wanted = offered; shown = nc.pick(ngModel, wanted); }
+        }
         boolean ok = wanted.equalsIgnoreCase(shown);
+        if (ok) picked.put(ngModel, shown);
         nc.showField(ngModel);
         evidence(nc.picture(), name, "Pick \"" + wanted + "\" in the row's " + field + " dropdown", field + " shows " + wanted,
                 ok ? field + " shows \"" + shown + "\"" : "It shows \"" + shown + "\". " + nc.lastProblem, ok ? "PASS" : "FAIL");

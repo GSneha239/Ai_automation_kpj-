@@ -494,23 +494,22 @@ public class OTAssessment extends BasePage {
      * {@code btn.click()} was also seen live to silently no-op once (hash never changed, no JS error, sessionStorage
      * never set) — confirmed a REAL trusted click (not a synthetic one) is reliable, so this uses one.
      */
+    /** True when the Discharge Summary button was switched off for the loaded patient. */
+    public boolean dischargeOff = false;
+
     public boolean clickDischargeSummary() {
-        // The button is ng-disabled="EMR.Opd_Ipd == 0" — confirmed live it stays disabled for an OPD patient (the
-        // one this test otherwise works with throughout). The real eligibility check lives server-side on the
-        // Discharge Summary screen itself (AdmittedPatientList), which already has its own IPD-patient fallback
-        // (pickIpdPatientFromPopup), so this calls the button's own EMRtoDischargeSummary() directly rather than
-        // being blocked by a UI-only disabled state that a real OPD/IPD switch elsewhere in the app would also skip.
+        // The button is switched off for an outpatient; it is only ever clicked like a user would, never worked around.
         boolean onScreen = false;
         Object r = null;
-        // EMRtoDischargeSummary() occasionally throws trying to read visitadmissionid off an undefined object —
-        // confirmed live a transient state gap right after a re-search, not reproducible on a plain retry.
+        dischargeOff = false;
         for (int attempt = 0; attempt < 2 && !onScreen; attempt++) {
             closeMimsDialogIfPresent();
-            r = page.evaluate("() => {" + JS
-                    + " const b=[...document.querySelectorAll('button')].filter(vis).find(x=>norm(x.textContent)==='Discharge Summary');"
-                    + " if(!b) return '(no Discharge Summary button)';"
-                    + " try { const sc=angular.element(b).scope(); sc.EMRtoDischargeSummary(); sc.$apply(); return 'invoked'; }"
-                    + " catch(e) { return 'error: '+e.message; } }");
+            com.microsoft.playwright.Locator b = page.locator("button:visible").filter(new com.microsoft.playwright.Locator.FilterOptions()
+                    .setHasText(java.util.regex.Pattern.compile("^\\s*Discharge Summary\\s*$"))).first();
+            if (b.count() == 0) { r = "(no Discharge Summary button)"; break; }
+            if (b.isDisabled()) { dischargeOff = true; r = "the Discharge Summary button is switched off for this patient"; break; }
+            try { b.click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(6000)); r = "clicked"; }
+            catch (Exception e) { r = "the button could not be clicked"; }
             waitForAngular(1500);
             onScreen = page.url().toLowerCase().contains("dischargesummary") && !page.url().toLowerCase().contains("list");
         }

@@ -361,6 +361,7 @@ public class DeathCertificate extends BasePage {
                 + "   .find(x=>/searchpatient\\s*\\(/i.test(x.getAttribute('ng-click')||'') || /^\\s*search\\s*$/i.test(norm(x.textContent)||x.value||''));"
                 + " if(!b) return false; b.id='__dcLookupSearch'; return true; }");
         if (!Boolean.TRUE.equals(sb)) return null;
+        widenVisitDate();
         page.locator("#__dcLookupSearch").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(5000));
         page.evaluate("() => { const e=document.getElementById('__dcLookupSearch'); if(e) e.removeAttribute('id'); }");
         try {

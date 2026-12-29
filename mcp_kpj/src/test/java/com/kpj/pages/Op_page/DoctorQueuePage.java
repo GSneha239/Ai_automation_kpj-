@@ -43,7 +43,7 @@ public class DoctorQueuePage extends OutPatientQueueManagementPage {
             System.out.println("DoctorQueue.navigateTo: mined href => " + mined);
             if (mined != null && mined.toString().contains("#/")) {
                 ROUTE = mined.toString().substring(mined.toString().indexOf("#/"));
-                try { page.evaluate("(h) => { window.location.hash = h; }", ROUTE); } catch (Exception ignore) { }
+                try { page.evaluate("(h) => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })(h); }", ROUTE); } catch (Exception ignore) { }
             }
         }
         // wait for the queue screen (Search button present) — else fall back to the shared queue route
@@ -55,7 +55,7 @@ public class DoctorQueuePage extends OutPatientQueueManagementPage {
         } catch (Exception ignore) { }
         if (!ready) {
             System.out.println("DoctorQueue.navigateTo: Doctor Queue menu not ready — routing directly to " + ROUTE);
-            try { page.evaluate("(h) => { window.location.hash = h; }", ROUTE); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })(h); }", ROUTE); } catch (Exception ignore) { }
             try {
                 page.waitForFunction("() => window.angular && [...document.querySelectorAll('button')].some(b=>/^search$/i.test((b.textContent||'').trim()))",
                         null, new Page.WaitForFunctionOptions().setTimeout(20000));

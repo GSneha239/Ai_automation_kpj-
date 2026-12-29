@@ -61,6 +61,11 @@ public class Payable extends DevHisBase {
         step(page, "Click Add", "Click Add", "The add form opens (#/add-Payble)",
                 added ? "Add form opened at " + page.url() : "Add did NOT open", added ? "PASS" : "FAIL");
         if (!added) { addSummary("Result", "FAILED — add form did not open"); return; }
+        if (py.managedCentrally()) {
+            step(page, "Enter the details and Submit", "Enter the details; click Submit", "The payable is saved", com.kpj.pages.BasePage.CENTRAL_ONLY, "MANUAL");
+            addSummary("Result", "NOT SAVED - this master can only be changed in the central (SDM) database");
+            return;
+        }
 
         String header = py.fillHeader();
         step(page, "Header: Reg. Type, Payable Type, User Role, Name, Gender, Doctor Type, Code, DOB",

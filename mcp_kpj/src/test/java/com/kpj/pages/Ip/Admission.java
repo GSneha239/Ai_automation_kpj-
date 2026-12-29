@@ -580,6 +580,13 @@ public class Admission extends BasePage {
         // 2026-10-29 while a third had the list in time). So an empty list is given up to three more passes, ~2 s apart.
         StringBuilder all = new StringBuilder();
         String s = "";
+        // Patient Category (Registration.casetype) sits in the Patient Information section, which is closed for a patient that came
+        // from a reservation: the visible-lists pass below cannot see it, and Save answers "Please Select Case Category!".
+        Object cat = page.evaluate("() => { const e=document.querySelector(\"select[ng-model='Registration.casetype']\"); if(!e) return '';"
+                + " const real=o=>o && o.value && !/^-*\\s*select\\s*-*$/i.test((o.textContent||'').trim()); if(real(e.options[e.selectedIndex])) return '';"
+                + " const o=[...e.options].find(real); if(!o) return ''; e.value=o.value; e.dispatchEvent(new Event('change',{bubbles:true}));"
+                + " try{ window.angular.element(e).triggerHandler('change'); }catch(x){} return 'Patient Category='+(o.textContent||'').trim(); }");
+        if (cat != null && !cat.toString().isEmpty()) all.append(cat);
         for (int pass = 0; pass < 4; pass++) {
             s = bindOnce();
             if (!s.isEmpty()) { if (all.length() > 0) all.append(" ; "); all.append(s); }

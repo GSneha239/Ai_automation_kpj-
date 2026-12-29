@@ -243,7 +243,7 @@ public class OutPatientQueueManagementReadOnlyPage extends ReadOnlyScreen {
         boolean clicked = Boolean.TRUE.equals(page.evaluate("() => { const a=[...document.querySelectorAll('a')].find(x=>x.getAttribute('href')==='#/PatientDashboard' && x.offsetParent!==null);"
                 + " if(!a) return false; a.click(); return true; }"));
         if (!clicked) {
-            page.evaluate("() => { location.hash = '#/PatientDashboard'; }");
+            page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/PatientDashboard'); }");
             waitForAngular(800);
             dismissReloadPrompt();
         }
@@ -254,7 +254,7 @@ public class OutPatientQueueManagementReadOnlyPage extends ReadOnlyScreen {
     /** The app guards a typed route / reload with a "Reload page - you will be logged out of nHIS" confirm: answer it with <b>No</b> (never Yes). */
     public boolean dismissReloadPrompt() {
         try {
-            Object r = page.evaluate("() => { const d=[...document.querySelectorAll('.swal2-popup,.swal2-container,.modal,.sweet-alert,[role=dialog]')]"
+            Object r = page.evaluate("() => { const d=[...document.querySelectorAll('.nhis-rc-backdrop,.swal2-popup,.swal2-container,.modal,.sweet-alert,[role=dialog]')]"
                     + ".find(x=>x.getClientRects().length>0 && /reload page|logged out of nhis/i.test(x.textContent||'')); if(!d) return false;"
                     + " const no=[...d.querySelectorAll('button')].find(b=>/^\\s*no\\s*$/i.test(b.textContent||'')); if(!no) return false; no.click(); return true; }");
             if (Boolean.TRUE.equals(r)) { waitForAngular(600); return true; }
@@ -264,7 +264,7 @@ public class OutPatientQueueManagementReadOnlyPage extends ReadOnlyScreen {
 
     /** Text of a visible "Reload page" confirm, or "". */
     public String reloadPromptText() {
-        Object r = page.evaluate("() => { const d=[...document.querySelectorAll('.swal2-popup,.swal2-container,.modal,.sweet-alert,[role=dialog]')]"
+        Object r = page.evaluate("() => { const d=[...document.querySelectorAll('.nhis-rc-backdrop,.swal2-popup,.swal2-container,.modal,.sweet-alert,[role=dialog]')]"
                 + ".find(x=>x.getClientRects().length>0 && /reload page|logged out of nhis/i.test(x.textContent||'')); return d ? d.innerText.replace(/\\s+/g,' ').trim() : ''; }");
         return r == null ? "" : r.toString();
     }
@@ -547,7 +547,7 @@ public class OutPatientQueueManagementReadOnlyPage extends ReadOnlyScreen {
 
     /** Click Clear (#Clear) and wait for the screen to settle. */
     public void clickClear() {
-        safeClick(page.locator(ROOT + " #Clear").first());
+        safeClick(page.locator(ROOT + " #Clear:visible, " + ROOT + " button:visible:text-is(\"Clear\")").first());
         waitForAngular(1500);
     }
 

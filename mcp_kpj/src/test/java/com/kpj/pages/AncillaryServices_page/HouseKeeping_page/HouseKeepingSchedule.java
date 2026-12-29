@@ -73,7 +73,7 @@ public class HouseKeepingSchedule extends BasePage {
             + "  e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); return v; };"
             + "const pick=(ng,text)=>{ const e=byNg(ng); if(!e) return '(no-field)';"
             + "  const i=text ? [...e.options].findIndex(o=>norm(o.textContent).toLowerCase()===String(text).toLowerCase())"
-            + "               : [...e.options].findIndex(o=>o.value && !/^-*\\s*select/i.test(norm(o.textContent)));"
+            + "               : [...e.options].findIndex(o=>o.value && norm(o.textContent) && !/^-*\\s*select/i.test(norm(o.textContent)));"
             + "  if(i<0) return '(no-option)';"
             + "  e.selectedIndex=i; e.dispatchEvent(new Event('change',{bubbles:true}));"
             + "  try{ A.element(e).triggerHandler('change'); }catch(x){}"
@@ -121,7 +121,7 @@ public class HouseKeepingSchedule extends BasePage {
         }
         if (!onScreen()) {
             System.out.println("HouseKeepingSchedule.nav: falling back to direct route " + ROUTE);
-            try { page.evaluate("(h) => { window.location.hash = h; }", ROUTE); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", ROUTE); } catch (Exception ignore) { }
             waitForAngular(1800);
         }
         waitForAngular(800);

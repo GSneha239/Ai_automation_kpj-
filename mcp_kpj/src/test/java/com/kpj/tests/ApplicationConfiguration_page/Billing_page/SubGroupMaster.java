@@ -57,6 +57,11 @@ public class SubGroupMaster extends DevHisBase {
         step(page, "Click Add", "Click Add", "The Sub Group add form opens",
                 added ? "Add clicked (" + page.url() + ")" : "Add did NOT open", added ? "PASS" : "FAIL");
         if (!added) return;
+        if (sg.managedCentrally()) {
+            step(page, "Enter the details and Submit", "Enter the details; click Submit", "The record is saved", com.kpj.pages.BasePage.CENTRAL_ONLY, "MANUAL");
+            addSummary("Result", "NOT SAVED - this master can only be changed in the central (SDM) database");
+            return;
+        }
 
         // 3a) + 3b) + 4) Header, Depreciation detail, Submit — retry with different details on "already exists".
         String hdr = "", dep = "", toast = "";

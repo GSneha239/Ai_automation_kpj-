@@ -235,6 +235,9 @@ public class ExistingPatientAppointmentPage extends BookAppointmentPage {
                 + " const inpNgModels=['PatientData.AppointmentDate','PatientData.FromApptTime','PatientData.ToApptTime'];"
                 + " inpNgModels.forEach(ng => { const e=[...document.querySelectorAll('input,textarea')].find(x=>x.getAttribute('ng-model')===ng && x.offsetParent!==null);"
                 + "   if(e && !(e.value||'').trim()) stillEmpty.push(ng+' (empty text field)'); });"
+                // the form refuses to save without an email address: give a patient that has none a test address (example.com never receives mail)
+                + " const em=[...document.querySelectorAll('input')].find(x=>x.getAttribute('ng-model')==='PatientData.Email' && x.offsetParent!==null);"
+                + " if(em && !em.disabled && !(em.value||'').trim()){ em.value='autobook@example.com'; em.dispatchEvent(new Event('input',{bubbles:true})); em.dispatchEvent(new Event('change',{bubbles:true})); fixed.push('Email -> autobook@example.com'); }"
                 + " return {fixed, stillEmpty}; }", doctorRequired);
         @SuppressWarnings("unchecked") java.util.Map<String, Object> m = (java.util.Map<String, Object>) r;
         waitForAngular(500);

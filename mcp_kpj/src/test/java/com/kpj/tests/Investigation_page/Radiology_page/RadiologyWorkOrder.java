@@ -55,7 +55,7 @@ public class RadiologyWorkOrder extends DevHisBase {
                         + "REAL VISIT), against the chosen MRN.");
 
         String counter = System.getProperty("counter", COUNTER_FOR_MENU);
-        String mrn = System.getProperty("mrn", "1100339263");
+        String mrn = System.getProperty("mrn", "ED000196");
         String stamp = String.format("%05d", Math.abs(System.nanoTime() % 100000));
         String from = System.getProperty("from", "14/12/2025");
         String to = System.getProperty("to", "14/12/2026");

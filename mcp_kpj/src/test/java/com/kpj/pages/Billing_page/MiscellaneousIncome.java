@@ -144,7 +144,7 @@ public class MiscellaneousIncome extends BasePage {
 
     /** Click the filter's <b>Search</b> ({@code fngetMisincomeGrid();}) and return the list's rows as {Bill No., Name, Amount}. */
     public List<String[]> clickSearch() {
-        try { page.locator("button[ng-click='fngetMisincomeGrid();']").first().click(new Locator.ClickOptions().setTimeout(6000)); }
+        try { page.locator("button[ng-click^='fngetMisincomeGrid']").first().click(new Locator.ClickOptions().setTimeout(6000)); }
         catch (Exception e) { problems.add("Search: " + firstLine(e)); }
         page.waitForTimeout(3500);
         waitForAngular(800);

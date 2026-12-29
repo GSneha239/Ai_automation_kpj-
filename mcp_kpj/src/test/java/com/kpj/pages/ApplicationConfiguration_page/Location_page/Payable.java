@@ -154,7 +154,7 @@ public class Payable extends BasePage {
             page.evaluate("() => { const e=document.getElementById('__pyMenu'); if(e) e.removeAttribute('id'); }");
             waitForAngular(2500);
         } else { System.out.println("Payable.nav: menu link 'Payable' not found under Location"); }
-        if (!onScreen() && !ROUTE.isEmpty()) { try { page.evaluate("(h) => { window.location.hash = h; }", ROUTE); } catch (Exception ignore) { } waitForAngular(2000); }
+        if (!onScreen() && !ROUTE.isEmpty()) { try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", ROUTE); } catch (Exception ignore) { } waitForAngular(2000); }
         for (int i = 0; i < 8 && !onScreen(); i++) page.waitForTimeout(1000);
         return onScreen();
     }

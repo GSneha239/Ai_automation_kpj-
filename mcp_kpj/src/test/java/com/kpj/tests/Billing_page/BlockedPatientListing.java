@@ -68,6 +68,13 @@ public class BlockedPatientListing extends DevHisBase {
         if (!datesOk) { addSummary("Result", "FAILED — dates: " + bp.problems); return; }
 
         // 3) Search (not in the written steps)
+        for (int i = 0; i < 20 && bp.searchSwitchedOff(); i++) page.waitForTimeout(500);   // the right is read from the server after the screen opens
+        if (bp.searchSwitchedOff()) {
+            step(page, "Click search", "Click Search", "The search is answered",
+                    "The Search and Block buttons are switched off for this login, so the listing could not be checked. The login needs the right to use the Blocked Patient Listing.", "MANUAL");
+            addSummary("Result", "NOT CHECKED — the login has no right to use this listing");
+            return;
+        }
         int n = bp.clickSearch();
         boolean searched = bp.lastSearchStatus > 0 && bp.lastSearchStatus < 400;
         step(page, "Click search", "Click Search — not in the written steps: the list is only refreshed by Search", "The search is answered",

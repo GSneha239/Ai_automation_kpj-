@@ -97,7 +97,7 @@ public class DepositRefund extends ReadOnlyScreen {
     public boolean reopen() {
         dismissModals();
         closeNgConfirmWithoutAction();
-        page.evaluate("() => { location.hash = '#/PatientDashboard'; }");
+        page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/PatientDashboard'); }");
         try {
             page.waitForFunction("(r) => !location.hash.toLowerCase().startsWith(r.toLowerCase())", ROUTE, new Page.WaitForFunctionOptions().setTimeout(15000));
         } catch (Exception ignore) { }
@@ -413,7 +413,7 @@ public class DepositRefund extends ReadOnlyScreen {
             if (r.status() >= 400 && u.contains("/api/")) apiFailures.add(r.request().method() + " " + shortUrl(u) + " -> " + r.status());
             if (u.contains("/api/AdvanceRefund/IUD") || u.contains("/api/Payment/IUD") || u.contains("/api/Refund/IUD")) writeResponses.add(r);
         });
-        page.onConsoleMessage(m -> { if ("error".equalsIgnoreCase(m.type())) consoleErrors.add(trim(m.text(), 200)); });
+        page.onConsoleMessage(m -> { if ("error".equalsIgnoreCase(m.type()) && !String.valueOf(m.location()).contains("favicon.ico")) consoleErrors.add(trim(m.text(), 200)); });
     }
 
     public int writeCount() { return writeResponses.size(); }

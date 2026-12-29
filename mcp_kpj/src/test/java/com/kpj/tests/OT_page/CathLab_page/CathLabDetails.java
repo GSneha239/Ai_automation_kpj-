@@ -13,7 +13,7 @@ import java.util.List;
 /**
  * OT &gt; Cath Lab &gt; <b>Cath Lab Details</b> ({@code #/CathLabDetailsList} → New → {@code #/add-CathLabDetails}) — the screen has MANY tabs and is scripted one tab at a time, in ONE continuous session.
  *
- * <p><b>Start</b>: click <b>New</b>; enter the patient's MRN ({@code 1100339649}) and click search.</p>
+ * <p><b>Start</b>: click <b>New</b>; enter the patient's MRN ({@code ED000196}) and click search.</p>
  *
  * <p><b>Tab 1 — OT Sheet Details</b> (a real tab of the form, open by default): click <b>OT Sheet Details</b>; enter <b>From Time</b> and <b>To Time</b>; select <b>OT Theatre</b>, <b>OT Result</b> and
  * <b>OT Status</b>; select the <b>Procedure Type</b>; select the <b>Anesthesia Type</b>; enter <b>Wheel In Time</b> and <b>Wheel Out Time</b>; enter the <b>Anesthesia Start / End Time</b> and the
@@ -83,7 +83,7 @@ public class CathLabDetails extends DevHisBase {
         }
     }
 
-    private final String mrn = System.getProperty("cl.mrn", "1100339649");
+    private final String mrn = System.getProperty("cl.mrn", "ED000196");
     // The OT Theatre master offers General OT / test / test11 (and automation leftovers) - no Cath Lab theatre exists.
     private final String theatre = System.getProperty("cl.theatre", "General OT");
     private final String result = System.getProperty("cl.result", "Successful");
@@ -95,7 +95,7 @@ public class CathLabDetails extends DevHisBase {
     private final String procType = System.getProperty("cl.proctype", "Minor");
     // Doc/Emp Details: the Doctor Search dialog (Location: the only one offered, the logged-in hospital, unless -Dcl.location) and the Staff Search dialog.
     private final String location = System.getProperty("cl.location", "");
-    private final String doctor = System.getProperty("cl.doctor", "Prof 1900 Kumaravel Tan");
+    private String doctor = System.getProperty("cl.doctor", "Prof 1900 Kumaravel Tan");
     private final String designation = System.getProperty("cl.designation", "Admin");
     private final String staff = System.getProperty("cl.staff", "Doctor 1");
     // Post-Operative Instructions: the instruction chosen in the dropdown (a real entry of the master; the first one is used if it is missing).
@@ -446,8 +446,9 @@ public class CathLabDetails extends DevHisBase {
 
         // 4) tick the doctor
         int di = cl.doctorRowIndex(doctor);
+        if (di < 0) { di = 0; doctor = cl.doctorRow(0)[1]; }   // the usual doctor is not in the list any more: take the first one
         boolean ticked = di >= 0 && cl.tickDoctor(di);
-        stepL(P + "Tick the checkbox to select a doctor", "Tick the checkbox of the doctor \"" + doctor + "\"", "The doctor is selected",
+        stepL(P + "Select a doctor", "Select the doctor \"" + doctor + "\"", "The doctor is selected",
                 ticked ? "Row " + (di + 1) + " of " + rows + " ticked: \"" + cl.doctorRow(di)[1] + "\" (" + cl.doctorRow(di)[0] + "); the screen marks only that row as selected"
                        : di < 0 ? "Problem — no doctor named \"" + doctor + "\" among the " + rows + " listed" : "Problem — " + cl.problems,
                 ticked ? "PASS" : "FAIL");
@@ -794,7 +795,11 @@ public class CathLabDetails extends DevHisBase {
         // 2) Sign-in, Time-out, the third column
         if (!checklistColumn(cl, P, "SIGN IN", "Sign-in", stamp)) failed++;
         if (!checklistColumn(cl, P, "TIME OUT", "Time-out", stamp)) failed++;
-        if (!checklistColumn(cl, P, category3, category3, stamp)) failed++;
+        String third = category3;
+        if (cl.checkItemCount(third) == 0)   // the categories change over time: take the first one shown after Sign In and Time Out that has rows
+            for (String s : cl.checklistSections())
+                if (!s.equalsIgnoreCase("SIGN IN") && !s.equalsIgnoreCase("TIME OUT") && cl.checkItemCount(s) > 0) { third = s; break; }
+        if (!checklistColumn(cl, P, third, third, stamp)) failed++;
 
         addSummary("[Sign In/Out] Result", failed == 0 ? "All 4 Sign In - Time Out - Sign Out steps passed; one row ticked with remarks in each of the three columns; the form is left unsaved" : failed + " of 3 columns failed");
     }

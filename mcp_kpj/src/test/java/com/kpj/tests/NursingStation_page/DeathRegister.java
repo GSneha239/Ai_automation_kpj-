@@ -67,7 +67,7 @@ public class DeathRegister extends DevHisBase {
 
     private static Person informant() {
         Person p = new Person();
-        p.title = "Mister"; p.name = "Auto Test Informant";
+        p.title = "Mr"; p.name = "Auto Test Informant";
         p.idType = "MyKad / Old IC"; p.idNo = "900515105234";
         p.street = "No 12 Jalan SS 2/10"; p.postcode = "47300";
         p.country = "Malaysia"; p.state = "Selangor"; p.city = "Petaling Jaya";

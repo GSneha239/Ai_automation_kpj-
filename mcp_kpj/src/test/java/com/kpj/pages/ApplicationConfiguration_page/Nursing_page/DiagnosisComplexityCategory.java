@@ -64,7 +64,7 @@ public class DiagnosisComplexityCategory extends BasePage {
             catch (Exception e) { System.out.println("DiagnosisComplexityCategory.nav: click failed - " + e.getMessage()); }
             page.evaluate("() => { const e=document.getElementById('__dcMenu'); if(e) e.removeAttribute('id'); }");
             try {
-                page.waitForFunction("() => { " + BY_LABEL + " return !!byLabel(/remark/i) || [...document.querySelectorAll('[ng-click]')].some(e=>/^\\s*add\\s*$/i.test((e.textContent||'').trim()) && e.offsetParent!==null); }",
+                page.waitForFunction("() => { " + BY_LABEL + " return !!byLabel(/remark|description/i) || [...document.querySelectorAll('[ng-click]')].some(e=>/^\\s*add\\s*$/i.test((e.textContent||'').trim()) && e.offsetParent!==null); }",
                         null, new Page.WaitForFunctionOptions().setTimeout(20000));
             } catch (Exception ignore) { System.out.println("DiagnosisComplexityCategory.nav: screen not confirmed (attempt " + (attempt + 1) + ")"); }
             waitForAngular(1500);
@@ -84,7 +84,7 @@ public class DiagnosisComplexityCategory extends BasePage {
     public boolean onScreen() {
         if (!page.url().toLowerCase().contains("diagnosiscomplexitycategory")) return false;
         return Boolean.TRUE.equals(page.evaluate("() => { " + BY_LABEL
-                + " return !!byLabel(/remark/i) || [...document.querySelectorAll('[ng-click]')].some(e=>/^\\s*add\\s*$/i.test((e.textContent||'').trim()) && e.offsetParent!==null); }"));
+                + " return !!byLabel(/remark|description/i) || [...document.querySelectorAll('[ng-click]')].some(e=>/^\\s*add\\s*$/i.test((e.textContent||'').trim()) && e.offsetParent!==null); }"));
     }
 
     /** Click <b>Add</b> if this screen has one (no-op on inline-add screens). */
@@ -116,7 +116,7 @@ public class DiagnosisComplexityCategory extends BasePage {
         if (attempt >= REMARKS.length) lastRemark = lastRemark + " " + (Math.abs(System.nanoTime()) % 10000);
         Object r = page.evaluate("(a) => { const A=window.angular; " + BY_LABEL
                 + " const fill=(e,v)=>{ if(!e) return '(no)'; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); return v+' [ng='+(e.getAttribute('ng-model')||'?')+']'; };"
-                + " const cd=fill(byLabel(/^code/i), a.code); const rm=fill(byLabel(/remark/i), a.remark);"
+                + " const cd=fill(byLabel(/^code/i), a.code); const rm=fill(byLabel(/remark|description/i), a.remark);"
                 + " return 'Code='+cd+' | Remark='+rm; }",
                 java.util.Map.of("code", code, "remark", lastRemark));
         waitForAngular(500);

@@ -28,7 +28,7 @@ public final class MrnRetry {
 
     /** MRNs confirmed to attach somewhere in this environment; a reasonable starting pool. */
     public static final String[] KNOWN_GOOD = {
-            "100000684", "100000687", "100001148", "100001061", "100001060", "100000888"
+            "1100339278", "ED000196", "1100338959", "100000684", "100000687", "100001148"
     };
 
     /**
@@ -102,9 +102,9 @@ public final class MrnRetry {
     /**
      * Ask the screen's patient lookup for MRNs it actually has.
      *
-     * <p>The popup lists nothing until its own Search is run, so that is clicked before the rows are read.
-     * Only {@code 100xxxxxx} is accepted: those rows also carry NRIC and phone numbers, and a looser
-     * pattern hands back values that are not MRNs at all.</p>
+     * <p>The popup lists nothing until its own Search is run with a filter, so the Reg Date range of the last year is
+     * set first. The numbers are read from the table's own MRN column: they look different per hospital (100000684,
+     * 1100339278, ED000196), and the rows also carry NRIC and phone numbers.</p>
      */
     public static List<String> discover(String label, Page page, int max) {
         List<String> found = new ArrayList<>();
@@ -117,6 +117,11 @@ public final class MrnRetry {
                     + "   .find(x=>/open\\w*popupscreen/i.test(x.getAttribute('ng-click')||''));"
                     + " if(b) b.click(); }");
             page.waitForTimeout(2500);
+            java.time.format.DateTimeFormatter d = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+            java.time.LocalDate today = java.time.LocalDate.now();
+            page.evaluate("(a) => { const k=[...document.querySelectorAll('input[type=checkbox]')].find(x=>x.getAttribute('ng-model')==='PatientData.ChkRegDate' && x.offsetParent!==null); if(!k) return;"
+                    + " if(!k.checked) k.click(); const s=window.angular.element(k).scope(); s.PatientData.ChkRegDate=true; s.PatientData.RegistrationFromDate=a[0]; s.PatientData.RegistrationToDate=a[1]; s.$apply(); }",
+                    java.util.List.of(today.minusYears(1).format(d), today.format(d)));
             page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
                     + " const vis=e=>!!e && !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);"
                     + " const dlg=[...document.querySelectorAll('.modal,.modal-content,[role=dialog]')].filter(vis)[0];"
@@ -130,6 +135,9 @@ public final class MrnRetry {
                     + " const vis=e=>!!e && !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);"
                     + " const dlg=[...document.querySelectorAll('.modal,.modal-content,[role=dialog]')].filter(vis)[0];"
                     + " const root=dlg||document;"
+                    + " const col=[...root.querySelectorAll('table')].filter(vis).flatMap(t=>{ const i=[...t.querySelectorAll('thead th')].findIndex(h=>/^MRN$/i.test(norm(h.textContent)));"
+                    + "   return i<0?[]:[...t.querySelectorAll('tbody tr')].map(r=>norm((r.querySelectorAll('td')[i]||{}).textContent)).filter(x=>/^[A-Z]{0,3}[-\\d]{5,}$/i.test(x)); });"
+                    + " if(col.length) return [...new Set(col)].slice(0,max);"
                     + " const text=[...root.querySelectorAll('tr,.ui-grid-row')].filter(vis)"
                     + "   .map(t=>norm(t.textContent)).join(' ');"
                     + " return [...new Set((text.match(/\\b100\\d{6}\\b/g)||[]))].slice(0,max); }", max);

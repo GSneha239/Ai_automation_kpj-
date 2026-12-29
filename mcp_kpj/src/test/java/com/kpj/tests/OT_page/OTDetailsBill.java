@@ -502,7 +502,7 @@ public class OTDetailsBill extends DevHisBase {
     }
 
     private void attachMonitors() {
-        page.onConsoleMessage(m -> { if ("error".equals(m.type())) consoleErrors.add(route() + " " + trim(m.text(), 200)); });
+        page.onConsoleMessage(m -> { if ("error".equals(m.type()) && !String.valueOf(m.location()).contains("favicon.ico")) consoleErrors.add(route() + " " + trim(m.text(), 200)); });
         page.onPageError(e -> consoleErrors.add(route() + " page error: " + trim(String.valueOf(e), 200)));
         page.onResponse(resp -> {
             if (!API.matcher(resp.url()).find()) return;

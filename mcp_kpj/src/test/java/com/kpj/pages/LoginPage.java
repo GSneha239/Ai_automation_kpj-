@@ -175,6 +175,9 @@ public class LoginPage extends BasePage {
             }
         } catch (Exception e) { System.out.println("login: pre-submit check skipped - " + e.getMessage().split("\\n")[0]); }
 
+        chooseLocation();
+        chooseCashCounter(counter);
+
         // Step 3 — click the Login button
         clickLoginButton();
         waitForAngular(2000);
@@ -204,6 +207,50 @@ public class LoginPage extends BasePage {
         System.out.println("login: attempt for '" + username + "' failed" + (errorText.isEmpty() ? "" : " — \"" + errorText + "\""));
         return new AttemptResult(false, errorText);
     }
+
+    /** The hospital whose patients, stores and bills the scripts are written for; override with -Ddevhis.location=... */
+    private static final String HOME_LOCATION = System.getProperty("devhis.location", "KPJ DAMANSARA SPECIALIST HOSPITAL");
+
+    /**
+     * Choose the hospital the scripts are written for when the login form offers it. The form pre-selects the user's own
+     * default hospital, which can change on the server; signed in to another hospital, the patients, stores and bills the
+     * scripts use are not listed. When it is not offered, the pre-selected hospital is kept.
+     */
+    private void chooseLocation() {
+        try {
+            Object r = page.evaluate("(w) => { const s=document.querySelector('#LocationID, select[ng-model=\"LocationID\"]'); if(!s) return '';"
+                    + " const n=x=>(x||'').replace(/\\s+/g,' ').trim(); const now=n((s.options[s.selectedIndex]||{}).text); const all=[...s.options].map(o=>n(o.text)).filter(x=>x && !/^-*\\s*select/i.test(x));"
+                    + " const o=[...s.options].find(x=>n(x.text).toLowerCase()===w.toLowerCase()); if(!o) return 'kept '+now+' ('+w+' is not offered; offered: '+all.join(', ')+')';"
+                    + " if(n(o.text)===now) return 'kept '+now; s.value=o.value; s.dispatchEvent(new Event('change',{bubbles:true}));"
+                    + " const $=window.jQuery; if($){ try{ $(s).trigger('change'); }catch(e){} } return 'changed from '+now+' to '+n(o.text)+' (offered: '+all.join(', ')+')'; }", HOME_LOCATION);
+            String done = r == null ? "" : r.toString();
+            if (!done.isEmpty()) System.out.println("login: location " + done);
+            if (done.startsWith("changed")) waitForAngular(2000);   // the cash counter list reloads for the new hospital
+        } catch (Exception e) { System.out.println("login: location not checked - " + e.getMessage().split("\\n")[0]); }
+    }
+
+    /**
+     * Choose the login Cash Counter when the form offers a list and nothing is selected yet. Without one the
+     * session has no counter, and the payment, refund and admission screens later refuse to save with
+     * "Please Select Cash Counter". The requested counter is used when it is offered, otherwise the first one;
+     * a counter the application has already chosen for the user is left alone.
+     */
+    private void chooseCashCounter(String wanted) {
+        try {
+            Object r = page.evaluate("(w) => { const s=document.querySelector('#CashCounterID, select[ng-model=\"CashCounterID\"]'); if(!s || s.offsetParent===null) return '';"
+                    + " const real=o=>o && (o.text||'').trim() && !/^-*\\s*select/i.test(o.text.trim()) && !/^\\?/.test(o.value||'');"
+                    + " const now=s.options[s.selectedIndex]; if(real(now)) return 'kept '+now.text.trim();"
+                    + " const list=[...s.options].filter(real); if(!list.length) return '(no cash counter is offered to this user)';"
+                    + " const o=(w && list.find(x=>x.text.toLowerCase().includes(w.toLowerCase()))) || list[0];"
+                    + " s.value=o.value; s.dispatchEvent(new Event('change',{bubbles:true})); s.dispatchEvent(new Event('blur'));"
+                    + " return 'selected '+o.text.trim(); }", counter(wanted));
+            String done = r == null ? "" : r.toString();
+            if (!done.isEmpty()) System.out.println("login: cash counter " + done);
+        } catch (Exception e) { System.out.println("login: cash counter not checked - " + e.getMessage().split("\\n")[0]); }
+        waitForAngular(300);
+    }
+
+    private static String counter(String wanted) { return wanted == null ? "" : wanted.trim(); }
 
     /** Fill a field and verify the value actually stuck (re-filling up to 3x) — confirmed live that a fill
      *  right after dismissing a rejected-login toast can silently not stick the first time. */

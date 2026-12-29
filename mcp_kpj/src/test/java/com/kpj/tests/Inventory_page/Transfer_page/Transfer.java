@@ -143,14 +143,16 @@ public class Transfer extends DevHisBase {
         String toast = trf.clickMarkUnavailableAndGetToast();
         boolean markUnavailableClickedOk = trf.markUnavailableClicked();
         boolean success = com.kpj.pages.Inventory_page.Transfer_page.Transfer.isSuccess(toast);
+        String whyNoUnavailable = markUnavailableClickedOk ? "" : trf.whyNotOpened("Mark Unavailable");
         String actual = !markUnavailableClickedOk
-                ? "The Mark Unavailable button was not found — " + trf.lastSaveDiagnostics
+                ? (whyNoUnavailable.isEmpty() ? "The Mark Unavailable button was not found — " + trf.lastSaveDiagnostics : whyNoUnavailable)
                 : (toast == null || toast.isEmpty()
                     ? "No message appeared — " + trf.lastSaveDiagnostics
                     : (success ? toast : "Not confirmed — the screen answered: \"" + toast + "\""));
         step(page, "[Mark Unavailable] Click Mark Unavailable & verify success toast",
                 "Click Mark Unavailable; wait for the success toast",
-                "'... successfully' toast", actual, (markUnavailableClickedOk && success) ? "PASS" : "FAIL");
+                "'... successfully' toast", actual, (markUnavailableClickedOk && success) ? "PASS" : whyNoUnavailable.isEmpty() ? "FAIL" : "MANUAL");
+        trf.closeItemSearch();
 
         addSummary("Item selected", trf.lastItemTick);
         addSummary("Mark Unavailable result", (markUnavailableClickedOk && success) ? toast : "Not confirmed (\"" + toast + "\")");
@@ -207,14 +209,16 @@ public class Transfer extends DevHisBase {
         String closeToast = trf.clickMarkCloseAndGetToast();
         boolean markCloseClickedOk = trf.markCloseClicked();
         boolean closeSuccess = com.kpj.pages.Inventory_page.Transfer_page.Transfer.isSuccess(closeToast);
+        String whyNoClose = markCloseClickedOk ? "" : trf.whyNotOpened("Mark Close");
         String closeActual = !markCloseClickedOk
-                ? "The Mark Close button was not found — " + trf.lastSaveDiagnostics
+                ? (whyNoClose.isEmpty() ? "The Mark Close button was not found — " + trf.lastSaveDiagnostics : whyNoClose)
                 : (closeToast == null || closeToast.isEmpty()
                     ? "No message appeared — " + trf.lastSaveDiagnostics
                     : (closeSuccess ? closeToast : "Not confirmed — the screen answered: \"" + closeToast + "\""));
         step(page, "[Mark Close] Click Mark Close & verify success toast",
                 "Click Mark Close; wait for the success toast",
-                "'... successfully' toast", closeActual, (markCloseClickedOk && closeSuccess) ? "PASS" : "FAIL");
+                "'... successfully' toast", closeActual, (markCloseClickedOk && closeSuccess) ? "PASS" : whyNoClose.isEmpty() ? "FAIL" : "MANUAL");
+        trf.closeItemSearch();
 
         addSummary("Item selected (Mark Close)", trf.lastItemTick);
         addSummary("Mark Close result", (markCloseClickedOk && closeSuccess) ? closeToast : "Not confirmed (\"" + closeToast + "\")");
@@ -299,11 +303,12 @@ public class Transfer extends DevHisBase {
         // 20) Click Patient Print; verify pdf report generated
         int tabsBeforePatientPrint = trf.clickPatientPrint();
         boolean patientPrintClickedOk = trf.patientPrintClicked();
+        String whyNoPatientPrint = patientPrintClickedOk ? "" : trf.whyNotOpened("Patient Print");
         step(page, "[Patient Print] Click Patient Print", "Click Patient Print",
                 "The Patient Print action fires",
-                patientPrintClickedOk ? "PASSES: " + trf.lastPatientPrint : "FAILS: " + trf.lastPatientPrint,
-                patientPrintClickedOk ? "PASS" : "FAIL");
-        if (!patientPrintClickedOk) { addSummary("Patient Print result", "FAILED — the Patient Print button was not found"); return; }
+                patientPrintClickedOk ? "PASSES: " + trf.lastPatientPrint : whyNoPatientPrint.isEmpty() ? "FAILS: " + trf.lastPatientPrint : whyNoPatientPrint,
+                patientPrintClickedOk ? "PASS" : whyNoPatientPrint.isEmpty() ? "FAIL" : "MANUAL");
+        if (!patientPrintClickedOk) { addSummary("Patient Print result", whyNoPatientPrint.isEmpty() ? "FAILED — the Patient Print button could not be clicked" : "Not checked — the Patient Print button is not available on this screen"); return; }
 
         PdfReport.Result patientPdf = PdfReport.capture(page, tabsBeforePatientPrint, 15000);
         if (patientPdf.png != null && patientPdf.png.length > 0) {

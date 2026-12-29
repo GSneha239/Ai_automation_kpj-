@@ -31,7 +31,7 @@ public class DischargeSummaryListTest extends DevHisBase {
     @Override
     protected void body() {
         meta("IP - Discharge Summary List", "IP > Discharge Summary List",
-                "Open Discharge Summary List, search a 1-month range ending today, select a patient, "
+                "Open Discharge Summary List, search a 1-year range ending today, select a patient, "
                         + "ReferralLetter/Medical Report -> tick a field -> Submit -> success toast.");
 
         LoginPage loginPage = new LoginPage(page);
@@ -47,7 +47,7 @@ public class DischargeSummaryListTest extends DevHisBase {
         addSummary("Application URL", BASE + "/" + com.kpj.pages.Ip.DischargeSummaryListPage.ROUTE);
     }
 
-    /** Open Discharge Summary List, search a 1-month range (To = today), and select a patient. Returns the page
+    /** Open Discharge Summary List, search a 1-year range (To = today), and select a patient. Returns the page
      *  with a patient selected — or null if it didn't open / no patient. */
     private com.kpj.pages.Ip.DischargeSummaryListPage openSearchSelect(String tag) {
         com.kpj.pages.Ip.DischargeSummaryListPage ds = new com.kpj.pages.Ip.DischargeSummaryListPage(page);
@@ -56,13 +56,13 @@ public class DischargeSummaryListTest extends DevHisBase {
                 "The Discharge Summary List is shown", opened ? "Opened (#/DischargeSummaryList)" : "Did NOT reach the list",
                 opened ? "PASS" : "FAIL");
         if (!opened) return null;
-        String range = ds.searchOneMonthToToday();
-        boolean widened = !range.startsWith(java.time.LocalDate.now().minusMonths(1).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+        String range = ds.searchOneYearToToday();
+        boolean widened = !range.startsWith(java.time.LocalDate.now().minusMonths(12).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")));
         boolean listed = ds.hasRows();
-        step(page, tag + " · Search (range ending today; 1 month, widened if empty)", "Set From = today-1month, To = today; click Search (if empty widen to 3/6/12/24 months)",
+        step(page, tag + " · Search (1 year up to today)", "Set From = 1 year ago, To = today; click Search (2 years if that year is empty)",
                 "Discharge summaries are listed",
                 (listed ? "Searched " + range : "No discharge summary in any range up to 24 months (" + range + ")")
-                        + (widened && listed ? " (the 1-month range returned no rows, so the range was widened)" : ""),
+                        + (widened && listed ? " (the 1-year range returned no rows, so the range was widened)" : ""),
                 listed ? "PASS" : "FAIL");
         String patient = ds.selectRandomPatient();
         step(page, tag + " · Select a patient", "Select any patient row (ui-grid API)",

@@ -75,6 +75,14 @@ public class IntakeOutputChart extends BasePage {
             + "    for(const r of rows){ const cell=r.children[ci];"
             + "      const inp=cell? cell.querySelector(\"input[ng-model='INCl.intakeoutputvalues']\") : null;"
             + "      if(inp && vis(inp)) return inp; } }"
+            // The heading now has three rows (INTAKE/OUTPUT, the item, ML/Remarks) with spanned cells, so a column number no longer
+            // points at the item: take the value box that stands under the item's own heading.
+            + "  for(const t of chartTables()){"
+            + "    const h=[...t.querySelectorAll('thead th, thead td')].find(x=>vis(x) && rx.test(norm(x.textContent).replace(/\\s*\\*+$/,'')));"
+            + "    if(!h) continue; const hb=h.getBoundingClientRect();"
+            + "    const inp=[...t.querySelectorAll(\"tbody input[ng-model='INCl.intakeoutputvalues']\")].filter(x=>vis(x) && !x.disabled && !x.readOnly)"
+            + "      .find(x=>{ const b=x.getBoundingClientRect(), m=b.left+b.width/2; return m>=hb.left && m<=hb.right; });"
+            + "    if(inp) return inp; }"
             + "  return null; };"
             // Totals are NOT columns in the entry grid — they are their own fields, and DevHIS computes
             // them, so they may well be read-only. Resolve them by model when no header matches.
@@ -126,7 +134,7 @@ public class IntakeOutputChart extends BasePage {
         }
         if (!onScreen()) {
             System.out.println("IntakeOutputChart.nav: falling back to direct route " + ROUTE);
-            try { page.evaluate("(h) => { window.location.hash = h; }", ROUTE); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", ROUTE); } catch (Exception ignore) { }
             waitForAngular(1800);
         }
         try {

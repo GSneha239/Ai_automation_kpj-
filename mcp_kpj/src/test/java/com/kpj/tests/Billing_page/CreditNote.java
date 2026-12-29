@@ -28,6 +28,9 @@ public class CreditNote extends DevHisBase {
 
     public CreditNote() { super("Billing_CreditNote"); }
 
+    /** Whether the bill belongs to a test patient, going by the patient name (e.g. "Third Party Tester"). */
+    private static boolean testPatient(String[] bill) { return bill[4].toLowerCase().matches(".*\\b(test|tester)\\b.*"); }
+
     public static void main(String[] args) {
         CreditNote t = new CreditNote();
         try { t.run(); } finally { t.stop(); }
@@ -52,8 +55,8 @@ public class CreditNote extends DevHisBase {
         if (!on) { addSummary("Result", "FAILED - Credit Note not reached"); return; }
 
         cn.problems.clear();
-        String from = cn.pickFromDate(1, 5);
-        step(page, "Set From Date", "Click From Date; go back one month; click day 5", "From Date is the 5th of last month",
+        String from = cn.pickFromDate(12, 5);   // one year back
+        step(page, "Set From Date", "Click From Date; go back one year; click day 5", "From Date is one year ago",
                 cn.problems.isEmpty() ? "From Date = " + from + " (To Date " + cn.toDate() + ")" : "Problem - " + cn.problems, cn.problems.isEmpty() && from.startsWith("05/") ? "PASS" : "FAIL");
 
         cn.problems.clear();
@@ -62,18 +65,26 @@ public class CreditNote extends DevHisBase {
                 bills > 0 ? bills + " bill(s) listed" : "No bill listed" + (cn.problems.isEmpty() ? "" : " - " + cn.problems), bills > 0 ? "PASS" : "FAIL");
         if (bills == 0) { addSummary("Result", "FAILED - no bills listed"); return; }
 
-        // the bill the person clicked; otherwise the first self-pay bill
+        // the bill the person clicked; otherwise a self-pay bill of a TEST patient only (this flow saves a real credit note)
         String bill = BILL;
         List<String[]> rows = cn.billRows();
         boolean listed = rows.stream().anyMatch(r -> r[1].equals(BILL));
         if (!listed) {
-            for (String[] r : rows) { if (!r[10].replace(",", "").trim().equals("0.00") && r[11].replace(",", "").trim().equals("0.00")) { bill = r[1]; break; } }
+            for (String[] r : rows) { if (testPatient(r) && !r[10].replace(",", "").trim().equals("0.00") && r[11].replace(",", "").trim().equals("0.00")) { bill = r[1]; break; } }
         }
         cn.problems.clear();
         int services = cn.selectBill(bill);
+        // a bill that was already credited in full has no service left: go on with the next self-pay bills of test patients
+        for (int i = 0, tried = 0; services == 0 && i < rows.size() && tried < 6; i++) {
+            String[] r = rows.get(i);
+            if (r[1].equals(bill) || !testPatient(r) || r[10].replace(",", "").trim().equals("0.00") || !r[11].replace(",", "").trim().equals("0.00")) continue;
+            tried++;
+            bill = r[1];
+            services = cn.selectBill(bill);
+        }
         String billInfo = "";
         for (String[] r : rows) if (r[1].equals(bill)) billInfo = r[0] + " " + r[1] + " MRN " + r[2] + " " + r[3] + " " + r[4] + " (" + r[5] + ", net " + r[9] + ")";
-        step(page, "Click the bill", "Click the bill row " + bill + (listed ? "" : " (the recorded bill is not listed - first self-pay bill used)"), "The bill's services are listed",
+        step(page, "Click the bill", "Click the bill row " + bill + (listed ? "" : " (a self-pay bill of a test patient)"), "The bill's services are listed",
                 services > 0 ? billInfo + "; " + services + " service(s): " + cn.serviceRows() : "No services listed" + (cn.problems.isEmpty() ? "" : " - " + cn.problems), services > 0 ? "PASS" : "FAIL");
         if (services == 0) { addSummary("Result", "FAILED - no services"); return; }
 

@@ -139,6 +139,7 @@ public class FailedSmsQueue extends DevHisBase {
     private R paging() {
         R r = new R("Check « Prev on page 1; click Next; then Prev", "« Prev is disabled on page 1; Next shows page 2 with other messages; Prev returns to page 1");
         Map<String, Object> s1 = q.state();
+        if (n(s1.get("totalCount")) == 0) return r.set("The queue is empty", "MANUAL");
         if (n(s1.get("totalPages")) < 2) return r.set("Only one page (" + s1.get("totalCount") + " messages)", Boolean.TRUE.equals(s1.get("prevDisabled")) && Boolean.TRUE.equals(s1.get("nextDisabled")) ? "PASS" : "FAIL");
         Set<String> ids1 = ids();
         q.clickNg("fnLoad(PageNo + 1)");
@@ -332,7 +333,7 @@ public class FailedSmsQueue extends DevHisBase {
     }
 
     private void attachMonitors() {
-        page.onConsoleMessage(c -> { if ("error".equals(c.type())) consoleErrors.add(route() + " " + trim(c.text(), 200)); });
+        page.onConsoleMessage(c -> { if ("error".equals(c.type()) && !String.valueOf(c.location()).contains("favicon.ico")) consoleErrors.add(route() + " " + trim(c.text(), 200)); });
         page.onPageError(e -> consoleErrors.add(route() + " page error: " + trim(String.valueOf(e), 200)));
         page.onResponse(resp -> {
             if (!API.matcher(resp.url()).find()) return;

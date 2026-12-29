@@ -47,7 +47,7 @@ public class CrossMatching extends InventoryScreen {
 
     public CrossMatching(Page page) {
         super(page);
-        page.onConsoleMessage((ConsoleMessage m) -> { if ("error".equals(m.type())) consoleErrors.add(route() + " " + oneLine(m.text())); });
+        page.onConsoleMessage((ConsoleMessage m) -> { if ("error".equals(m.type()) && !String.valueOf(m.location()).contains("favicon.ico")) consoleErrors.add(route() + " " + oneLine(m.text())); });
         page.onPageError(e -> pageErrors.add(route() + " " + oneLine(e)));
     }
 

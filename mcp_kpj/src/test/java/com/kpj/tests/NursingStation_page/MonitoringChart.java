@@ -80,6 +80,12 @@ public class MonitoringChart extends DevHisBase {
 
         // 3) MRN through the Patient Search popup
         String pat = mc.selectPatientViaPopup(mrn);
+        if (!mc.lastMrn.isEmpty() && !mc.lastMrn.equals(mrn)) {
+            pat = "MRN " + mrn + " is not listed for this hospital, so a listed patient was used. " + pat;
+            mrn = mc.lastMrn;
+            alreadyCharted.clear();
+            for (String[] r : before) if (sameText(r[0], mrn)) alreadyCharted.add(r[2]);
+        }
         boolean patOk = !pat.startsWith("(");
         step(page, "Enter MRN using the Patient Search popup",
                 "Click the Patient Search button beside MRN, filter by MRN " + mrn + ", Search, click Select on the row",

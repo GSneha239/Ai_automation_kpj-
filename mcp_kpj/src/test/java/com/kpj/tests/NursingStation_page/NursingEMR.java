@@ -52,7 +52,7 @@ public class NursingEMR extends DevHisBase {
 
     // the values of the recording
     private static final String RECORDED_MRN = "PRN-01-1339718";
-    private static final String FROM_DATE = "08/03/2026";
+    private static final String FROM_DATE = LocalDate.now().minusYears(1).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
     private static final String TAG = "Normal EMR";
     private static final String FALL_SAVED = "fall\\s*risk\\s*assessment\\s*saved\\s*success";
     private static final String TAG_SAVED = "tag\\s*saved\\s*success";

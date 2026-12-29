@@ -230,7 +230,7 @@ public class LinenWashingProcessTest extends ReadOnlyScenarioTestBase<LinenWashi
                     List<String> outside = dates.stream().filter(d -> !within(d, "01/01/2000", today)).toList();
                     String detail = "01/01/2000 - " + today + ": " + o + (dates.isEmpty() ? "" : "; start dates " + dates);
                     inspection.add("washing records 01/01/2000-" + today + ": " + o.rows);
-                    if (!o.sent() || o.status >= 400 || !o.alerts.isEmpty()) return defect("The search failed - " + detail);
+                    if (!o.sent() || o.status >= 400 || !noError(o.alerts)) return defect("The search failed - " + detail);
                     return outside.isEmpty() ? passed(detail + (o.rows == 0 ? " (no washing record exists on this environment)" : ""))
                             : defect("Rows outside the range: " + outside + " - " + detail);
                 });
@@ -282,7 +282,7 @@ public class LinenWashingProcessTest extends ReadOnlyScenarioTestBase<LinenWashi
                     List<String> errs = newConsoleErrors(console);
                     String detail = "dates empty: " + o + (errs.isEmpty() ? "; no script error" : "; script errors " + errs);
                     if (!o.sent()) return defect("Search did not run - " + detail);
-                    return o.status < 400 && o.alerts.isEmpty() && errs.isEmpty() ? passed(detail) : defect("Error - " + detail);
+                    return o.status < 400 && noError(o.alerts) && errs.isEmpty() ? passed(detail) : defect("Error - " + detail);
                 });
     }
 
@@ -359,7 +359,7 @@ public class LinenWashingProcessTest extends ReadOnlyScenarioTestBase<LinenWashi
         check("Verify the entry form fields and defaults",
                 "1. Open a fresh entry form. 2. Look at its fields, mandatory markers and defaults.",
                 "Machine*, Process Start Date, Process End Date, Process Start By, Process End By, Store*, Item Code, Item Name, Quantity, Current Schedule"
-                        + " (Item Code | Item Name | Quantity | Delete), Save, Back; both dates show today; the selects show -Select-; Current Schedule is empty.",
+                        + " (Item Code | Item Name | Quantity | Delete), Save, Back; both dates show today; the selects show -Select- (Store may show the user's default store); Current Schedule is empty.",
                 () -> {
                     String[] b = requireFreshForm(); if (b != null) return b;
                     List<String> missing = new ArrayList<>();
@@ -371,7 +371,7 @@ public class LinenWashingProcessTest extends ReadOnlyScenarioTestBase<LinenWashi
                     if (!heads.containsAll(List.of("Item Code", "Item Name", "Quantity", "Delete"))) missing.add("Current Schedule headers " + heads);
                     String start = String.valueOf(screen.fieldValue(FORM_ROOT + " " + START_DATE)), end = String.valueOf(screen.fieldValue(FORM_ROOT + " " + END_DATE));
                     if (!today.equals(start) || !today.equals(end)) missing.add("dates should default to " + today + " (shows '" + start + "' / '" + end + "')");
-                    for (String ng : List.of(MACHINE, START_BY, END_BY, STORE))
+                    for (String ng : List.of(MACHINE, START_BY, END_BY))   // Store opens with the user's default store
                         if (!"-Select-".equals(screen.selectedOf(ng))) missing.add(ng + " shows '" + screen.selectedOf(ng) + "'");
                     if (screen.scheduleRows() != 0) missing.add("Current Schedule should be empty");
                     String detail = "labels " + labels + "; dates '" + start + "' / '" + end + "'; Store model '" + screen.model("storeid") + "'; schedule rows "
@@ -475,22 +475,27 @@ public class LinenWashingProcessTest extends ReadOnlyScenarioTestBase<LinenWashi
                 });
     }
 
+    /** "No Records Found!" is the screen's normal answer to a search without a match, not an error. */
+    private static boolean noError(List<String> alerts) {
+        return alerts.stream().allMatch(a -> a.toLowerCase().contains("no record"));
+    }
+
     @Test @Order(26) @DisplayName("Verify Enter in Quantity adds the item to Current Schedule")
     void enterAddsScheduleRow() {
         check("Verify Enter in Quantity adds the item to Current Schedule",
-                "1. Open a fresh entry form. 2. Enter Item Code 'LWP-TEST', Item Name 'Read-only test item', Quantity 2. 3. Press Enter in Quantity.",
-                "One Current Schedule row shows LWP-TEST | Read-only test item | 2; Item Code, Item Name and Quantity are cleared; nothing is sent to the server.",
+                "1. Open a fresh entry form. 2. Select an item from the Item Name list and enter Quantity 2. 3. Press Enter in Quantity.",
+                "One Current Schedule row shows the item with quantity 2; Item Code, Item Name and Quantity are cleared; nothing is sent to the server.",
                 () -> {
                     String[] b = requireFreshForm(); if (b != null) return b;
                     int writes = screen.blockedWrites.size();
-                    screen.setEntry(ITEM_CODE, "LWP-TEST");
-                    screen.setEntry(ITEM_NAME, "Read-only test item");
+                    String[] item = screen.chooseItem("para", 0);
+                    if (item == null) return dataMissing("no item is suggested for 'para' in the store");
                     screen.setEntry(QUANTITY, "2");
                     List<String> a = screen.pressEnterInQuantity();
                     List<String> rows = screen.scheduleRowTexts();
                     String detail = "messages " + a + ", rows " + rows + ", entry after Enter: code '" + screen.model("itemcode") + "', name '" + screen.model("itemname")
                             + "', quantity '" + screen.model("quantity") + "'; write requests " + (screen.blockedWrites.size() - writes);
-                    boolean row = rows.size() == 1 && rows.get(0).equals("LWP-TEST | Read-only test item | 2");
+                    boolean row = rows.size() == 1 && rows.get(0).equals(item[0] + " | " + item[1] + " | 2");
                     boolean cleared = screen.model("itemcode").isEmpty() && screen.model("itemname").isEmpty() && screen.model("quantity").isEmpty();
                     if (screen.blockedWrites.size() != writes) return defect("A write request was attempted - " + detail);
                     return row && cleared ? passed(detail) : defect(detail);
@@ -531,13 +536,12 @@ public class LinenWashingProcessTest extends ReadOnlyScenarioTestBase<LinenWashi
     @Test @Order(29) @DisplayName("Verify the same item cannot be added twice")
     void duplicateItemRefused() {
         check("Verify the same item cannot be added twice",
-                "1. Open a fresh entry form. 2. Add Item Code 'LWP-TEST' quantity 1. 3. Add 'LWP-TEST' again with quantity 2.",
+                "1. Open a fresh entry form. 2. Select an item, quantity 1, and press Enter. 3. Select the same item again with quantity 2.",
                 "The second entry is refused ('Item Already present' - the screen's own check, currently commented out in its source); one row remains.",
                 () -> {
                     String[] b = requireFreshForm(); if (b != null) return b;
                     for (String q : List.of("1", "2")) {
-                        screen.setEntry(ITEM_CODE, "LWP-TEST");
-                        screen.setEntry(ITEM_NAME, "Read-only test item");
+                        if (screen.chooseItem("para", 0) == null) return dataMissing("no item is suggested for 'para' in the store");
                         screen.setEntry(QUANTITY, q);
                         screen.pressEnterInQuantity();
                     }
@@ -550,16 +554,17 @@ public class LinenWashingProcessTest extends ReadOnlyScenarioTestBase<LinenWashi
     @Test @Order(30) @DisplayName("Verify Delete removes a Current Schedule row")
     void deleteRemovesRow() {
         check("Verify Delete removes a Current Schedule row",
-                "1. Add 'LWP-A' (1) and 'LWP-B' (2) to Current Schedule. 2. Click Delete on the first row.",
-                "Only 'LWP-B' remains; nothing is sent to the server (observed: no confirmation is asked).",
+                "1. Add two different items to Current Schedule. 2. Click Delete on the first row.",
+                "Only the second item remains; nothing is sent to the server (observed: no confirmation is asked).",
                 () -> {
                     String[] b = requireFreshForm(); if (b != null) return b;
                     int writes = screen.blockedWrites.size();
-                    String[][] items = {{"LWP-A", "Item A", "1"}, {"LWP-B", "Item B", "2"}};
-                    for (String[] it : items) {
-                        screen.setEntry(ITEM_CODE, it[0]);
-                        screen.setEntry(ITEM_NAME, it[1]);
-                        screen.setEntry(QUANTITY, it[2]);
+                    String second = "";
+                    for (int i = 0; i < 2; i++) {
+                        String[] it = screen.chooseItem("para", i);
+                        if (it == null) return dataMissing("fewer than two items are suggested for 'para' in the store");
+                        second = it[0];
+                        screen.setEntry(QUANTITY, String.valueOf(i + 1));
                         screen.pressEnterInQuantity();
                     }
                     List<String> before = screen.scheduleRowTexts();
@@ -569,7 +574,7 @@ public class LinenWashingProcessTest extends ReadOnlyScenarioTestBase<LinenWashi
                     String detail = "before " + before + ", after Delete " + after + ", messages " + screen.alerts() + ", confirm dialog '" + screen.confirmDialogText()
                             + "', write requests " + (screen.blockedWrites.size() - writes);
                     if (screen.blockedWrites.size() != writes) return defect("A write request was attempted - " + detail);
-                    return after.size() == 1 && after.get(0).startsWith("LWP-B") ? passed(detail) : defect(detail);
+                    return after.size() == 1 && after.get(0).startsWith(second) ? passed(detail) : defect(detail);
                 });
     }
 
@@ -661,7 +666,7 @@ public class LinenWashingProcessTest extends ReadOnlyScenarioTestBase<LinenWashi
                     ListSearch o = screen.searchList("01/01/2099", "02/01/2099");
                     int details = screen.detailRows();
                     String detail = "01/01/2099 - 02/01/2099: " + o + "; detail rows " + details;
-                    if (!o.sent() || o.status >= 400 || !o.alerts.isEmpty()) return defect("The search failed - " + detail);
+                    if (!o.sent() || o.status >= 400 || !noError(o.alerts)) return defect("The search failed - " + detail);
                     return o.rows == 0 && details == 0 ? passed(detail) : defect("Rows were listed for a range with no data - " + detail);
                 });
     }

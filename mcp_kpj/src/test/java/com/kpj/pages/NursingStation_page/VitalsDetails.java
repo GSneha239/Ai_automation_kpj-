@@ -118,7 +118,7 @@ public class VitalsDetails extends BasePage {
         }
         if (!onScreen()) {
             System.out.println("VitalsDetails.nav: falling back to direct route " + ROUTE);
-            try { page.evaluate("(h) => { window.location.hash = h; }", ROUTE); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", ROUTE); } catch (Exception ignore) { }
             waitForAngular(1800);
         }
         try {
@@ -269,7 +269,7 @@ public class VitalsDetails extends BasePage {
                 + " const want=[/^Systolic BP\\b/i,/^Diastolic BP\\b/i,/^Pulse \\(Heart Rate\\)/i,/^Body Temperature\\b/i,"
                 + "   /^Respiration Rate\\b/i,/^Height\\b/i,/^Weight\\b/i];"
                 + " const boxes=[...document.querySelectorAll(\"input[type=checkbox][ng-model='list.IsSelecteddata']\")].filter(vis);"
-                + " const rows=boxes.map(b=>({b, name:(b.closest('tr')? norm(b.closest('tr').textContent) : '')}));"
+                + " const rows=boxes.map(b=>({b, name:(b.closest('tr')? norm(b.closest('tr').textContent).replace(/^[*\\s]+/,'') : '')}));"
                 + " const picked=[];"
                 + " for(const re of want){ const hit=rows.find(x=>re.test(x.name));"
                 + "   if(hit){ if(!hit.b.checked) hit.b.click(); picked.push(hit.name.slice(0,32)); } }"

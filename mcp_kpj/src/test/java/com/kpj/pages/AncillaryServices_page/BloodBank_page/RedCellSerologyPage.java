@@ -56,7 +56,7 @@ public class RedCellSerologyPage extends ReadOnlyScreen {
     public static final String FROM_DATE = "input[ng-model='RedCellSerology.fromdate']";
     public static final String TO_DATE = "input[ng-model='RedCellSerology.todate']";
     public static final String LIST_BAG = "input[ng-model='RedCellSerology.bloodbagno']";
-    public static final String LIST_SEARCH = "button[ng-click='GetRedCellSerologyForGrid()']";
+    public static final String LIST_SEARCH = "button[ng-click^='GetRedCellSerologyForGrid(']";
     public static final String ADD_LINK = "a[ng-click='AddRedCellSerology()']";
     public static final String PAGE_SIZE = "grid.options.paginationPageSize";
     public static final String EDIT_BUTTON = "[ui-grid='gridOptions'] button#editBtn";

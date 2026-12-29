@@ -109,6 +109,20 @@ public class TransferBedList extends BasePage {
         return clickNew() && page.url().toLowerCase().contains("addtransferbed");
     }
 
+    /** What the application said when it refused the last bed ("" when none was refused). */
+    public String lastBedRefusal = "";
+
+    /** Close the alert the application shows when it refuses a bed; returns its text ("" when there is none). */
+    private String closeBedAlert() {
+        Object r = page.evaluate("() => { const vis=e=>!!(e.offsetWidth||e.offsetHeight||e.getClientRects().length); let out='';"
+                + " [...document.querySelectorAll('.toast-message')].filter(vis).forEach(x=>{ if(/bed/i.test(x.textContent||'') && !/success/i.test(x.textContent||'')) { out=out||(x.textContent||'').replace(/\\s+/g,' ').trim(); x.click(); } });"
+                + " [...document.querySelectorAll('.ng-confirm-box,.jconfirm-box,#popup_container')].filter(vis).forEach(d=>{ out=out||(d.innerText||'').replace(/\\s+/g,' ').trim();"
+                + "   const b=[...d.querySelectorAll('button,input[type=button]')].filter(vis).find(b=>/^(ok|close)$/i.test((b.textContent||b.value||'').trim())); if(b) b.click(); });"
+                + " return out; }");
+        if (r != null && !r.toString().isEmpty()) waitForAngular(700);
+        return r == null ? "" : r.toString();
+    }
+
     /** True once a vacant bed is actually selected — its {@code BedList.isbedselect} checkbox is checked (the
      *  {@code SelectedBedCensus(BedList)} handler ticks it). */
     public boolean isTransferBedSet() {
@@ -230,7 +244,10 @@ public class TransferBedList extends BasePage {
      *  as "selected" only to fail Save later with "Please Select Bed!" for a bed that was never really ticked.
      *  Returns the row text on success, or null (with the reason in {@link #lastNoBedReason}) if none of the
      *  candidate rows could actually be selected. */
-    public String selectFirstTransferBed() {
+    public String selectFirstTransferBed() { return selectTransferBed(0); }
+
+    /** Like {@link #selectFirstTransferBed()}, but starts at the {@code from}-th available bed (used when an earlier one turned out to be reserved for another transfer). */
+    public String selectTransferBed(int from) {
         lastNoBedReason = "";
         Object diag = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim(); const t=" + VACANT_BED_TABLE_JS + ";"
                 + " if(!t) return { totalRows:0, greenRows:0, selectableRows:0 };"
@@ -244,7 +261,7 @@ public class TransferBedList extends BasePage {
         long greenRows = d.get("greenRows") instanceof Number ? ((Number) d.get("greenRows")).longValue() : 0;
         long selectableRows = d.get("selectableRows") instanceof Number ? ((Number) d.get("selectableRows")).longValue() : 0;
 
-        for (int attempt = 0; attempt < Math.max(1, (int) selectableRows); attempt++) {
+        for (int attempt = from; attempt < Math.max(from + 1, (int) selectableRows); attempt++) {
             Object r = page.evaluate("(skip) => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim(); const A=window.angular; const t=" + VACANT_BED_TABLE_JS + "; if(!t) return null;"
                     // A row must be GREEN *and* have a genuinely enabled checkbox — a green row with a disabled
                     // checkbox (isbedoccupied==true server-side) cannot actually be selected despite looking available.
@@ -252,15 +269,22 @@ public class TransferBedList extends BasePage {
                     + "   && (()=>{ const c=r.querySelector('input[type=checkbox],input[type=radio]'); return c && !c.disabled; })());"
                     + " const row=candidates[skip]; if(!row) return null;"
                     + " row.scrollIntoView({block:'center'});"
-                    + " try{ const sc=A.element(row).scope(); if(sc && typeof sc.SelectedBedCensus==='function' && sc.BedList){ sc.$apply(()=>sc.SelectedBedCensus(sc.BedList)); } }catch(e){}"
                     + " const cell=[...row.querySelectorAll('[ng-click]')].find(e=>/SelectedBedCensus/i.test(e.getAttribute('ng-click')||'')) || row.querySelector(\"input[ng-model='BedList.isbedselect'],input[type=checkbox]\") || row.querySelector('td');"
-                    + " if(cell) cell.id='__tbBed';"
+                    + " document.querySelectorAll('#__tbBed').forEach(e=>e.removeAttribute('id')); if(cell) cell.id='__tbBed';"
                     + " return norm(row.textContent).slice(0,50); }", attempt);
             if (r == null) break;   // ran out of candidate rows
-            if (!isTransferBedSet()) {
-                try { page.locator("#__tbBed").click(new com.microsoft.playwright.Locator.ClickOptions().setForce(true).setTimeout(1500)); }
-                catch (Exception e) { /* row re-rendered — scope-call may have already committed the bed */ }
-                waitForAngular(400);
+            closeBedAlert();                     // an alert left open would swallow the click
+            try { page.locator("#__tbBed").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(5000)); }
+            catch (Exception e) { System.out.println("selectTransferBed: click failed - " + String.valueOf(e.getMessage()).split("\n")[0]); }
+            waitForAngular(1200);
+            String said = closeBedAlert();       // "already reserved for another transfer", wrong gender or age for the bed ...
+            if (!said.isEmpty()) {
+                lastBedRefusal = said;
+                System.out.println("selectTransferBed: row " + attempt + " (" + r + ") refused: " + said);
+                if (/* still ticked although it was refused */ isTransferBedSet()) {
+                    try { page.locator("#__tbBed").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(5000)); waitForAngular(500); closeBedAlert(); } catch (Exception ignore) { }
+                }
+                continue;
             }
             if (isTransferBedSet()) return r.toString();
             System.out.println("selectFirstTransferBed: row " + attempt + " (" + r + ") looked selectable but did not commit — trying the next row");
@@ -456,6 +480,17 @@ public class TransferBedList extends BasePage {
                     // in "A pending transfer request already exists ...").
                     res.ok = tl.contains("saved successfully") || tl.contains("transfer saved")
                             || (tl.contains("transfer") && tl.contains("success") && !tl.contains("cannot") && !tl.contains("already"));
+                    // the bed looks free in the list but is held by another transfer request: take the next bed of the same room type
+                    for (int next = 1; !res.ok && tl.contains("reserved for another transfer") && next < Math.min(beds, 6); next++) {
+                        applyTransferRoomType(rt);
+                        String other = selectTransferBed(next);
+                        if (other == null) break;
+                        res.bed = other;
+                        res.extras = fillTransferExtras("Bed transfer - automated test");
+                        res.toast = saveTransferAndGetToast();
+                        tl = res.toast == null ? "" : res.toast.toLowerCase();
+                        res.ok = tl.contains("saved successfully") || tl.contains("transfer saved");
+                    }
                     if (res.ok) break outer;
                     if (tl.contains("already exists") || tl.contains("pending transfer") || tl.contains("cannot raise") || tl.contains("cannot be raised")) {
                         res.blocked = true; break outer;

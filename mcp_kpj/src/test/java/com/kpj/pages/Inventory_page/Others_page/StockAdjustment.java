@@ -117,7 +117,7 @@ public class StockAdjustment extends BasePage {
 
     /** Leave the screen and re-open it from the menu (fresh controller: default filters, empty grids, no selection). */
     public String reload() {
-        try { page.evaluate("() => { location.hash = '#/LandingPage'; }"); } catch (Exception ignore) { }
+        try { page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/LandingPage'); }"); } catch (Exception ignore) { }
         waitForAngular(1200);
         return navigateViaMenu();
     }
@@ -314,7 +314,8 @@ public class StockAdjustment extends BasePage {
     }
 
     public void closeCalendar() {
-        dismissDatePicker();
+        // Only the open mark is removed: the shared dismissDatePicker() hides the calendar's own header, and the next calendar then opens without year and arrows.
+        page.evaluate("() => document.querySelectorAll('._720kb-datepicker-open').forEach(c => c.classList.remove('_720kb-datepicker-open'))");
         waitForAngular(200);
     }
 

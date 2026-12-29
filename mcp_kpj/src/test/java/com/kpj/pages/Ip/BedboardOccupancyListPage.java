@@ -237,6 +237,8 @@ public class BedboardOccupancyListPage extends BasePage {
      * the save with <i>"Please Enter Name!"</i>. The Save reads the current field values directly.</p>
      */
     public String fillNokSection() {
+        String panel = settleNokPanel();
+        if (!panel.isEmpty()) return "NOK set (NOK/Guarantor panel: " + panel + ")";
         Object r = page.evaluate("() => new Promise(async (resolve) => {"
                 + " const m=[...document.querySelectorAll('.modal,[role=dialog]')].find(x=>x.getBoundingClientRect().width>0 && /change admission type/i.test(x.textContent||'')); if(!m) return resolve('NO MODAL');"
                 + " const sc=angular.element(m.querySelector('select')).scope();"
@@ -686,7 +688,7 @@ public class BedboardOccupancyListPage extends BasePage {
                 + " if(!b) return false; b.id='__consentFormsBtn'; b.click(); return true; }");
         if (!Boolean.TRUE.equals(tagged)) { System.out.println("clickConsentForms: 'Consent/Forms' button not found"); return false; }
         try {
-            page.waitForFunction("() => { const m=document.querySelector('#consent'); return m && m.getBoundingClientRect().width>0 && m.querySelector('#txtAdmissionListConsentSearch'); }",
+            page.waitForFunction("() => { const m=document.querySelector('#consent'); return m && m.getBoundingClientRect().width>0 && m.querySelector('#txtAdmissionListConsentSearch, #ddlAdmissionListConsentForm'); }",
                     null, new Page.WaitForFunctionOptions().setTimeout(15000));
         } catch (Exception ignore) { System.out.println("clickConsentForms: #consent modal did not open"); return false; }
         waitForAngular(800);
@@ -887,10 +889,41 @@ public class BedboardOccupancyListPage extends BasePage {
      * {@link #lastViewConsentReportUrl}/{@link #lastViewConsentReportPng}. Returns the screenshot, or {@code null}.
      */
     public byte[] clickConsentEyeAndCaptureReport(String formName) {
+        byte[] shown = readSavedConsentInWindow();
+        return shown != null ? shown : clickConsentEyeInNewTab(formName);
+    }
+
+    /** What the screen said about the saved consent when it opened but could not be used ("" otherwise). */
+    public String consentViewProblem = "";
+
+    /** A saved consent now opens inside the View Consent/Forms window (only forms still open in a new tab): open the first one that has text and take its screenshot. */
+    private byte[] readSavedConsentInWindow() {
+        lastViewConsentReportPng = null; lastViewConsentReportUrl = ""; consentViewProblem = "";
+        Object n = page.evaluate("() => { const m=document.querySelector('#viewConsentFormsModal'); if(!m) return 0; const ic=[...m.querySelectorAll('[ng-click*=\"viewConsentFormDetail\"]')].filter(e=>e.offsetParent!==null);"
+                + " let k=0; ic.forEach(e=>{ let it=null; try{ const s=angular.element(e).scope(); it=Object.values(s).find(v=>v && typeof v==='object' && 'consentformname' in v); }catch(x){} if(it && it.type===1) e.setAttribute('data-saved-consent', k++); }); return k; }");
+        int count = n instanceof Number ? ((Number) n).intValue() : 0;
+        for (int i = 0; i < Math.min(count, 8); i++) {
+            page.evaluate("(i) => { const e=document.querySelector('[data-saved-consent=\"'+i+'\"]'); if(e) e.click(); }", i);
+            waitForAngular(1200);
+            Object text = page.evaluate("() => { const e=document.querySelector('[ng-bind-html*=\"savedConsentView\"]'); return e && e.offsetParent!==null ? (e.innerText||'').replace(/\\s+/g,' ').trim() : ''; }");
+            Object name = page.evaluate("() => { const e=document.querySelector('[ng-show=\"savedConsentView.name\"]'); return e? (e.textContent||'').replace(/\\s+/g,' ').replace(/^[ -]+/,'').trim() : ''; }");
+            if (text != null && !text.toString().isEmpty()) {
+                try { page.locator("[ng-bind-html*='savedConsentView']").first().scrollIntoViewIfNeeded(); } catch (Exception ignore) { }
+                page.waitForTimeout(500);
+                lastViewConsentReportUrl = "the saved consent \"" + name + "\" is shown in the window";
+                lastViewConsentReportPng = page.screenshot();
+                return lastViewConsentReportPng;
+            }
+            consentViewProblem = "the saved consent \"" + name + "\" opened without any text";
+        }
+        return null;
+    }
+
+    private byte[] clickConsentEyeInNewTab(String formName) {
         lastViewConsentReportPng = null; lastViewConsentReportUrl = "";
         Object tagged = page.evaluate("(formText) => { const m=document.querySelector('#viewConsentFormsModal')||document;"
                 + " const icons=[...m.querySelectorAll('[ng-click*=\"viewConsentFormDetail\"]')].filter(e=>e.offsetParent!==null); if(!icons.length) return 'no-icon';"
-                + " const chosen=(formText ? icons.find(e=>{ const row=e.closest('tr'); return row && (row.textContent||'').toUpperCase().indexOf((''+formText).toUpperCase())>=0; }) : null) || icons[0];"
+                + " const forms=icons.filter(e=>!e.hasAttribute('data-saved-consent')); const chosen=(formText ? icons.find(e=>{ const row=e.closest('tr'); return row && (row.textContent||'').toUpperCase().indexOf((''+formText).toUpperCase())>=0; }) : null) || forms[0] || icons[0];"
                 + " chosen.id='__viewConsentEye'; return 'found'; }", formName);
         if (!"found".equals(String.valueOf(tagged))) { System.out.println("clickConsentEye: no eye icon (no records?)"); return null; }
         com.microsoft.playwright.Page popup = null;
@@ -1049,7 +1082,7 @@ public class BedboardOccupancyListPage extends BasePage {
                 + " sel.selectedIndex=i; sel.dispatchEvent(new Event('change',{bubbles:true})); const $=window.jQuery; if($){try{$(sel).trigger('change');}catch(e){}} try{angular.element(sel).triggerHandler('change');}catch(e){}"
                 + " return norm(sel.options[i].textContent); }";
         String res = "(null)";
-        for (int i = 0; i < 12; i++) {   // poll — the triage master list may load async
+        for (int i = 0; i < 30; i++) {   // poll — the triage master list may load async
             Object r = page.evaluate(js);
             res = r == null ? "(null)" : r.toString();
             if (!res.startsWith("ERR")) break;

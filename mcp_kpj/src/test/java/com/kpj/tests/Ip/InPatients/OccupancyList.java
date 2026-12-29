@@ -262,7 +262,7 @@ public class OccupancyList extends DevHisBase {
         step(report, "View Consent · Eye icon -> report in new tab -> screenshot",
                 "Click the eye/View icon (viewConsentFormDetail()); the saved form report opens in a new tab; screenshot it",
                 "The consent/form report opens in a new tab and is captured",
-                ok ? ("Report: " + occ.lastViewConsentReportUrl) : "No report captured", ok ? "PASS" : "FAIL");
+                ok ? ("Report: " + occ.lastViewConsentReportUrl) : occ.consentViewProblem.isEmpty() ? "No report captured" : "FAILS because " + occ.consentViewProblem, ok ? "PASS" : "FAIL");
 
         occ.closeViewConsentPopup();
         addSummary("View Consent · Result", ok ? (patient + " -> " + occ.lastViewConsentReportUrl) : "Not confirmed");
@@ -274,9 +274,10 @@ public class OccupancyList extends DevHisBase {
         if (occ == null) return;
 
         boolean modal = occ.clickPrintBarcode();
+        String whyPrintBarcode = modal ? "" : occ.whyNotOpened("Print Barcode");
         step(page, "Print Barcode · Open popup", "Click 'Print Barcode' (printpatient())",
-                "The Barcode popup opens (MRN + Small Size + Save)", modal ? "Barcode popup opened" : "Popup did NOT open",
-                modal ? "PASS" : "FAIL");
+                "The Barcode popup opens (MRN + Small Size + Save)", modal ? "Barcode popup opened" : whyPrintBarcode.isEmpty() ? "Popup did NOT open" : whyPrintBarcode,
+                modal ? "PASS" : whyPrintBarcode.isEmpty() ? "FAIL" : "MANUAL");
         if (!modal) return;
 
         String sel = occ.selectBarcodeSmallSizeAndRead();
@@ -355,9 +356,10 @@ public class OccupancyList extends DevHisBase {
         if (occ == null) return;
 
         boolean modal = occ.clickCancelAdmission();
+        String whyCancelAdmission = modal ? "" : occ.whyNotOpened("Cancel Admission");
         step(page, "Cancel Admission · Open modal", "Click 'Cancel Admission' (CancelAdmission())",
-                "The 'Reason for Cancellation' modal opens", modal ? "Reason modal opened" : "Modal did NOT open",
-                modal ? "PASS" : "FAIL");
+                "The 'Reason for Cancellation' modal opens", modal ? "Reason modal opened" : whyCancelAdmission.isEmpty() ? "Modal did NOT open" : whyCancelAdmission,
+                modal ? "PASS" : whyCancelAdmission.isEmpty() ? "FAIL" : "MANUAL");
         if (!modal) return;
 
         String msg = occ.selectReasonSaveAndClose();
@@ -378,9 +380,10 @@ public class OccupancyList extends DevHisBase {
         String mrn = occ.getSelectedMrn();   // capture the patient so we can Revoke the SAME one after Close
 
         boolean modal = occ.clickCloseAdmission();
+        String whyCloseAdmission = modal ? "" : occ.whyNotOpened("Close Admission");
         step(page, "Close Admission · Open modal", "Click 'Close Admission' (OpenRevokeTypeModal('closeAdmission'))",
-                "The Close Admission modal opens (Remark field)", modal ? "Close modal opened" : "Modal did NOT open",
-                modal ? "PASS" : "FAIL");
+                "The Close Admission modal opens (Remark field)", modal ? "Close modal opened" : whyCloseAdmission.isEmpty() ? "Modal did NOT open" : whyCloseAdmission,
+                modal ? "PASS" : whyCloseAdmission.isEmpty() ? "FAIL" : "MANUAL");
         if (!modal) return;
 
         String toast = occ.revokeEnterRemarkAndSave();

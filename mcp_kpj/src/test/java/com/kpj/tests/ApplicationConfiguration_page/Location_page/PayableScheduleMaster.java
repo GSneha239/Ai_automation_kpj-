@@ -112,7 +112,7 @@ public class PayableScheduleMaster extends DevHisBase {
         boolean ok = false;
         StringBuilder tries = new StringBuilder();
         int deptFrom = psm.lastDepartmentIndex + 1;
-        for (int attempt = 0; attempt < 4 && !ok; attempt++) {
+        for (int attempt = 0; attempt < 8 && !ok; attempt++) {
             int held = psm.payScheduleId();
             if (held > 0) {
                 System.out.println("Submit: the form is holding schedule id " + held + " — Submit would UPDATE it; taking a fresh form");
@@ -124,7 +124,7 @@ public class PayableScheduleMaster extends DevHisBase {
                 tries.append(attempt == 0 ? "" : " | ").append(psm.lastDepartment).append('/').append(psm.lastPayable)
                         .append(" -> \"").append(toast).append('"');
                 if (ok) break;
-                if (!psm.lastToasts.toLowerCase().contains("already")) break;
+                if (!psm.lastToasts.toLowerCase().contains("already") && !tl.contains("overlap")) break;   // this payable already works in that time: take the next one
             }
             // fresh form, next department/payable
             if (!psm.clickBack()) break;

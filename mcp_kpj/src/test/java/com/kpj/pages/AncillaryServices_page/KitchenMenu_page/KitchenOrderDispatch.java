@@ -81,7 +81,7 @@ public class KitchenOrderDispatch extends BasePage {
     }
 
     public boolean reopen() {
-        page.evaluate("() => { location.hash = '#/PatientDashboard'; }");
+        page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/PatientDashboard'); }");
         try { page.waitForFunction("() => /PatientDashboard/i.test(location.href)", null, new Page.WaitForFunctionOptions().setTimeout(10000)); } catch (Exception ignore) { }
         page.waitForTimeout(1500);
         return navigateViaMenu();

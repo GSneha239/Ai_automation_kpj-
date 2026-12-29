@@ -29,6 +29,13 @@ public class HospitalLocation extends BasePage {
 
     // ---- navigation ---------------------------------------------------------
 
+    /** The hospital shown in the page header, e.g. "Welcome: Employee 1255:(KPJ KLANG)" gives KPJ KLANG. */
+    public String signedInLocation() {
+        Object r = page.evaluate("() => { const e=[...document.querySelectorAll('.content-header span,.main-header span')].find(x=>/^\\s*welcome/i.test(x.textContent||''));"
+                + " const m=e && /:\\s*\\(([^)]+)\\)\\s*$/.exec((e.textContent||'').trim()); return m? m[1].trim() : ''; }");
+        return r == null ? "" : r.toString();
+    }
+
     public boolean navigateViaMenu() {
         try { page.waitForFunction("() => [...document.querySelectorAll('a')].some(a=>/application\\s*config/i.test((a.textContent||'')) && a.offsetParent!==null)", null, new Page.WaitForFunctionOptions().setTimeout(15000)); } catch (Exception ignore) { }
         page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim(); const a=[...document.querySelectorAll('a')].find(x=>/application\\s*config/i.test(norm(x.textContent)) && x.offsetParent!==null); if(a) a.click(); }");

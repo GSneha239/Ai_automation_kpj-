@@ -236,7 +236,7 @@ public class PharmacyDashboard extends BasePage {
                 + " const inputs=[...s.querySelectorAll('input,select,textarea')].filter(vis);"
                 + " return { search: inputs.some(i=>/search|filter|find/i.test((i.placeholder||'')+' '+(i.getAttribute('ng-model')||'')+' '+(i.type||''))) || !!s.querySelector('.dataTables_filter'),"
                 + "  filter: inputs.some(i=>i.tagName==='SELECT') || !!s.querySelector('[ng-model*=filter i]'),"
-                + "  pagination: !!s.querySelector('.pagination,.dataTables_paginate,[uib-pagination],[pagination],.ui-grid-pager-panel'),"
+                + "  pagination: !!s.querySelector('.pagination,.dataTables_paginate,[ng-click^=goPage],[uib-pagination],[pagination],.ui-grid-pager-panel'),"
                 + "  controls: inputs.length }; }", w.id);
         return r instanceof Map ? (Map<String, Object>) r : new LinkedHashMap<>();
     }

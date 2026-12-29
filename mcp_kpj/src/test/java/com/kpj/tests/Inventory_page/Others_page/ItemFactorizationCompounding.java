@@ -88,6 +88,45 @@ public class ItemFactorizationCompounding extends DevHisBase {
         return true;
     }
 
+    /** The redesigned form: Store, Transaction Type, Template, Quantity to Produce, New Batch No, New Expiry Date, Send for Approval. */
+    private void compoundWithTemplate(com.kpj.pages.Inventory_page.Others_page.ItemFactorizationCompounding ic) {
+        String store = ic.choosePlanStore(STORE);
+        step("Select store", "Select the Store (" + STORE + ")", "The store is selected", ic.ok() ? "Selected \"" + store + "\"" : "Not selected: " + String.join("; ", ic.problems), ic.ok() ? "PASS" : "FAIL");
+        if (!ic.ok()) { addSummary("Result", "FAILED — store"); return; }
+
+        boolean type = ic.chooseCompounding();
+        step("Select Transaction Type", "Select Compounding", "Compounding is selected", type ? "Compounding selected" : String.join("; ", ic.problems), type ? "PASS" : "FAIL");
+        if (!type) { addSummary("Result", "FAILED — transaction type"); return; }
+
+        String template = ic.chooseTemplate(System.getProperty("compounding.template", ""));
+        step("Select Template", "Select a template whose ingredients are in stock", "The finished product and the ingredients are filled in",
+                template.isEmpty() ? "FAILS because " + String.join("; ", ic.problems) : "Template \"" + template + "\" — product " + ic.lastProduct + "; ingredients " + ic.lastIngredients, template.isEmpty() ? "FAIL" : "PASS");
+        if (template.isEmpty()) { addSummary("Result", "FAILED — no usable template"); return; }
+
+        String batch = "CP" + (System.currentTimeMillis() % 100000000L);
+        // The new batch may not outlive its ingredients: use the earliest ingredient expiry (or 6 months, when that is sooner).
+        java.time.format.DateTimeFormatter dmy = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+        java.time.LocalDate last = java.time.LocalDate.now().plusMonths(6);
+        java.util.regex.Matcher dates = java.util.regex.Pattern.compile("\\d{2}/\\d{2}/\\d{4}").matcher(ic.lastIngredients);
+        while (dates.find()) { java.time.LocalDate d = java.time.LocalDate.parse(dates.group(), dmy); if (d.isBefore(last)) last = d; }
+        String expiry = last.format(dmy);
+        String entered = ic.enterProduction(QTY1, batch, expiry);
+        step("Enter Quantity to Produce, New Batch No and New Expiry Date", "Enter quantity " + QTY1 + ", batch " + batch + " and expiry " + expiry, "The values are entered",
+                ic.ok() ? entered : "FAILS because " + String.join("; ", ic.problems), ic.ok() ? "PASS" : "FAIL");
+        if (!ic.ok()) { addSummary("Result", "FAILED — production details"); return; }
+
+        String said = ic.sendForApproval();
+        boolean ok = ic.ok() && said.toLowerCase().contains("sent for approval") || ic.ok() && !said.isEmpty() && said.toLowerCase().matches(".*(success|sent|submitted|saved|created).*") && !said.toLowerCase().matches(".*(error|fail|please|mandatory|must be|not ).*");
+        step("Click Send for Approval", "Click Send for Approval" + (ic.lastDialog.isEmpty() ? "" : " and answer the confirmation"), "The compounding is sent for approval", ic.lastDialog.isEmpty() ? "Clicked" : "Confirmation: \"" + ic.lastDialog + "\"", ic.ok() ? "PASS" : "FAIL");
+        step("Verify success toast message", "Read the message shown after Send for Approval", "A success message appears",
+                ok ? "\"" + said + "\"" : said.isEmpty() ? "FAILS because no message appeared" : "FAILS because the screen answered \"" + said + "\"", ok ? "PASS" : "FAIL");
+        addSummary("Store", store);
+        addSummary("Template", template);
+        addSummary("Finished product", ic.lastProduct + " — " + entered);
+        addSummary("Ingredients", ic.lastIngredients);
+        addSummary("Result", said.isEmpty() ? "Not confirmed" : said);
+    }
+
     @Override
     protected void body() {
         meta("Inventory - Others - Item Factorization Compounding", "Inventory > Others > Item Factorization Compounding",
@@ -107,6 +146,8 @@ public class ItemFactorizationCompounding extends DevHisBase {
         boolean opened = ic.clickNew();
         step("Click New", "Click New", "The Item Factorization Compounding form opens", opened ? "Form opened (" + page.url() + ")" : "Problem — " + ic.problems, opened ? "PASS" : "FAIL");
         if (!opened) { addSummary("Result", "FAILED — New: " + ic.problems); return; }
+
+        if (ic.newForm()) { compoundWithTemplate(ic); return; }
 
         String store = ic.selectStore(STORE);
         boolean storeOk = !store.isEmpty() && ic.ok();

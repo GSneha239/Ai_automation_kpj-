@@ -187,7 +187,7 @@ public class PharmacyDashboardTest extends DevHisBase {
             int ui = dataRows(w, dash.headers(w).size()).size();
             int scope = dash.scopeData(w, "itemcode").size();
             if (api == null) { mismatch.add(w.title + ": no Fetch response captured for ExecFlag " + w.execFlag); continue; }
-            if (api != ui || api != scope) mismatch.add(w.title + ": API " + api + " / scope " + scope + " / table " + ui);
+            if (api != scope || ui != Math.min(api, PAGE_ROWS)) mismatch.add(w.title + ": API " + api + " / scope " + scope + " / table " + ui);
         }
         boolean ok = apiOk && apiCounts.size() >= Widget.values().length && mismatch.isEmpty();
         step("A5 Inspect the dashboard API responses", "Observe POST " + PharmacyDashboard.API_FETCH + " (one per ExecFlag) and compare with the tables",
@@ -437,10 +437,19 @@ public class PharmacyDashboardTest extends DevHisBase {
     // E. Near Expiry Items
     // =================================================================================================================
 
+    /** The lists show at most this many rows per page (since December 2026). */
+    private static final int PAGE_ROWS = 50;
+
+    /** The screen shows Expiry Date before Store (since December 2026); the checks below read Store at 3 and Expiry Date at 4. */
+    private static List<List<String>> storeBeforeExpiry(List<List<String>> rows) {
+        rows.forEach(r -> { if (r.size() > 4) java.util.Collections.swap(r, 3, 4); });
+        return rows;
+    }
+
     private void nearExpiry() {
         Widget w = Widget.NEAR_EXPIRY;
-        List<String> expected = List.of("Item Code", "Item Name", "Batch Code", "Store", "Expiry Date", "Today's Available Stock");
-        List<List<String>> rows = structure(w, expected, "E1");
+        List<String> expected = List.of("Item Code", "Item Name", "Batch Code", "Expiry Date", "Store", "Today's Available Stock");
+        List<List<String>> rows = storeBeforeExpiry(structure(w, expected, "E1"));
         int months = dash.nearExpiryMonths();
         Matcher m = Pattern.compile("(\\d+)\\s*Month").matcher(dash.title(w));
         int titleMonths = m.find() ? Integer.parseInt(m.group(1)) : -1;
@@ -488,8 +497,8 @@ public class PharmacyDashboardTest extends DevHisBase {
 
     private void expiredItems() {
         Widget w = Widget.EXPIRED_ITEMS;
-        List<String> expected = List.of("Item Code", "Item Name", "Batch Code", "Store", "Expiry Date", "Today's Available Stock");
-        List<List<String>> rows = structure(w, expected, "F1");
+        List<String> expected = List.of("Item Code", "Item Name", "Batch Code", "Expiry Date", "Store", "Today's Available Stock");
+        List<List<String>> rows = storeBeforeExpiry(structure(w, expected, "F1"));
         if (rows.isEmpty()) { skipRest(w, "F2-F3"); return; }
 
         // F2 expiry before today
@@ -852,7 +861,7 @@ public class PharmacyDashboardTest extends DevHisBase {
 
     private void attachMonitors() {
         page.onConsoleMessage(m -> {
-            if (!"error".equals(m.type())) return;
+            if (!"error".equals(m.type()) || String.valueOf(m.location()).contains("favicon.ico")) return;
             String where = "";
             try { where = m.location(); } catch (Exception ignore) { }
             consoleErrors.add(route() + " " + trim(m.text(), 200) + (where == null || where.isBlank() ? "" : " @ " + trim(path(where), 120)));

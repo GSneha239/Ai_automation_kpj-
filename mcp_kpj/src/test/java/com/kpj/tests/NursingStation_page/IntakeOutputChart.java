@@ -27,7 +27,7 @@ import com.kpj.pages.LoginPage;
 public class IntakeOutputChart extends DevHisBase {
 
     /** Used when {@code -Dmrn=} is not supplied. Override per environment. */
-    public static final String DEFAULT_MRN = "100000956";
+    public static final String DEFAULT_MRN = "1100339283";
 
     /** DevHIS only builds the nav menu for an outpatient counter. Override with {@code -Dcounter=}. */
     public static final String COUNTER_FOR_MENU = "OPD-B-01";
@@ -38,7 +38,7 @@ public class IntakeOutputChart extends DevHisBase {
     // Oral/Ng, IV/SC, Intake Others, Total Intake, Oral Fluids, Oral Solids/Diet, ...; Output side: Urine, Vomit,
     // Tube, Bowel, Total Output, ...) — removed rather than guessed at, since nothing on the chart resembles it.
     private static final java.util.List<String> REMAINING_ROWS = java.util.List.of(
-            "Intake Others", "Oral Fluid Intake", "Total Intake",
+            "Intake Others", "Oral Fluids", "Total Intake",
             "Urine", "Vomit", "Bowel", "Tube");
 
     public IntakeOutputChart() { super("NursingStation_IntakeOutputChart"); }

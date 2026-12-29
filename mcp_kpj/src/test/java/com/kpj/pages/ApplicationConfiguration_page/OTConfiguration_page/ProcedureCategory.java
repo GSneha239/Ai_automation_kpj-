@@ -82,7 +82,7 @@ public class ProcedureCategory extends BasePage {
         }
         if (!onScreen() && !lastRoute.isEmpty()) {
             String hash = lastRoute.startsWith("#") ? lastRoute : "#" + lastRoute;
-            try { page.evaluate("(h) => { window.location.hash = h; }", hash.substring(1)); }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", hash.substring(1)); }
             catch (Exception ignore) { }
             waitForAngular(3000);
             if (!onScreen()) {
@@ -214,6 +214,7 @@ public class ProcedureCategory extends BasePage {
         }
         page.evaluate("() => { const e=document.getElementById('__pcgAdd'); if(e) e.removeAttribute('id'); }");
         waitForAngular(1500);
+        for (int i = 0; i < 40 && !formOpen(); i++) page.waitForTimeout(500);   // a busy server can take several seconds to draw the form
         lastAdd = formOpen() ? "The form needed Add; it is now open." : "Add did not open a form.";
         return lastAdd;
     }
@@ -534,7 +535,7 @@ public class ProcedureCategory extends BasePage {
                 if (unfiltered != null && !unfiltered.toString().contains("FOUND:")
                         && lastRoute != null && !lastRoute.isEmpty()) {
                     String hash = lastRoute.startsWith("#") ? lastRoute.substring(1) : lastRoute;
-                    try { page.evaluate("(h) => { window.location.hash = h; }", hash); }
+                    try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", hash); }
                     catch (Exception ignore) { }
                     waitForAngular(4000);
                     Object reloaded = page.evaluate("(a) => {" + JS

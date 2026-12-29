@@ -79,7 +79,7 @@ public class PostcoordinationValueSetMaster extends BasePage {
                 // OWN "PostcoordinationValueSetMaster" (Receivable Master) instead of this Nursing submenu's own link.
                 Object href = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
                         + " const links=[...document.querySelectorAll('a[href]')];"
-                        + " const a = links.find(x=>/^\\s*postcoordination\\s*value\\s*set\\s*master\\s*$/i.test(norm(x.textContent)) && x.offsetParent!==null);"
+                        + " const a = links.find(x=>/^\\s*postcoordination\\s*value\\s*sets?\\s*master\\s*$/i.test(norm(x.textContent)) && x.offsetParent!==null);"
                         + " if(!a) return ''; a.id='__pvMenu'; return a.getAttribute('href')||'link'; }");
                 if (href == null || href.toString().isEmpty()) {
                     Object dbg = page.evaluate("() => [...document.querySelectorAll('a[href]')].filter(x=>x.offsetParent!==null).map(x=>'\"'+(x.textContent||'').replace(/\\s+/g,' ').trim()+'\" -> '+x.getAttribute('href')).join(' | ')");
@@ -104,7 +104,7 @@ public class PostcoordinationValueSetMaster extends BasePage {
         if (!onScreen()) {
             String route = menuHref.isEmpty() ? ROUTE : menuHref;
             System.out.println("PostcoordinationValueSetMaster.nav: direct route " + route);
-            try { page.evaluate("(h) => { window.location.hash = h.replace(/^#/,''); }", route); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", route); } catch (Exception ignore) { }
             waitForAngular(2500);
         }
         return onScreen();

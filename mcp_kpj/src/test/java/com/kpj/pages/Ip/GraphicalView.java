@@ -81,7 +81,7 @@ public class GraphicalView extends BasePage {
             } else System.out.println("GraphicalView.navigateTo: Graphical View link not found in the menu (attempt " + (attempt + 1) + ")");
         }
         if (!page.url().toLowerCase().contains("graphicalview")) {
-            page.evaluate("() => { window.location.hash = '#/GraphicalView'; }");   // last resort
+            page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/GraphicalView'); }");   // last resort
             waitForAngular(1500);
         }
 

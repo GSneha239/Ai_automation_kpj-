@@ -100,7 +100,7 @@ public class TrackingListCreditAdmin extends BasePage {
                 writeCalls.add(grab(body, "ExecFlag") + " " + trim(body, 160) + " -> " + r.status());
             }
         });
-        page.onConsoleMessage(m -> { if ("error".equalsIgnoreCase(m.type())) consoleErrors.add(trim(m.text(), 200)); });
+        page.onConsoleMessage(m -> { if ("error".equalsIgnoreCase(m.type()) && !String.valueOf(m.location()).contains("favicon.ico")) consoleErrors.add(trim(m.text(), 200)); });
         page.onPageError(err -> consoleErrors.add("Uncaught: " + trim(String.valueOf(err), 200)));
     }
 
@@ -114,6 +114,8 @@ public class TrackingListCreditAdmin extends BasePage {
         public boolean sent() { return status > 0; }
         public String execFlag() { return grab(request, "ExecFlag"); }
         public String resultStatus() { return grab(body, "ResultStatus"); }
+        /** The server answers a save with 1 and, since 12-2026, the updates with 2 and higher; 0 and below is a refusal. */
+        public boolean accepted() { return resultStatus().matches("[1-9]\\d*"); }
         public String responseId() { return grab(body, "ResponseId"); }
         @Override public String toString() {
             return (status == 0 ? "no write sent" : execFlag() + " " + trim(request, 140) + " -> HTTP " + status + " ResultStatus " + resultStatus()
@@ -234,8 +236,12 @@ public class TrackingListCreditAdmin extends BasePage {
         try {
             Locator sel = page.locator(css).first();
             if (label == null || label.isEmpty()) sel.selectOption(new SelectOption().setIndex(0), new Locator.SelectOptionOptions().setForce(true).setTimeout(8000));
-            else sel.selectOption(new SelectOption().setLabel(label), new Locator.SelectOptionOptions().setForce(true).setTimeout(8000));
-            page.evaluate("(c) => { const e=document.querySelector(c); if(window.jQuery && e) { try { jQuery(e).trigger('change.select2'); } catch(x) {} } }", css);
+            else {
+                Object at = sel.evaluate("(e, l) => [...e.options].findIndex(o=>(o.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase()===l.toLowerCase())", label);
+                if (!(at instanceof Number) || ((Number) at).intValue() < 0) { lastProblem = "\"" + label + "\" is not offered"; return selectedText(css); }
+                sel.selectOption(new SelectOption().setIndex(((Number) at).intValue()), new Locator.SelectOptionOptions().setForce(true).setTimeout(8000));
+            }
+            page.evaluate("(c) => { const e=document.querySelector(c); if(window.jQuery && e) { try { jQuery(e).trigger('change'); } catch(x) {} } }", css);
             waitForAngular(600);
         } catch (Exception e) { lastProblem = "the filter " + ngModel + " could not be set to \"" + label + "\": " + first(e); }
         return selectedText(css);
@@ -298,6 +304,7 @@ public class TrackingListCreditAdmin extends BasePage {
             box.click();
             box.fill("");
             box.pressSequentially(mrn, new Locator.PressSequentiallyOptions().setDelay(30));
+            widenVisitDate();
             page.locator("button[ng-click^='SearchPatient(0)']:visible").first().click(new Locator.ClickOptions().setTimeout(6000));
             Locator pick = page.locator("button[ng-click^='SetSearchPatient']:visible");
             try { pick.first().waitFor(new Locator.WaitForOptions().setTimeout(20000)); } catch (Exception e) { lastProblem = "the popup found no patient"; }
@@ -446,9 +453,17 @@ public class TrackingListCreditAdmin extends BasePage {
      */
     public int openRowPopup(String billNo, String title, String id) {
         if (!tick(LIST_TICK, billNo)) return 0;
+        int missed = 0;
         for (int click = 1; click <= 3; click++) {
-            try { row(LIST_TICK, billNo).locator("button[title='" + title + "']").first().click(new Locator.ClickOptions().setTimeout(6000)); }
-            catch (Exception e) { lastProblem = "the " + title + " button could not be clicked: " + first(e); return 0; }
+            try { row(LIST_TICK, billNo).locator("button[title='" + title + "'], button[data-original-title='" + title + "'], button[data-target='#" + id + "']").first().click(new Locator.ClickOptions().setTimeout(6000)); }
+            catch (Exception e) {                  // the list is refreshed after a save and drops the tick: select the bill again; this was no click on the button
+                lastProblem = "the " + title + " button could not be clicked: " + first(e);
+                if (++missed > 2) return 0;
+                waitForAngular(1500);
+                if (!tick(LIST_TICK, billNo)) return 0;
+                click--;
+                continue;
+            }
             for (int i = 0; i < 25 && !modalOpen(id); i++) page.waitForTimeout(100);
             if (modalOpen(id)) { waitForAngular(1200); return click; }
         }

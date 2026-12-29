@@ -27,7 +27,7 @@ import com.kpj.pages.LoginPage;
 public class PostMortem extends DevHisBase {
 
     /** Used when {@code -Dmrn=} is not supplied and the list yields nothing. */
-    public static final String DEFAULT_MRN = "100000956";
+    public static final String DEFAULT_MRN = "1100339278";
 
     /** DevHIS only builds the nav menu for an outpatient counter. Override with {@code -Dcounter=}. */
     public static final String COUNTER_FOR_MENU = "OPD-B-01";

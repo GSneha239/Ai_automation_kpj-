@@ -91,7 +91,7 @@ public class LabResultEntry extends BasePage {
             waitForAngular(4000);
         }
         if (!onScreen()) {
-            try { page.evaluate("() => { window.location.hash = '/LabResultEntry'; }"); }
+            try { page.evaluate("() => { { const l = document.createElement('a'); l.href = '#' + String('/LabResultEntry').replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }"); }
             catch (Exception ignore) { }
             waitForAngular(5000);
         }

@@ -112,7 +112,7 @@ public class AccountingDataTest extends DevHisBase {
                 actual = r[1];
             } catch (Throwable e) {
                 status = "FAIL";
-                actual = "The test could not finish this check on the screen";
+                actual = "The test could not finish this check on the screen"; System.out.println(name + " - stopped: " + String.valueOf(e.getMessage()).replaceAll("\\s+", " ").replaceAll("^.*Call log:", "").replaceAll("^(.{0,700}).*$", "$1") + " | page " + page.url());
             }
         }
         if ("FAIL".equals(status)) defects.add(name + ": " + actual);

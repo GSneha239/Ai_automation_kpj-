@@ -61,7 +61,7 @@ public class BloodBagComponentExtractionPage extends ReadOnlyScreen {
     public static final String FROM_DATE = "input[ng-model='NewBloodbagcomponent.fromdate']";
     public static final String TO_DATE = "input[ng-model='NewBloodbagcomponent.todate']";
     public static final String LIST_BAG = "input[ng-model='NewBloodbagcomponent.bloodbagno']";
-    public static final String LIST_SEARCH = "button[ng-click='SearchBloodBagComponent()']";
+    public static final String LIST_SEARCH = "button[ng-click^='SearchBloodBagComponent(']";
     public static final String ADD_LINK = "a[href='#add-BloodBagComponentExtraction']";
     public static final String PAGE_SIZE = "grid.options.paginationPageSize";
     public static final String EDIT_BUTTON = "[ui-grid='gridOptions'] button#editBtn";
@@ -208,7 +208,13 @@ public class BloodBagComponentExtractionPage extends ReadOnlyScreen {
         dismissDatePicker();
         clearCaptured();
         ListSearch out = new ListSearch();
-        Response r = waitForFetch(() -> page.locator(LIST_ROOT + " " + LIST_SEARCH).first().click(), 15_000);
+        Response r = null;
+        try {
+            // only the answer to THIS search counts: the screen's own first load asks the same address with other dates
+            r = page.waitForResponse(x -> x.url().toLowerCase().contains(FETCH_API.toLowerCase())
+                            && (from == null || String.valueOf(x.request().postData()).contains("\"fromdate\":\"" + from + "\"")),
+                    new Page.WaitForResponseOptions().setTimeout(15_000), () -> page.locator(LIST_ROOT + " " + LIST_SEARCH).first().click());
+        } catch (Exception e) { System.out.println("searchList: no search request - " + trim(String.valueOf(e.getMessage()), 160)); }
         if (r != null) out.status = r.status();
         waitForAlert(r == null ? 1500 : 300);
         waitForAngular(700);

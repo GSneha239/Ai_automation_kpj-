@@ -96,8 +96,31 @@ public class UserPage extends BasePage {
                 || onAddForm();
     }
 
-    /** Real-click <b>Add</b> → {@code #/Add-UserDetailsModified}. */
+    /**
+     * Real-click <b>Add</b> → {@code #/Add-UserDetailsModified}. After a save the success message lies over the Add
+     * button and stays there while the mouse is on it: it is closed with its own x first, as a user would do.
+     */
     public boolean clickAdd() {
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            closeMessages();
+            if (clickAddOnce()) return true;
+            System.out.println("UserPage.clickAdd: the form did not open (attempt " + attempt + ")");
+            waitForAngular(2500);
+        }
+        return onAddForm();
+    }
+
+    /** Close every message on screen with its own x and move the mouse off the corner where messages appear. */
+    private void closeMessages() {
+        page.evaluate("() => { [...document.querySelectorAll('#toast-container .toast')].forEach(t => { const x=t.querySelector('.toast-close-button'); (x||t).click(); }); }");
+        page.mouse().move(400, 600);
+        try {
+            page.waitForFunction("() => ![...document.querySelectorAll('#toast-container .toast')].some(t => t.offsetParent !== null)",
+                    null, new Page.WaitForFunctionOptions().setTimeout(6000));
+        } catch (Exception ignore) { }
+    }
+
+    private boolean clickAddOnce() {
         boolean tagged = false;
         for (int i = 0; i < 25 && !tagged; i++) {
             tagged = Boolean.TRUE.equals(page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"

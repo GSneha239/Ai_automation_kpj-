@@ -60,6 +60,12 @@ public class ImageTag extends DevHisBase {
                         : "Problem — " + it.problems, !form.isEmpty() ? "PASS" : "FAIL");
         if (form.isEmpty()) { addSummary("Result", "FAILED — form name: " + it.problems); return; }
         if (rows == null) rows = List.of();
+        if (it.codeSwitchedOff()) {
+            step("Enter code, description and Submit", "Enter a new Code and Description; click Submit", "The record is saved",
+                    "The Code and Description boxes and Submit are switched off for \"" + form + "\", so a new record cannot be added. The login needs the right to add to this master.", "MANUAL");
+            addSummary("Result", "NOT SAVED - the login has no right to add to " + form);
+            return;
+        }
 
         String toast = "";
         boolean ok = false;

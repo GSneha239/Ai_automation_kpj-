@@ -92,15 +92,13 @@ public class SurgeryNotesMaster extends DevHisBase {
                 entered ? "PASS" : "FAIL");
 
         // 4) Pre / Intra / Post
-        String noteType = snm.tickNoteType();
-        boolean noteTypeOk = snm.noteTypeTicked();
-        step(page, "Tick Pre, Intra or Post", "Tick the Pre, Intra or Post checkbox",
-                "The checkbox is ticked",
+        String noteType = snm.selectNoteType();
+        boolean noteTypeOk = snm.noteTypeSelected();
+        step(page, "Select note type", "Select Pre, Intra or Post",
+                "The note type is selected",
                 (noteTypeOk
-                    ? "PASSES because the box was CLICKED and both the control and its model read back "
-                      + "as set: " + noteType + ". Assigning checked by hand would leave the model "
-                      + "untouched — the tick would show on screen while the record saved without it."
-                    : "FAILS because the checkbox did not take: " + noteType),
+                    ? "PASSES because the choice is held by the form: " + noteType
+                    : "FAILS because no note type could be selected: " + noteType),
                 noteTypeOk ? "PASS" : "FAIL");
 
         // 5) Remark

@@ -236,7 +236,7 @@ public abstract class InventoryReadOnlyCases extends DevHisBase {
             if (!q.url().contains("/api/")) return;
             api.add(new ApiCall(q.method(), path(q.url()), flagOf(q.postData()), 0, t == null ? -1 : System.currentTimeMillis() - t, route(page.url()), String.valueOf(q.failure())));
         });
-        page.onConsoleMessage(m -> { if ("error".equals(m.type())) consoleErrors.add("[" + route(page.url()) + "] " + oneLine(m.text(), 300)); });
+        page.onConsoleMessage(m -> { if ("error".equals(m.type()) && !String.valueOf(m.location()).contains("favicon.ico")) consoleErrors.add("[" + route(page.url()) + "] " + oneLine(m.text(), 300)); });
         page.onPageError(e -> pageErrors.add("[" + route(page.url()) + "] " + oneLine(e, 300)));
         page.onDownload(d -> { downloads.add(d.suggestedFilename()); try { d.cancel(); } catch (Exception ignore) { } });
         page.onDialog(d -> { nativeDialogs.add(d.type() + ": " + d.message()); try { d.dismiss(); } catch (Exception ignore) { } });

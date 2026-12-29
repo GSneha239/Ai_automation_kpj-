@@ -276,50 +276,31 @@ public class ItemFactorizationTemplate extends BasePage {
     }
 
     /**
-     * Search Item Name and pick the first match. The directive's own {@code .data(query)} call fails server-side
-     * (see class Javadoc), so this instead: (1) hooks {@code XMLHttpRequest} briefly to capture the exact URL and
-     * body the directive's own {@code .data(query)} attempts — reusing whatever {@code StoreID} etc. the app
-     * itself resolved; (2) patches only the two broken query params ({@code PsychotropicDrug=undefined} →
-     * {@code false}, {@code requesttype=undefined} → {@code 0}); (3) replays that corrected request directly; and
-     * (4) feeds the first real item back through the directive's own {@code itemSelected()} callback — exactly
-     * what a real click on a suggestion would do. Records the real error in {@link #itemNameError} if even the
-     * corrected request fails (a genuinely different problem from the known one).
+     * Type in Item Name like a user and select the first suggestion; returns its text, "" when nothing is suggested
+     * (the reason is in {@link #itemNameError}). No request is changed on the way: checked live 2026-12-29, the form
+     * always searches store number 0, also after a store was chosen on the list, so no item is ever suggested.
      */
     public String pickItemName(String query) {
-        Object r = page.evaluate("(a) => { const n=document.querySelector(\"[ng-model='ItemFactorization.ItemName']\"); if(!n) return {err:'field not found'};"
-                + " const A=window.angular; const s=A.element(n).scope(); const o=s.AutoCompleteOptionsForItemName; if(!o) return {err:'no autocomplete object'};"
-                + " if(a.sid && s.ItemFactorization) s.ItemFactorization.StoreID=a.sid;"
-                + " const OrigXHR=window.XMLHttpRequest; let capturedUrl=null, capturedBody=null;"
-                + " function Wrapped(){ const x=new OrigXHR(); const oo=x.open, os=x.send;"
-                + "   x.open=function(m,u){ capturedUrl=u; return oo.apply(x,arguments); };"
-                + "   x.send=function(b){ capturedBody=b; return os.apply(x,arguments); }; return x; }"
-                + " window.XMLHttpRequest=Wrapped;"
-                + " return o.data(a.q).catch(()=>null).then(async () => {"
-                + "   window.XMLHttpRequest=OrigXHR;"
-                + "   if(!capturedUrl) return {err:'could not capture the app\\'s own request'};"
-                + "   const fixedUrl=capturedUrl.replace(/PsychotropicDrug=undefined/i,'PsychotropicDrug=false').replace(/requesttype=undefined/i,'requesttype=0');"
-                + "   let resp; try { resp=await fetch(fixedUrl, {method:'POST', credentials:'include', headers:{'Content-Type':'application/json;charset=utf-8'}, body:capturedBody}); }"
-                + "   catch(e){ return {err:'replayed request threw: '+e.message}; }"
-                + "   if(!resp.ok){ const t=await resp.text().catch(()=>''); return {err:'replayed request still failed: HTTP '+resp.status+' '+t.slice(0,200)}; }"
-                + "   const items=await resp.json(); const item=(items||[])[0]; if(!item) return {err:'', empty:true, url:fixedUrl};"
-                + "   o.itemSelected({item}); try{s.$apply&&s.$apply();}catch(e){}"
-                + "   return {name:item.ItemName||'', code:item.ItemCode||''};"
-                + " }); }", java.util.Map.of("q", query, "sid", lastStoreId));
-        @SuppressWarnings("unchecked") java.util.Map<String, Object> m = (java.util.Map<String, Object>) r;
-        if (m == null) return "";
-        Object err = m.get("err");
-        if (err != null && !err.toString().isEmpty()) { itemNameError = err.toString(); return ""; }
-        if (Boolean.TRUE.equals(m.get("empty"))) {
-            // The search is made for ONE store. Seen 2026-10-29 (build v2026.10.29.342): the New form has no Store control and does not take the
-            // Store chosen on the list, so the app's own request carries StoreID=0 — nothing can match, and Submit later says "Please Select Store!".
-            java.util.regex.Matcher sm = java.util.regex.Pattern.compile("StoreID=(\\d+)", java.util.regex.Pattern.CASE_INSENSITIVE)
-                    .matcher(String.valueOf(m.getOrDefault("url", "")));
-            String storeId = sm.find() ? sm.group(1) : "?";
-            itemNameError = "no items matched \"" + query + "\" — the app's own request carried StoreID=" + storeId
-                    + ("0".equals(storeId) ? " (the New form has no Store control and does not take the Store chosen on the list, so no store is in force)" : "");
+        itemNameError = "";
+        com.microsoft.playwright.Locator box = page.locator("[ng-model='ItemFactorization.ItemName']").first();
+        String url = "";
+        try {
+            box.fill("");
+            com.microsoft.playwright.Response resp = page.waitForResponse(x -> x.url().contains("fetchItemByStore"),
+                    new Page.WaitForResponseOptions().setTimeout(15000),
+                    () -> box.type(query, new com.microsoft.playwright.Locator.TypeOptions().setDelay(120)));
+            url = resp.url();
+        } catch (Exception e) { itemNameError = "typing \"" + query + "\" started no item search"; return ""; }
+        waitForAngular(1500);
+        com.microsoft.playwright.Locator first = page.locator(".auto-complete-item:visible").first();
+        if (first.count() == 0) {
+            itemNameError = "no item is suggested for \"" + query + "\"."
+                    + (url.matches("(?i).*StoreID=0(&.*)?") ? " This form has no Store box and does not use the store chosen on the list, so the search looks in no store at all" : "");
             return "";
         }
-        String name = String.valueOf(m.getOrDefault("name", ""));
+        String name = first.innerText().replaceAll("\\s+", " ").trim();
+        first.click();
+        waitForAngular(800);
         lastItemName = name;
         return name;
     }

@@ -57,7 +57,7 @@ public class IpdBill extends BasePage {
             waitForAngular(2000);
         }
         if (!page.url().toLowerCase().contains("ipdbill")) {
-            try { page.evaluate("() => { window.location.hash = '#/IPDBill'; }"); } catch (Exception ignore) { }
+            try { page.evaluate("() => { { const l = document.createElement('a'); l.href = '#' + String('#/IPDBill').replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }"); } catch (Exception ignore) { }
             waitForAngular(2000);
         }
         try {

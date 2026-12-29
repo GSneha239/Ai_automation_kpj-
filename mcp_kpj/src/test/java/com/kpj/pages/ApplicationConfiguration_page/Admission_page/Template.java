@@ -86,7 +86,7 @@ public class Template extends BasePage {
         }
         if (!onScreen() && !ROUTE.isEmpty()) {
             System.out.println("Template.nav: direct route " + ROUTE);
-            try { page.evaluate("(h) => { window.location.hash = h; }", ROUTE); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", ROUTE); } catch (Exception ignore) { }
             waitForAngular(1600);
         }
         return true;
@@ -159,13 +159,31 @@ public class Template extends BasePage {
 
     /** Enter <b>text</b> into the template body — a CKEditor / textAngular / contenteditable / textarea. Returns where it went. */
     public String enterText() {
+        // The editor is built only after Text Template is selected; text set before it is on screen is lost.
+        try {
+            page.waitForFunction("() => window.CKEDITOR && Object.values(CKEDITOR.instances||{}).some(e=>e.status==='ready' && e.container && e.container.$ && e.container.$.offsetParent!==null)",
+                    null, new Page.WaitForFunctionOptions().setTimeout(15000));
+        } catch (Exception ignore) { System.out.println("enterText: the text editor did not come up within 15s"); }
         Object r = page.evaluate("() => { const txt='<p>Automated template text.</p>'; const plain='Automated template text.';"
                 + " if(window.CKEDITOR){ const insts=Object.values(CKEDITOR.instances||{}); const inst=insts.find(e=>{ try{ return e.container&&e.container.$&&e.container.$.offsetParent!==null; }catch(x){return false;} })||insts[0]; if(inst){ try{ inst.setData(txt); return 'CKEDITOR'; }catch(x){} } }"
                 + " const ce=[...document.querySelectorAll('div[contenteditable=true],.ta-bind,.ta-root [contenteditable=true]')].find(e=>e.offsetParent!==null); if(ce){ ce.innerHTML=txt; ce.dispatchEvent(new Event('input',{bubbles:true})); ce.dispatchEvent(new Event('keyup',{bubbles:true})); return 'contenteditable'; }"
                 + " const ta=[...document.querySelectorAll('textarea')].find(e=>e.offsetParent!==null && !/remark|description|filter/i.test((e.getAttribute('ng-model')||'')+(e.getAttribute('placeholder')||''))); if(ta){ const c=angular.element(ta).controller('ngModel'); ta.value=plain; if(c){c.$setViewValue(plain);c.$render();} ta.dispatchEvent(new Event('input',{bubbles:true})); ta.dispatchEvent(new Event('change',{bubbles:true})); return 'textarea['+(ta.getAttribute('ng-model')||'')+']'; }"
                 + " return '(no text field)'; }");
+        // The screen copies the editor's text into the record only on the editor's own "pasteState" event, so raise it
+        // and check that the record really holds the text before Submit.
+        String where = r == null ? "" : r.toString();
+        if (where.startsWith("CKEDITOR")) {
+            boolean held = false;
+            for (int i = 0; i < 8 && !held; i++) {
+                waitForAngular(500);
+                held = Boolean.TRUE.equals(page.evaluate("() => { const i=Object.values(CKEDITOR.instances).find(e=>e.container&&e.container.$&&e.container.$.offsetParent!==null); if(!i) return false;"
+                        + " if(!i.getData()) i.setData('<p>Automated template text.</p>'); else i.fire('pasteState');"
+                        + " const t=document.querySelector(\"textarea[ng-model='discharge1.textdata']\"); const c=t && window.angular.element(t).controller('ngModel'); return !!(c && c.$modelValue && i.getData()); }"));
+            }
+            if (!held) return "(the text did not stay in the editor)";
+        }
         waitForAngular(400);
-        return r == null ? "" : r.toString();
+        return where;
     }
 
     /** Click <b>Submit</b> and return the toast (success or a server error). */

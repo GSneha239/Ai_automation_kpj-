@@ -58,7 +58,7 @@ public class OpdBill extends BasePage {
             waitForAngular(2000);
         }
         if (!page.url().toLowerCase().contains("opdbill")) {
-            try { page.evaluate("() => { window.location.hash = '#/OPDBill'; }"); } catch (Exception ignore) { }
+            try { page.evaluate("() => { { const l = document.createElement('a'); l.href = '#' + String('#/OPDBill').replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }"); } catch (Exception ignore) { }
             waitForAngular(2000);
         }
         try {

@@ -50,8 +50,21 @@ public class InventoryDashboard extends ReadOnlyScreen {
     public String pickStore(String text) { return pickOption("InvDashboardList.storeid", text); }
 
     public void setDates(String from, String to) {
-        setNgInput("InvDashboardList.FromDate", from);
-        setNgInput("InvDashboardList.ToDate", to);
+        typeDate("InvDashboardList.FromDate", from);
+        typeDate("InvDashboardList.ToDate", to);
+    }
+
+    /** Type a date the way a user does: the screen itself decides what to do with it (setting it from code made the page correct it silently). */
+    private void typeDate(String ngModel, String value) {
+        try {
+            com.microsoft.playwright.Locator box = page.locator("input[ng-model='" + ngModel + "']").first();
+            box.click();
+            box.press("Control+A");
+            box.pressSequentially(value);
+            box.press("Tab");
+        } catch (Exception e) { setNgInput(ngModel, value); }
+        dismissDatePicker();
+        if (!value.equals(inputValue(ngModel))) setNgInput(ngModel, value);
     }
 
     /** Click Search and wait for the counters API; returns its status (0 = no request). */

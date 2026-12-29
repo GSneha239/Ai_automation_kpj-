@@ -267,17 +267,20 @@ public class DoctorDashboard extends BasePage {
     }
 
     /** Select the From Date (one month before the To Date) and the To Date (today) in the calendars. */
-    public String setOneMonthRange() {
+    public String setOneYearRange() {
         LocalDate to;
         try { to = LocalDate.parse(readDate("queue.todate"), DMY); } catch (Exception e) { to = LocalDate.now(); }
-        LocalDate from = to.minusMonths(1);
+        LocalDate from = to.minusYears(1);
         String e1 = pickDate("queue.fromdate", from);
         if (!e1.isEmpty()) return "(From Date: " + e1 + ")";
         String e2 = pickDate("queue.todate", to);
         if (!e2.isEmpty()) return "(To Date: " + e2 + ")";
         lastFrom = readDate("queue.fromdate");
         lastTo = readDate("queue.todate");
-        return "From Date " + lastFrom + " and To Date " + lastTo + " (1 month)";
+        // the screen opens on one department, which hides the visits of all others
+        page.evaluate("() => { const d=document.querySelector(\"select[ng-model='queue.departmentid']\"); if(!d || !d.value) return; d.selectedIndex=0; d.dispatchEvent(new Event('change',{bubbles:true})); if(window.jQuery) jQuery(d).trigger('change'); }");
+        waitForAngular(800);
+        return "From Date " + lastFrom + " and To Date " + lastTo + " (1 year), all departments";
     }
 
     // ---- search + grid -----------------------------------------------------
@@ -733,7 +736,7 @@ public class DoctorDashboard extends BasePage {
     public String[] formTabFacts(Page np, String formName) {
         try {
             Object r = np.evaluate("(n) => { const norm=s=>(s||'').split(String.fromCharCode(10)).join(' ').split(String.fromCharCode(9)).join(' ').split(' ').filter(x=>x).join(' ');"
-                    + " const t=document.body?document.body.innerText:''; const m=t.match(/MRN[^0-9A-Za-z]{0,4}([0-9][0-9A-Za-z]*)/);"
+                    + " const t=document.body?document.body.innerText:''; const m=t.match(/MRN[^0-9A-Za-z]{0,4}([A-Za-z]{0,4}-?[0-9][0-9A-Za-z-]*)/);"
                     + " const first=norm(t.split(String.fromCharCode(10))[0]||'');"
                     + " return [m?m[1]:'', first, norm(t).toLowerCase().indexOf(n.toLowerCase())>=0 ? 'true' : 'false'].join('~~'); }", formName);
             String[] f = (r == null ? "" : r.toString()).split("~~", -1);
@@ -760,6 +763,29 @@ public class DoctorDashboard extends BasePage {
                     + ".map(e=>((e.value||e.textContent)||'').split(' ').filter(x=>x).join(' ').trim()).filter(x=>x && x!=='...').join(', ')");
             return r == null ? "" : r.toString();
         } catch (Exception e) { return ""; }
+    }
+
+    /**
+     * Fill the mandatory answers of the <b>Adult Nutrition Screening</b> form (1st Screening: date, weight loss, weight, height, BMI, food intake,
+     * tube feeding, Confirm). Returns what was entered, "" when the form is another one, or a value starting with "(" when an answer did not hold.
+     */
+    public String fillNutritionScreening(Page np) {
+        if (np.locator("input[name='FstLostWeight']").count() == 0) return "";
+        try {
+            np.evaluate("() => document.querySelector('input[name=FstDate]')._flatpickr.setDate(new Date(), true)");
+            np.locator("input[type='number'][name='FstWt']").fill("65");
+            np.locator("input[type='number'][name='FstHt']").fill("170");
+            np.keyboard().press("Tab");
+            for (String[] a : new String[][]{{"FstLostWeight", "No"}, {"FstBMI", "18.5 - 24.9"}, {"FstDecreased", "No"}, {"FstTubeFeeding", "No"}}) {
+                Locator radio = np.locator("input[name='" + a[0] + "'][value='" + a[1] + "']").first();
+                np.locator("label").filter(new Locator.FilterOptions().setHas(radio)).first().click(new Locator.ClickOptions().setTimeout(8000));
+                if (!radio.isChecked()) return "(the answer \"" + a[1] + "\" was not accepted)";
+            }
+            Locator confirm = np.locator("input[type='checkbox'][name='FstConfirm']").first();
+            if (!confirm.isChecked()) confirm.click(new Locator.ClickOptions().setTimeout(8000));
+            np.waitForTimeout(500);
+            return "Date " + np.locator("input[name='FstDate']").first().inputValue() + ", weight loss No, weight 65 kg, height 170 cm, BMI 18.5 - 24.9, decreased intake No, tube feeding No, Confirm selected";
+        } catch (Exception e) { return "(" + firstLine(e) + ")"; }
     }
 
     /** Click <b>Submit</b> on the form tab; returns the confirmation pop up's text, or a value starting with "(" when it did not appear. */

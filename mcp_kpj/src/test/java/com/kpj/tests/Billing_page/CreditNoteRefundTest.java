@@ -470,8 +470,13 @@ public class CreditNoteRefundTest extends ReadOnlyScenarioTestBase<CreditNoteRef
                 "The search is refused with a message (From Date must not be after To Date).",
                 () -> {
                     String[] b = requireScreen(); if (b != null) return b;
+                    screen.watchToasts();
                     Search s = screen.search(to, FROM, "0", "0", "", "");
                     if (!s.alerts.isEmpty() && !s.sent()) return passed(s.toString());
+                    String onLeave = screen.dateOrderWarning();
+                    if (!onLeave.isEmpty()) return passed("The wrong To Date is refused as soon as it is entered ('" + onLeave + "') and set to " + screen.inputValue("PatientData.ToDate"));
+                    String shown = screen.inputValue("PatientData.FromDate") + " - " + screen.inputValue("PatientData.ToDate");
+                    if (!shown.equals(to + " - " + FROM)) return defect("No message is shown: the screen changed the dates by itself to " + shown + " and searched with those");
                     return defect("No message: the request was " + (s.sent() ? "sent" : "not sent") + " - " + s);
                 });
     }
@@ -604,7 +609,7 @@ public class CreditNoteRefundTest extends ReadOnlyScenarioTestBase<CreditNoteRef
     void selectFills() {
         check("Verify selecting a credit note fills the refund entry",
                 "1. Search with Pending. 2. Click the first credit note row.",
-                "The row is highlighted; Credit Note No. shows its number; Refund Amount, Remark and Refund To are cleared; Refund To offers Patient.",
+                "The row is highlighted; Credit Note No. shows its number; Refund Amount, Remark and Refund To are cleared; Refund To offers Patient (or Company for a payor's credit note).",
                 () -> {
                     String[] b = requireScreen(); if (b != null) return b;
                     wide("0", "2");
@@ -616,7 +621,7 @@ public class CreditNoteRefundTest extends ReadOnlyScenarioTestBase<CreditNoteRef
                     String detail = sel + ", Credit Note No. '" + cn + "', Refund Amount '" + amt + "', Remark '" + rem + "', Refund To " + to
                             + " (selected '" + screen.selectedText(REFUND_TO) + "')";
                     boolean ok = sel.highlighted && row.get(0).equals(cn) && (amt == null || amt.isEmpty()) && (rem == null || rem.isEmpty())
-                            && to.contains("Patient");
+                            && (to.contains("Patient") || to.contains("Company"));   // a payor's credit note is refunded to the company
                     return ok ? passed(detail) : defect(detail);
                 });
     }
@@ -776,8 +781,8 @@ public class CreditNoteRefundTest extends ReadOnlyScenarioTestBase<CreditNoteRef
     @Test @Order(38) @DisplayName("Verify choosing Refund To keeps the totals and enables the amount")
     void refundToChoice() {
         check("Verify choosing Refund To keeps the totals and enables the amount",
-                "1. Select a pending credit note. 2. Choose Refund To = Patient.",
-                "Refund To shows Patient; the totals stay those of the credit note; Refund Amount stays enabled.",
+                "1. Select a pending credit note. 2. Choose Refund To = Patient (Company for a payor's credit note).",
+                "Refund To shows the choice; the totals stay those of the credit note; Refund Amount stays enabled.",
                 () -> {
                     String[] b = requireScreen(); if (b != null) return b;
                     wide("0", "2");
@@ -785,12 +790,13 @@ public class CreditNoteRefundTest extends ReadOnlyScenarioTestBase<CreditNoteRef
                     if (row == null) return dataMissing("no credit note with an open amount");
                     screen.selectCreditNote(row.get(0));
                     Map<String, String> before = screen.totals();
-                    String picked = screen.choose(REFUND_TO, "Patient");
+                    String wanted = screen.optionsOf(REFUND_TO).contains("Patient") ? "Patient" : "Company";
+                    String picked = screen.choose(REFUND_TO, wanted);
                     Map<String, String> after = screen.totals();
                     boolean enabled = !screen.isDisabled(REFUND_AMOUNT);
                     String detail = row.get(0) + ": Refund To '" + picked + "', totals before " + before.values() + ", after " + after.values()
                             + ", Refund Amount enabled " + enabled;
-                    return "Patient".equals(picked) && before.equals(after) && enabled ? passed(detail) : defect(detail);
+                    return wanted.equals(picked) && before.equals(after) && enabled ? passed(detail) : defect(detail);
                 });
     }
 

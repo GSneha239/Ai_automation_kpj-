@@ -790,7 +790,7 @@ public class KitchenOrderDispatch extends DevHisBase {
     }
 
     private void attachMonitors() {
-        page.onConsoleMessage(c -> { if ("error".equals(c.type())) consoleErrors.add(route() + " " + trim(c.text(), 200)); });
+        page.onConsoleMessage(c -> { if ("error".equals(c.type()) && !String.valueOf(c.location()).contains("favicon.ico")) consoleErrors.add(route() + " " + trim(c.text(), 200)); });
         page.onPageError(e -> consoleErrors.add(route() + " page error: " + trim(String.valueOf(e), 200)));
         page.onResponse(resp -> {
             if (!API.matcher(resp.url()).find()) return;

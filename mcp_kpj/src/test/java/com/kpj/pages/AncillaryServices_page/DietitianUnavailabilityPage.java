@@ -122,7 +122,7 @@ public class DietitianUnavailabilityPage extends ReadOnlyScreen {
 
     /** Leave for the Patient Dashboard (a read-only landing page). */
     public void leaveToDashboard() {
-        page.evaluate("() => { location.hash = '#/PatientDashboard'; }");
+        page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/PatientDashboard'); }");
         try {
             page.waitForFunction("() => !document.querySelector(\"" + LIST_ROOT + "\")", null, new Page.WaitForFunctionOptions().setTimeout(30_000));
         } catch (Exception ignore) { }

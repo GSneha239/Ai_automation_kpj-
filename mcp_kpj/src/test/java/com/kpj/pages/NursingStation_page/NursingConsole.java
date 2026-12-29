@@ -80,7 +80,7 @@ public class NursingConsole extends BasePage {
             }
         }
         if (!onConsole()) {
-            try { page.evaluate("() => { window.location.hash = '#/NursingConsole'; }"); } catch (Exception ignore) { }
+            try { page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/NursingConsole'); }"); } catch (Exception ignore) { }
             lastRoute = lastRoute.isEmpty() ? "(menu entry not found - opened by address)" : lastRoute;
             waitForAngular(2500);
         }
@@ -203,7 +203,7 @@ public class NursingConsole extends BasePage {
     /** Picks {@code label} in the row's dropdown {@code ngModel}; returns what the dropdown then shows. */
     public String pick(String ngModel, String label) {
         try {
-            Locator sel = row().locator("select[ng-model='" + ngModel + "']").first();
+            Locator sel = row().locator("select[ng-model='" + ngModel + "']:visible").first();
             Object idx = sel.evaluate("(e, want) => [...e.options].findIndex(o=>(o.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase()===want.replace(/\\s+/g,' ').trim().toLowerCase())", label);
             int i = idx instanceof Number ? ((Number) idx).intValue() : -1;
             if (i < 0) { lastProblem = "the dropdown offers no \"" + label + "\""; return value(ngModel); }
@@ -213,10 +213,22 @@ public class NursingConsole extends BasePage {
         return value(ngModel);
     }
 
+    /** The first real entry of the row's dropdown ("" when it offers none). */
+    public String firstOption(String ngModel) {
+        Object r = row().locator("select[ng-model='" + ngModel + "']:visible").first().evaluate("e => { const o=[...e.options].find(x=>x.value && !/select/i.test(x.text)); return o ? o.text.replace(/\\s+/g,' ').trim() : ''; }");
+        return r == null ? "" : r.toString();
+    }
+
+    /** The first report row that offers {@code handler} (-1 when none does). */
+    public int rowWith(String handler) {
+        Object r = page.evaluate("(h) => {" + LIST_JS + " return listRows().findIndex(r=>[...r.querySelectorAll('[ng-click]')].some(x=>(x.getAttribute('ng-click')||'').indexOf(h)>=0)); }", handler);
+        return r instanceof Number ? ((Number) r).intValue() : -1;
+    }
+
     /** The text the row's dropdown shows, or the text in its box. */
     public String value(String ngModel) {
         try {
-            Locator c = row().locator("[ng-model='" + ngModel + "']").first();
+            Locator c = row().locator("[ng-model='" + ngModel + "']:visible").first();        // the Nursing list is in the row twice, once hidden
             Object v = c.evaluate("e => e.tagName==='SELECT' ? ((e.options[e.selectedIndex]||{}).textContent||'').replace(/\\s+/g,' ').trim() : e.value");
             return v == null ? "" : v.toString();
         } catch (Exception e) { lastProblem = "the value of " + ngModel + " could not be read: " + first(e); return ""; }
@@ -353,7 +365,7 @@ public class NursingConsole extends BasePage {
     /** Every entry the form shows: the removable tags and the ticked rows of all its sections, including the linked assessment forms (works on the read-only view too). */
     @SuppressWarnings("unchecked")
     public java.util.List<String> formEntries() {
-        Object r = page.evaluate("() => {" + JS + " return [...document.querySelectorAll('.ncr-chip,.ncr-check')].map(x=>norm(x.textContent).replace(/\u00d7$/,'').trim()).filter(Boolean); }");
+        Object r = page.evaluate("() => {" + JS + " return [...document.querySelectorAll('.ncr-chip,.ncr-check'),...[...document.querySelectorAll('.ncr-tbl tbody tr')].filter(r=>r.querySelector('input[type=checkbox]')).map(r=>r.cells[1])].map(x=>norm(x.textContent).replace(/\u00d7$/,'').trim()).filter(Boolean); }");
         java.util.ArrayList<String> out = new java.util.ArrayList<>();
         if (r instanceof java.util.List) for (Object o : (java.util.List<Object>) r) out.add(String.valueOf(o));
         return out;
@@ -513,7 +525,7 @@ public class NursingConsole extends BasePage {
 
     /** Leaves the console (to the Patient Dashboard) and opens it again through the menu, so the list is read from the server. */
     public boolean reopen(String station) {
-        try { page.evaluate("() => { window.location.hash = '#/PatientDashboard'; }"); } catch (Exception ignore) { }
+        try { page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/PatientDashboard'); }"); } catch (Exception ignore) { }
         waitForAngular(3000);
         boolean ok = navigateViaMenu();
         if (ok) showStation(station);

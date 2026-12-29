@@ -183,7 +183,7 @@ public class DischargeDestination extends BasePage {
     public String pickCode(List<String[]> rows, int skip) {
         Map<String, Integer> shapes = new HashMap<>();
         Map<String, Integer> maxNo = new HashMap<>();
-        Pattern p = Pattern.compile("^([A-Za-z]+)(\\d+)$");
+        Pattern p = Pattern.compile("^([A-Za-z]+)(\\d{1,8})$");
         for (String[] r : rows) {
             Matcher m = p.matcher(r[0].trim());
             if (!m.matches()) continue;

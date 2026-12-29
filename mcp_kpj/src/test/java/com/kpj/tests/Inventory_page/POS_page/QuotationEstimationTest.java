@@ -109,11 +109,11 @@ public class QuotationEstimationTest extends DevHisBase {
                 });
 
         tc("QE-04", "Add form / visible input fields", "Click Add",
-                "#/add-QuotationEstimation with MRN, Reg. Type, Name*, Last Name*, Payor, Pricing Policy, Class, Store, Bill Template, Submit, Print",
+                "#/add-QuotationEstimation with MRN, Reg. Type, Name*, Payor, Pricing Policy, Class, Store, Bill Template, Submit, Print",
                 () -> {
                     boolean ok = qe.openAddForm();
                     boolean fields = qe.isVisible("[ng-model='BillEstimation.MRNo']") && qe.isVisible("[ng-model='BillEstimation.firstName']")
-                            && qe.isVisible("[ng-model='BillEstimation.lastName']") && qe.optionCount("BillEstimation.companyid") > 1
+                            && qe.optionCount("BillEstimation.companyid") > 1
                             && qe.optionCount(QuotationEstimation.TARIFF) > 1 && qe.optionCount("BillEstimation.storeid") > 1
                             && qe.isVisible("[ng-click='IUDBillEstimation()']") && qe.isVisible("[ng-click='PrintBillEstimation()']");
                     return r(ok && fields, "At " + page.url() + " | Payor options=" + qe.optionCount("BillEstimation.companyid")
@@ -142,12 +142,13 @@ public class QuotationEstimationTest extends DevHisBase {
                     return r("2".equals(qe.regType()) && qe.itemRowVisible(), "Reg. Type=" + qe.regType() + ", item row visible=" + qe.itemRowVisible());
                 });
 
-        tc("QE-07", "Item lookup by Item Name", "External Patient, type 'Cepr' in Item Name",
+        tc("QE-07", "Item lookup by Item Name", "External Patient, select a Store, type 'para' in Item Name",
                 "Item API answers 200 and suggestions appear",
                 () -> {
                     qe.openAddForm();
                     qe.clickRegTypeRadio("2");
-                    String[] res = qe.typeItemLookup("#txtServiceName", "Cepr", 8000);
+                    qe.pickOption("BillEstimation.storeid", System.getProperty("qe.store", "Pharmacy Main Store"));      // items are looked up in the selected store
+                    String[] res = qe.typeItemLookup("#txtServiceName", "para", 8000);
                     if (res == null) return r(false, "No item lookup request was sent");
                     return r("200".equals(res[0]) && qe.suggestionCount() > 0, "HTTP " + res[0] + " - " + res[1] + " | suggestions=" + qe.suggestionCount());
                 });
@@ -166,7 +167,21 @@ public class QuotationEstimationTest extends DevHisBase {
 
         tc("QE-09", "Quantity and rate fields (item add)", "Add a looked-up item with Quantity and Unit Price",
                 "Item line added with amount = quantity x price",
-                () -> new String[]{"BLOCKED", "Depends on the item lookup (QE-07 / QE-08), which returns no items on this build"});
+                () -> {
+                    qe.openAddForm();
+                    qe.clickRegTypeRadio("2");
+                    qe.pickOption("BillEstimation.storeid", System.getProperty("qe.store", "Pharmacy Main Store"));
+                    qe.pickOption(QuotationEstimation.TARIFF, TARIFF_NAME);
+                    qe.pickOption(QuotationEstimation.CLASS, CLASS_NAME);
+                    qe.typeItemLookup("#txtServiceName", "Avadol", 8000);
+                    if (qe.suggestionCount() == 0) return r(false, "No item was suggested for 'Avadol'");
+                    qe.addSuggestedItem("2");
+                    List<String[]> rows = qe.serviceRows();
+                    if (rows.isEmpty()) return r(false, "The item was not added; messages: " + qe.alerts());
+                    String[] row = rows.get(0);
+                    double q = QuotationEstimation.money(row[2]), p = QuotationEstimation.money(row[3]), t = QuotationEstimation.money(row[4]);
+                    return r(q == 2 && Math.abs(q * p - t) < 0.005, row[1] + ": " + row[2] + " x " + row[3] + " = " + row[4]);
+                });
 
         tc("QE-10", "Bill Template validations", "Add Bill Template with no template, then no tariff, then no class",
                 "'Please Select Bill Template', 'Please Select At least One Tariff', 'Please Select Class'",
@@ -183,7 +198,7 @@ public class QuotationEstimationTest extends DevHisBase {
                     qe.pickOptionAt(QuotationEstimation.CLASS, 0);
                     qe.clickAddBillTemplate();
                     List<String> a3 = qe.alerts();
-                    boolean ok = String.valueOf(a1).toLowerCase().contains("bill template") && String.valueOf(a2).toLowerCase().contains("tariff")
+                    boolean ok = String.valueOf(a1).toLowerCase().contains("bill template") && (String.valueOf(a2).toLowerCase().contains("tariff") || String.valueOf(a2).toLowerCase().contains("pricing policy"))
                             && String.valueOf(a3).toLowerCase().contains("class");
                     return r(ok, "No template: " + a1 + " | no tariff: " + a2 + " | no class: " + a3);
                 });

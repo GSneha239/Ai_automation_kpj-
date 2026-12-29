@@ -277,9 +277,12 @@ public class LocalExaminationMaster extends BasePage {
         String[] pool = "Bed".equals(lastGroup) ? BED : lastGroup.toLowerCase().startsWith("cath") ? CATH_LAB : OTHER;
         String out = "";
         int seen = 0;
+        // since 12-2026 the Patient Complaints box removes spaces and signs while typing (its "alphanumeric-only" rule)
+        boolean lettersOnly = Boolean.TRUE.equals(page.evaluate("(n) => { const e=document.querySelector(\"input[ng-model='\"+n+\"']\"); return !!e && e.hasAttribute('alphanumeric-only'); }", COMPLAINT_NG));
         for (int round = 0; round < 50 && out.isEmpty(); round++) {
             for (String base : pool) {
                 String cand = round == 0 ? base : base + " " + (round + 1);
+                if (lettersOnly) cand = cand.replaceAll("[^A-Za-z0-9]", "");
                 if (complaintTaken(cand)) continue;
                 if (seen++ < skip) continue;
                 out = cand;

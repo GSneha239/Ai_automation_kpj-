@@ -233,7 +233,7 @@ public class Package extends BasePage {
      * Returns "code - name | rate" of the ticked service, or "" when none is listed.
      */
     public String tickFirstService() {
-        Object idx = page.evaluate("() => { const rows=[...document.querySelectorAll(\"[ng-repeat^='Ser in ServiceDtlList']\")].filter(r=>r.offsetParent!==null);"
+        Object idx = page.evaluate("() => { const rows=[...document.querySelectorAll(\"[ng-repeat*='ServiceDtlList']\")].filter(r=>r.offsetParent!==null);"
                 + " let i=rows.findIndex(r=>{ const sc=angular.element(r).scope(); return sc && sc.Ser && parseFloat(sc.Ser.rate)>0; }); if(i<0 && rows.length) i=0;"
                 + " if(i<0) return -1; rows.forEach(r=>r.removeAttribute('data-pk')); rows[i].setAttribute('data-pk','1'); return i; }");
         if (!(idx instanceof Number) || ((Number) idx).intValue() < 0) return "";

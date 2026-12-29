@@ -150,7 +150,7 @@ public class PatientVital extends BasePage {
         Object r = page.evaluate("(a) => { const A=window.angular; " + BY_LABEL
                 + " const fill=(e,v)=>{ if(!e) return '(no field)'; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); return v+' [ng='+(e.getAttribute('ng-model')||'?')+']'; };"
                 + " const cd=fill(byLabel(/^code/i), a.code);"
-                + " const rm=fill(byLabel(/remark/i), a.remark);"
+                + " const rm=fill(byLabel(/remark|description/i), a.remark);"
                 + " const df=fill(byLabel(/default/i), a.def);"
                 + " const mn=fill(byLabel(/min/i), a.min);"
                 + " const mx=fill(byLabel(/max/i), a.max);"

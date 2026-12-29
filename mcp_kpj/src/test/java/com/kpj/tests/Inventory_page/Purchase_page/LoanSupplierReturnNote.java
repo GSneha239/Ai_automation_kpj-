@@ -108,81 +108,102 @@ public class LoanSupplierReturnNote extends DevHisBase {
                 supplierOk ? "PASSES: " + supplier : "FAILS: " + supplier,
                 supplierOk ? "PASS" : "FAIL");
 
-        // 4) Click Search Item
-        String searchItem = lsrn.clickSearchItem();
-        boolean dialogOpen = lsrn.dialogOpen();
-        step(page, "Click Search Item", "Click Search Item",
-                "The Search dialog opens",
-                dialogOpen ? "PASSES: " + searchItem : "FAILS: " + searchItem,
-                dialogOpen ? "PASS" : "FAIL");
-        if (!dialogOpen) { addSummary("Result", "FAILED — the Search dialog never opened"); return; }
+        if (lsrn.itemEntryMode()) {
+            // The form opens as Loan Out: items are entered directly instead of being picked from an earlier transaction.
+            String code = System.getProperty("itemCode", "PH10000000");
+            String item = lsrn.chooseItem(code);
+            step(page, "Enter Item Code and select the item", "Enter the Item Code (" + code + ") and select it from the suggestions",
+                    "The Item Name is filled in", item.isEmpty() ? "No item was suggested for " + code : "Item \"" + item + "\" selected", item.isEmpty() ? "FAIL" : "PASS");
+            if (item.isEmpty()) { addSummary("Result", "FAILED — the item could not be selected"); return; }
 
-        addSummary("Search dialog controls", lsrn.describeControls());
+            String batch = lsrn.chooseBatch();
+            step(page, "Select a batch", "Press Enter on the Item Name and select a batch that has stock from the Batch List",
+                    "The Batch and Expiry Date are filled in", batch.isEmpty() ? "No batch with stock could be selected" : "Batch " + batch + " selected", batch.isEmpty() ? "FAIL" : "PASS");
+            if (batch.isEmpty()) { addSummary("Result", "FAILED — no batch was selected"); return; }
 
-        // 5) In the dialog: From Date / To Date, Search
-        String dialogDates = lsrn.enterDialogDateRange(from, to);
-        boolean dialogDatesOk = lsrn.dialogDatesEntered(from, to);
-        step(page, "In dialog box - Search: enter From Date and To Date",
-                "Enter the From Date " + from + " and the To Date " + to,
-                "Both dates are entered",
-                dialogDatesOk ? "PASSES: " + dialogDates : "FAILS: " + dialogDates,
-                dialogDatesOk ? "PASS" : "FAIL");
+            String row = lsrn.addQuantity(returnQty);
+            step(page, "Enter Quantity", "Enter the Quantity (" + returnQty + ") and press Enter",
+                    "The item is added to List of Items", row.isEmpty() ? "The item was not added to List of Items" : "Added: " + row, row.isEmpty() ? "FAIL" : "PASS");
+            if (row.isEmpty()) { addSummary("Result", "FAILED — the item was not added to the list"); return; }
+            addSummary("Item issued on loan", row);
+        } else {
+            // 4) Click Search Item
+            String searchItem = lsrn.clickSearchItem();
+            boolean dialogOpen = lsrn.dialogOpen();
+            step(page, "Click Search Item", "Click Search Item",
+                    "The Search dialog opens",
+                    dialogOpen ? "PASSES: " + searchItem : "FAILS: " + searchItem,
+                    dialogOpen ? "PASS" : "FAIL");
+            if (!dialogOpen) { addSummary("Result", "FAILED — the Search dialog never opened"); return; }
 
-        String dialogSearch = lsrn.clickSearchInDialog();
-        boolean transactionRowsOk = lsrn.transactionRowsFound();
-        step(page, "Click Search", "Click Search",
-                "Transaction rows appear in Search Details",
-                transactionRowsOk ? "PASSES: " + dialogSearch : "FAILS: " + dialogSearch,
-                transactionRowsOk ? "PASS" : "FAIL");
-        if (!transactionRowsOk) { addSummary("Result", "FAILED — no transaction to select"); return; }
+            addSummary("Search dialog controls", lsrn.describeControls());
 
-        // 6) In Search Details, tick the checkbox for any item to be chosen
-        String transactionTick = lsrn.tickFirstTransaction();
-        boolean transactionTickOk = lsrn.transactionTicked();
-        step(page, "In Search Details, tick the checkbox for any items to be chosen",
-                "Tick the checkbox for a transaction to be chosen",
-                "The transaction is selected and its items populate Item List",
-                transactionTickOk ? "PASSES: " + transactionTick : "FAILS: " + transactionTick,
-                transactionTickOk ? "PASS" : "FAIL");
-        if (!transactionTickOk) { addSummary("Result", "FAILED — no transaction was selected"); return; }
+            // 5) In the dialog: From Date / To Date, Search
+            String dialogDates = lsrn.enterDialogDateRange(from, to);
+            boolean dialogDatesOk = lsrn.dialogDatesEntered(from, to);
+            step(page, "In dialog box - Search: enter From Date and To Date",
+                    "Enter the From Date " + from + " and the To Date " + to,
+                    "Both dates are entered",
+                    dialogDatesOk ? "PASSES: " + dialogDates : "FAILS: " + dialogDates,
+                    dialogDatesOk ? "PASS" : "FAIL");
 
-        addSummary("Dialog controls after ticking the transaction", lsrn.describeControls());
+            String dialogSearch = lsrn.clickSearchInDialog();
+            boolean transactionRowsOk = lsrn.transactionRowsFound();
+            step(page, "Click Search", "Click Search",
+                    "Transaction rows appear in Search Details",
+                    transactionRowsOk ? "PASSES: " + dialogSearch : "FAILS: " + dialogSearch,
+                    transactionRowsOk ? "PASS" : "FAIL");
+            if (!transactionRowsOk) { addSummary("Result", "FAILED — no transaction to select"); return; }
 
-        // 7) In Item List, verify record shown
-        boolean itemListOk = lsrn.itemListPopulated();
-        step(page, "In Item List, verify record shown", "Observe Item List after ticking the transaction",
-                "The transaction's items appear in Item List",
-                itemListOk ? "PASSES: " + lsrn.itemListRowCount() + " item row(s)"
-                           : "FAILS: 0 item rows appeared",
-                itemListOk ? "PASS" : "FAIL");
-        if (!itemListOk) { addSummary("Result", "FAILED — no items to return"); return; }
+            // 6) In Search Details, tick the checkbox for any item to be chosen
+            String transactionTick = lsrn.tickFirstTransaction();
+            boolean transactionTickOk = lsrn.transactionTicked();
+            step(page, "In Search Details, tick the checkbox for any items to be chosen",
+                    "Tick the checkbox for a transaction to be chosen",
+                    "The transaction is selected and its items populate Item List",
+                    transactionTickOk ? "PASSES: " + transactionTick : "FAILS: " + transactionTick,
+                    transactionTickOk ? "PASS" : "FAIL");
+            if (!transactionTickOk) { addSummary("Result", "FAILED — no transaction was selected"); return; }
 
-        // Confirmed via screenshot: Item List's own checkboxes arrive already ticked once a transaction
-        // is selected. Ensure they actually are (defensive, not itself a requested step) before OK.
-        addSummary("Item List ticks", lsrn.ensureItemsTicked());
+            addSummary("Dialog controls after ticking the transaction", lsrn.describeControls());
 
-        // Confirmed live: a transaction can list the same item code across more than one row, and OK
-        // refuses outright ("You Select Duplicate Item !!!!") if two ticked rows share a code.
-        addSummary("Duplicate item codes", lsrn.deduplicateItemsByCode());
+            // 7) In Item List, verify record shown
+            boolean itemListOk = lsrn.itemListPopulated();
+            step(page, "In Item List, verify record shown", "Observe Item List after ticking the transaction",
+                    "The transaction's items appear in Item List",
+                    itemListOk ? "PASSES: " + lsrn.itemListRowCount() + " item row(s)"
+                               : "FAILS: 0 item rows appeared",
+                    itemListOk ? "PASS" : "FAIL");
+            if (!itemListOk) { addSummary("Result", "FAILED — no items to return"); return; }
 
-        // 8) Click OK
-        String ok = lsrn.clickOkInDialog();
-        boolean okOk = lsrn.okClicked();
-        step(page, "Click OK", "Click OK",
-                "The selected items are added to the main form",
-                okOk ? "PASSES: " + ok : "FAILS: " + ok,
-                okOk ? "PASS" : "FAIL");
-        if (!okOk) { addSummary("Result", "FAILED — OK did not confirm the selection"); return; }
+            // Confirmed via screenshot: Item List's own checkboxes arrive already ticked once a transaction
+            // is selected. Ensure they actually are (defensive, not itself a requested step) before OK.
+            addSummary("Item List ticks", lsrn.ensureItemsTicked());
 
-        addSummary("Main form controls after OK", lsrn.describeControls());
+            // Confirmed live: a transaction can list the same item code across more than one row, and OK
+            // refuses outright ("You Select Duplicate Item !!!!") if two ticked rows share a code.
+            addSummary("Duplicate item codes", lsrn.deduplicateItemsByCode());
 
-        // 9) Enter Return Qty (Pack)
-        String returnQtyResult = lsrn.enterReturnQtyPackForAllItems(returnQty);
-        boolean returnQtyOk = lsrn.returnQtyEntered();
-        step(page, "Enter Return Qty (Pack)", "Enter the Return Qty (Pack) " + returnQty + " for each item",
-                "Every item's Return Qty (Pack) is entered",
-                returnQtyOk ? "PASSES: " + returnQtyResult : "FAILS: " + returnQtyResult,
-                returnQtyOk ? "PASS" : "FAIL");
+            // 8) Click OK
+            String ok = lsrn.clickOkInDialog();
+            boolean okOk = lsrn.okClicked();
+            step(page, "Click OK", "Click OK",
+                    "The selected items are added to the main form",
+                    okOk ? "PASSES: " + ok : "FAILS: " + ok,
+                    okOk ? "PASS" : "FAIL");
+            if (!okOk) { addSummary("Result", "FAILED — OK did not confirm the selection"); return; }
+
+            addSummary("Main form controls after OK", lsrn.describeControls());
+
+            // 9) Enter Return Qty (Pack)
+            String returnQtyResult = lsrn.enterReturnQtyPackForAllItems(returnQty);
+            boolean returnQtyOk = lsrn.returnQtyEntered();
+            step(page, "Enter Return Qty (Pack)", "Enter the Return Qty (Pack) " + returnQty + " for each item",
+                    "Every item's Return Qty (Pack) is entered",
+                    returnQtyOk ? "PASSES: " + returnQtyResult : "FAILS: " + returnQtyResult,
+                    returnQtyOk ? "PASS" : "FAIL");
+
+        }
 
         // 10) Save; verify report generation
         String reportResult = lsrn.saveAndVerifyReportGeneration();

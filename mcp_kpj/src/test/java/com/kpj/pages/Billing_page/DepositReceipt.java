@@ -39,7 +39,7 @@ public class DepositReceipt extends BasePage {
             waitForAngular(1500);
         }
         if (!page.url().toLowerCase().contains("advance")) {
-            try { page.evaluate("(h) => { window.location.hash = h; }", ROUTE); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", ROUTE); } catch (Exception ignore) { }
             waitForAngular(1500);
         }
         // slow screen — wait for the Add-form Visit select to render
@@ -90,6 +90,12 @@ public class DepositReceipt extends BasePage {
                 + " const b=[...document.querySelectorAll('button,a,i,span,img')].find(x=>/SearchPatientByMRNo/.test(x.getAttribute('ng-click')||'')); if(b) b.id='__mrnSearch'; }", mrn);
         try { page.locator("#__mrnSearch").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(5000)); } catch (Exception ignore) { }
         page.evaluate("() => { const e=document.getElementById('__mrnSearch'); if(e) e.removeAttribute('id'); }");
+        // Since 12-2026 the Visit list is loaded only after "Restrict consumption for selected encounter" is selected.
+        waitForAngular(2500);
+        try {
+            com.microsoft.playwright.Locator only = page.locator("input[type=checkbox][ng-model='advance.restrictConsumption']").first();
+            if (only.isVisible() && only.isEnabled() && !only.isChecked()) only.click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(5000));
+        } catch (Exception e) { System.out.println("searchPatient: the encounter box could not be selected - " + String.valueOf(e.getMessage()).split("\n")[0]); }
         // wait for the Visit list (drpVisit) or the advance.OPDNo select options to populate
         try {
             page.waitForFunction("() => { let n=0; document.querySelectorAll('*').forEach(el=>{ try{ const s=angular.element(el).scope(); if(s&&Array.isArray(s.drpVisit)) n=Math.max(n,s.drpVisit.length); }catch(e){} }); if(n>0) return true; const e=document.querySelector(\"select[ng-model='advance.OPDNo']\"); return e && [...e.options].some(o=>o.value && (o.textContent||'').trim() && !/^-*\\s*select/i.test((o.textContent||'').trim())); }",
@@ -146,6 +152,27 @@ public class DepositReceipt extends BasePage {
         return chosen;
     }
 
+    /** Select one entry in Deposit/Receipt Against: a multi-select box since 09-2026, a plain list before that. */
+    private String selectAgainst() {
+        String box = "[ng-model='advance.againsttypes']";
+        if (page.locator(box).count() == 0) return realSelectFirst("advance.againsttype", 8000);
+        try {
+            com.microsoft.playwright.Locator b = page.locator(box).first();
+            b.locator("input.ui-select-search").first().click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(5000));
+            com.microsoft.playwright.Locator options = b.locator(".ui-select-choices-row");
+            options.first().waitFor(new com.microsoft.playwright.Locator.WaitForOptions().setTimeout(8000));
+            com.microsoft.playwright.Locator deposit = options.filter(new com.microsoft.playwright.Locator.FilterOptions().setHasText("Other Deposit"));
+            com.microsoft.playwright.Locator one = deposit.count() > 0 ? deposit.first() : options.first();
+            one.click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(5000));
+            waitForAngular(600);
+            String chosen = b.locator(".ui-select-match-item, .select2-search-choice").allInnerTexts().toString().replaceAll("[\\[\\]×]", "").trim();
+            return chosen.isEmpty() ? "(no option was accepted)" : chosen;
+        } catch (Exception e) {
+            System.out.println("selectAgainst: " + String.valueOf(e.getMessage()).replaceAll("\\s+", " "));
+            return "(no-opt)";
+        }
+    }
+
     /** Fill ONLY the mandatory (starred) Add Deposit/Receipt fields: Deposit/Receipt Type*, Deposit/Receipt
      *  Against*, Cash Counter*, Payor*, Amount*. The Visit is selected first only because that is what populates
      *  the mandatory Payor; the non-mandatory fields (Date, Remark) are left untouched. */
@@ -156,7 +183,7 @@ public class DepositReceipt extends BasePage {
         lastType = realSelectPreferring("advance.AdvanceTypeid", "cash|advance|deposit|patient", "company|corporate|credit|insurance", 8000);
         waitForAngular(500);
         // Deposit/Receipt Against* (server-validated: "Please select Deposit Against dropdown!")
-        lastAgainst = realSelectFirst("advance.againsttype", 8000);
+        lastAgainst = selectAgainst();
         waitForAngular(500);
         // Cash Counter*
         lastCounter = realSelectFirst("advance.CashCounterid", 8000);

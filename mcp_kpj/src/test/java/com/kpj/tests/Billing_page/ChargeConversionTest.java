@@ -39,7 +39,7 @@ public class ChargeConversionTest extends ReadOnlyScenarioTestBase<ChargeConvers
 
     private static final String BLOCK = "BLOCKED – Financial write action restricted";
     private static final String MRN_MAIN = cfg("cc.mrn", "CC_MRN", "1100338643");
-    private static final String MRN_SELF = cfg("cc.selfMrn", "CC_SELF_MRN", "1100339667");
+    private static final String MRN_SELF = cfg("cc.selfMrn", "CC_SELF_MRN", "1100338959");
     private static final String MRN_LARGE = cfg("cc.largeMrn", "CC_LARGE_MRN", "PRN-1000-1338525");
     private static final String MRN_INVALID = cfg("cc.invalidMrn", "CC_INVALID_MRN", "9999999999");
 
@@ -174,7 +174,8 @@ public class ChargeConversionTest extends ReadOnlyScenarioTestBase<ChargeConvers
                 () -> {
                     openProblem = screen.navigate();
                     if (!openProblem.isEmpty()) return blocked(openProblem);
-                    screen.waitForHeader("CHARGE CONVERSION", 8000);
+                    // right after login the dashboard can still write its own heading over the first screen opened: open the screen once more then
+                    if (!screen.waitForHeader("CHARGE CONVERSION", 10000)) { screen.navigate(); screen.waitForHeader("CHARGE CONVERSION", 10000); }
                     List<String> missing = new ArrayList<>();
                     screen.controls().forEach((k, v) -> { if (!v) missing.add(k); });
                     List<String> alerts = screen.alerts();
@@ -411,7 +412,7 @@ public class ChargeConversionTest extends ReadOnlyScenarioTestBase<ChargeConvers
                         + " with nothing selected.",
                 () -> {
                     String[] b = requirePatient(MRN_MAIN); if (b != null) return b;
-                    List<String> p = screen.optionsOf(PAYOR), c = screen.optionsOf(CONVERT_SPONSOR);
+                    List<String> p = screen.optionsOf(PAYOR).stream().filter(x -> !x.isEmpty()).toList(), c = screen.optionsOf(CONVERT_SPONSOR);
                     List<String> cNoBlank = c.stream().filter(x -> !x.isEmpty()).toList();
                     String detail = "Payor " + p + " (selected '" + screen.selectedOf(PAYOR) + "'), Convert Sponsor " + c + " (selected '"
                             + screen.selectedOf(CONVERT_SPONSOR) + "')";

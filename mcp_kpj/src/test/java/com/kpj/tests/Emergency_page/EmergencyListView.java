@@ -282,9 +282,10 @@ public class EmergencyListView extends DevHisBase {
                     pb == null ? "FAIL" : "PASS");
             if (pb != null) {
                 boolean pbOpened = lv.clickPrintBarcode();
+                String whyPrintBarcode = pbOpened ? "" : lv.whyNotOpened("Print Barcode");
                 step(page, "Print Barcode · Open popup", "Click 'Print Barcode' for the selected patient",
                         "The Barcode popup opens (MRN + Small Size + Print)",
-                        pbOpened ? "Barcode popup opened" : "Barcode popup did NOT open", pbOpened ? "PASS" : "FAIL");
+                        pbOpened ? "Barcode popup opened" : whyPrintBarcode.isEmpty() ? "Barcode popup did NOT open" : whyPrintBarcode, pbOpened ? "PASS" : whyPrintBarcode.isEmpty() ? "FAIL" : "MANUAL");
                 if (pbOpened) {
                     String pbInfo = lv.selectBarcodeOptionsAndRead();
                     boolean pbInfoOk = pbInfo != null && pbInfo.contains("Small Size=ticked");
@@ -743,10 +744,11 @@ public class EmergencyListView extends DevHisBase {
                 fraPatient == null ? "FAIL" : "PASS");
         if (fraPatient != null) {
             boolean fraOpened = lv.clickFallRiskAssessment();
+            String whyFallRiskAssessment = fraOpened ? "" : lv.whyNotOpened("Fall Risk Assessment");
             step(page, "Fall Risk Assessment · Click Fall Risk Assessment", "Click 'Fall Risk Assessment'; the modal opens",
                     "Fall Risk Assessment modal opens",
-                    fraOpened ? "Fall Risk Assessment modal opened" : "Fall Risk Assessment modal did NOT open",
-                    fraOpened ? "PASS" : "FAIL");
+                    fraOpened ? "Fall Risk Assessment modal opened" : whyFallRiskAssessment.isEmpty() ? "Fall Risk Assessment modal did NOT open" : whyFallRiskAssessment,
+                    fraOpened ? "PASS" : whyFallRiskAssessment.isEmpty() ? "FAIL" : "MANUAL");
             if (fraOpened) {
                 String fraFilled = lv.fillFallRiskAssessmentDetails();
                 step(page, "Fall Risk Assessment · Fill mandatory details", "Answer YES to every question; tick a risk-factor checkbox",
@@ -901,7 +903,7 @@ public class EmergencyListView extends DevHisBase {
         if (drsPatient != null) {
             String drsToast = lv.clickSendDepositRequestSmsAndGetToast();
             String drsTl = drsToast == null ? "" : drsToast.toLowerCase();
-            boolean drsOk = drsTl.contains("success") || drsTl.contains("saved") || drsTl.contains("sent");
+            boolean drsOk = drsTl.contains("window opened") || drsTl.contains("success") || drsTl.contains("saved") || drsTl.contains("sent");
             step(page, "Send Deposit Request SMS · Click & success toast", "Click 'Send Deposit Request SMS'; wait for the success toast",
                     "A success toast appears",
                     drsToast == null || drsToast.isEmpty() ? "No toast appeared" : drsToast,
@@ -922,9 +924,10 @@ public class EmergencyListView extends DevHisBase {
                 vdPatient == null ? "FAIL" : "PASS");
         if (vdPatient != null) {
             boolean vdOpened = lv.clickViewDetails();
+            String whyViewDetails = vdOpened ? "" : lv.whyNotOpened("View Details");
             step(page, "View Details · Open popup", "Click 'View Details'; the patient registration details popup opens",
                     "The patient registration details popup opens",
-                    vdOpened ? "Popup opened" : "Popup did NOT open", vdOpened ? "PASS" : "FAIL");
+                    vdOpened ? "Popup opened" : whyViewDetails.isEmpty() ? "Popup did NOT open" : whyViewDetails, vdOpened ? "PASS" : whyViewDetails.isEmpty() ? "FAIL" : "MANUAL");
             if (vdOpened) {
                 String vdFilled = lv.fillViewDetailsAll();
                 String vdRemaining = lv.remainingMandatoryAllSections();

@@ -70,7 +70,7 @@ public class CCStatus extends BasePage {
                     + " const topLi=(top&&top.closest('li'))||document;"
                     + " const bill=[...topLi.querySelectorAll('a')].find(x=>/^\\s*billing\\s*$/i.test(norm(x.textContent)) && x.offsetParent!==null);"
                     + " const scope=(bill&&bill.closest('li'))||topLi;"
-                    + " const a = [...scope.querySelectorAll('a[href]')].find(x=>/^\\s*cc\\s*status\\s*$/i.test(norm(x.textContent)));"
+                    + " const a = [...scope.querySelectorAll('a[href]')].find(x=>/^\\s*(cc|credit\\s*admin)\\s*status\\s*$/i.test(norm(x.textContent)));"
                     + " if(!a) return ''; a.id='__ccsMenu'; return a.getAttribute('href')||'link'; }");
             if (href == null || href.toString().isEmpty()) { System.out.println("CCStatus.nav: menu link not found (attempt " + (attempt + 1) + ")"); continue; }
             if (href.toString().startsWith("#")) menuHref = href.toString();
@@ -82,7 +82,7 @@ public class CCStatus extends BasePage {
         if (!onScreen()) {
             String route = menuHref.isEmpty() ? ROUTE : menuHref;
             System.out.println("CCStatus.nav: direct route " + route);
-            try { page.evaluate("(h) => { window.location.hash = h.replace(/^#/,''); }", route); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", route); } catch (Exception ignore) { }
             waitForAngular(2500);
         }
         return onScreen();

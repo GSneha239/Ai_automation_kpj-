@@ -70,9 +70,10 @@ public abstract class ReadOnlyScreen extends BasePage {
         });
         page.onResponse(this::recordResponse);
         page.onConsoleMessage(m -> {
-            if ("error".equalsIgnoreCase(m.type()) && !m.text().contains("net::ERR_FAILED")) consoleErrors.add(trim(m.text(), 220));
+            if ("error".equalsIgnoreCase(m.type()) && !String.valueOf(m.location()).contains("favicon.ico") && !m.text().contains("net::ERR_FAILED")) consoleErrors.add(trim(m.text(), 220));
         });
-        page.onPageError(err -> consoleErrors.add("Uncaught: " + trim(String.valueOf(err), 220)));
+        // the home dashboard draws its chart after it was left: that error belongs to the dashboard, not to the tested screen
+        page.onPageError(err -> { String e = String.valueOf(err); if (!(e.contains("zingchart") && e.contains("appendChild"))) consoleErrors.add("Uncaught: " + trim(e, 220)); });
     }
 
     private void recordResponse(Response r) {
@@ -143,6 +144,7 @@ public abstract class ReadOnlyScreen extends BasePage {
 
     /** Text of a visible ngConfirm / jconfirm dialog, or "". */
     public String confirmDialogText() {
+        final String CONFIRM_BOX_CSS = ReadOnlyScreen.CONFIRM_BOX_CSS + ", .toast";      // several screens now answer with a toast instead of a box
         // ngConfirm boxes sit in a position:fixed layer, where offsetParent is always null - use the box size instead.
         try {
             page.waitForFunction("(sel) => [...document.querySelectorAll(sel)].some(e => e.getBoundingClientRect().height > 0)", CONFIRM_BOX_CSS,
@@ -195,17 +197,26 @@ public abstract class ReadOnlyScreen extends BasePage {
      */
     protected boolean openViaMenuPath(String href, String readySelector, String... levels) {
         if (isOnRoute(href) && isVisible(readySelector)) { hookAlerts(); return true; }
-        for (int i = 0; i < levels.length; i++) expandMenuEntry(i == 0 ? null : levels[i - 1], levels[i]);
-        Object clicked = page.evaluate("(h) => { const a = document.querySelector('a[href=\"' + h + '\"]'); if (!a) return false; a.click(); return true; }", href);
-        if (!Boolean.TRUE.equals(clicked)) {
-            System.out.println("openViaMenuPath: link " + href + " not found in the sidebar");
-            return false;
-        }
-        try {
-            page.waitForFunction("(s) => { const e = document.querySelector(s); return !!e && e.offsetParent !== null; }", readySelector,
-                    new Page.WaitForFunctionOptions().setTimeout(90000));
-        } catch (Exception e) {
-            System.out.println("openViaMenuPath: " + readySelector + " did not appear within 90 s");
+        // The first click can be lost while the server is being updated: the address changes but the dashboard stays on
+        // screen. Go back to the dashboard and click the menu once more before giving up.
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            if (attempt > 1) {
+                page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/PatientDashboard'); }");
+                waitForAngular(2000);
+            }
+            for (int i = 0; i < levels.length; i++) expandMenuEntry(i == 0 ? null : levels[i - 1], levels[i]);
+            Object clicked = page.evaluate("(h) => { const a = document.querySelector('a[href=\"' + h + '\"]'); if (!a) return false; a.click(); return true; }", href);
+            if (!Boolean.TRUE.equals(clicked)) {
+                System.out.println("openViaMenuPath: link " + href + " not found in the sidebar");
+                continue;
+            }
+            try {
+                page.waitForFunction("(s) => { const e = document.querySelector(s); return !!e && e.offsetParent !== null; }", readySelector,
+                        new Page.WaitForFunctionOptions().setTimeout(attempt == 1 ? 45000 : 90000));
+                break;
+            } catch (Exception e) {
+                System.out.println("openViaMenuPath: " + readySelector + " did not appear (attempt " + attempt + ")");
+            }
         }
         waitForAngular(800);
         hookAlerts();
@@ -377,6 +388,8 @@ public abstract class ReadOnlyScreen extends BasePage {
 
     /** Dismiss every open uib modal through the app's own modal stack (no data is touched). */
     public void dismissModals() {
+        // the app's own "Reload page - you will be logged out" question covers the whole page: always answer No
+        page.evaluate("() => { const n=document.querySelector('.nhis-rc-backdrop .nhis-rc-no'); if(n) n.click(); }");
         page.evaluate("() => { try { const inj = angular.element(document.body).injector();"
                 + " if (inj.has('$uibModalStack')) inj.get('$uibModalStack').dismissAll('cancel'); } catch (e) { } }");
         try {

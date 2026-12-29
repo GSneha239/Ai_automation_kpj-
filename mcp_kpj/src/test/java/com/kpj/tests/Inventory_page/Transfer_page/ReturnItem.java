@@ -164,7 +164,7 @@ public class ReturnItem extends DevHisBase {
             String why = String.valueOf(q.failure());
             api.add(new ApiCall(q.method(), path(q.url()), 0, t == null ? -1 : System.currentTimeMillis() - t, route(page.url()), why));
         });
-        page.onConsoleMessage(m -> { if ("error".equals(m.type())) consoleErrors.add("[" + route(page.url()) + "] " + oneLine(m.text(), 300)); });
+        page.onConsoleMessage(m -> { if ("error".equals(m.type()) && !String.valueOf(m.location()).contains("favicon.ico")) consoleErrors.add("[" + route(page.url()) + "] " + oneLine(m.text(), 300)); });
         page.onPageError(e -> pageErrors.add("[" + route(page.url()) + "] " + oneLine(e, 300)));
         page.onFrameNavigated(f -> { if (f == page.mainFrame()) navigations.add(route(f.url())); });
         page.onDownload(d -> { downloads.add(d.suggestedFilename()); try { d.cancel(); } catch (Exception ignore) { } });
@@ -237,6 +237,10 @@ public class ReturnItem extends DevHisBase {
                     List<String> bad = load.stream().filter(a -> a.status < 200 || a.status >= 300).map(a -> a.method + " " + a.path + " -> " + a.status + " " + a.failure).collect(Collectors.toList());
                     boolean stores = load.stream().anyMatch(a -> a.path.equals("/api/CommonDropdown/Fetch") && a.status == 200);
                     defaultFromStore = ri.chosen(F);
+                    if (defaultFromStore.isEmpty() || defaultFromStore.startsWith("-")) {      // the screen no longer selects a store by itself
+                        ri.pickStore(F, "Pharmacy Main Store");
+                        defaultFromStore = ri.chosen(F);
+                    }
                     String toStore = ri.chosen(T), fd = ri.fieldValue(FD), td = ri.fieldValue(TD);
                     int rows = ri.masterRows();
                     boolean ok = "Return Item".equalsIgnoreCase(t[0].trim()) && stores && bad.isEmpty() && !defaultFromStore.isEmpty()

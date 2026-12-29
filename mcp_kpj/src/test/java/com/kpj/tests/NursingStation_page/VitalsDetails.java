@@ -40,7 +40,7 @@ import com.kpj.pages.LoginPage;
 public class VitalsDetails extends DevHisBase {
 
     /** Used when {@code -Dmrn=} is not supplied. Override per environment. */
-    public static final String DEFAULT_MRN = "100000956";
+    public static final String DEFAULT_MRN = "1100339278";
 
     /** DevHIS only builds the nav menu for an outpatient counter. Override with {@code -Dcounter=}. */
     public static final String COUNTER_FOR_MENU = "OPD-B-01";

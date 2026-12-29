@@ -197,6 +197,18 @@ public class AcceptRadiologyOrder extends DevHisBase {
                         "The visit is marked and the acceptance dialog follows",
                         "Clicked Mark Visit [fnMarkVisit] — " + mvSave,
                         mvSave.startsWith("the next dialog") ? "PASS" : "FAIL");
+                for (int more = 0; more < 2 && !mvSave.startsWith("the next dialog") && ar.nextDepartment(); more++) {
+                    // the visit number is made per department: go on with the next one, so that Accept itself is still checked
+                    mvSave = ar.clickMarkVisit();
+                    step(page, "[Accept] Mark the visit in another department", "Select the next Department with its Sub Department and Doctor; click Mark Visit", "The visit is marked and the acceptance dialog follows",
+                            ar.lastMarkVisit + " — " + mvSave, mvSave.startsWith("the next dialog") ? "PASS" : "FAIL");
+                }
+                if (!mvSave.startsWith("the next dialog")) {
+                    // the visit could not be marked: the screen also accepts an order without marking the visit
+                    String without = ar.acceptWithoutVisit();
+                    step(page, "[Accept] Accept without marking the visit", "Close Mark Visit; click Accept again and answer No to marking today's visit",
+                            "The Acceptance Remark dialog opens", without, without.startsWith("the Acceptance Remark dialog opened") ? "PASS" : "FAIL");
+                }
 
                 String rem = ar.fillAcceptanceRemark(remark, films);
                 boolean remOk = ar.remarkFilled(remark, films);

@@ -171,7 +171,37 @@ public class MonitoringChart extends BasePage {
      * MRN, Search, and click <b>Select</b> on that patient's row. Returns what happened; a value starting with
      * "(" means it failed.
      */
-    public String selectPatientViaPopup(String mrn) {
+    /** The MRN really selected by {@link #selectPatientViaPopup}: the requested one, or the listed patient used instead. */
+    public String lastMrn = "";
+
+    /**
+     * The popup lists only patients of the hospital the user is signed in to. When the requested patient belongs to
+     * another hospital, clear the MRN, search the registrations of the last year and return the first MRN listed, or "".
+     */
+    private String firstListedMrn() {
+        java.time.format.DateTimeFormatter d = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+        java.time.LocalDate today = java.time.LocalDate.now();
+        page.evaluate("(a) => {" + JS
+                + " const inPop=n=>byNg(n).find(x=>x.closest('.modal') && vis(x)); const e=inPop('PatientData.MRNo'); const k=inPop('PatientData.ChkRegDate'); if(!e||!k) return;"
+                + " const c=window.angular.element(e).controller('ngModel'); e.value=''; c.$setViewValue(''); c.$render(); if(!k.checked) k.click();"
+                + " const s=window.angular.element(k).scope(); s.PatientData.ChkRegDate=true; s.PatientData.RegistrationFromDate=a[0]; s.PatientData.RegistrationToDate=a[1]; s.$apply(); }",
+                List.of(today.minusYears(1).format(d), today.format(d)));
+        if (!clickTagged(" const el=byClick('SearchPatient(0)', document.querySelector('.modal.in')||document).find(vis);", "__mcPopSearch")) return "";
+        try {
+            page.waitForFunction("() => [...document.querySelectorAll(\".modal.in [ng-click*='SetSearchPatient']\")].some(b=>b.offsetParent!==null)",
+                    null, new Page.WaitForFunctionOptions().setTimeout(20000));
+        } catch (Exception e) { return ""; }
+        waitForAngular(700);
+        Object m = page.evaluate("() => {" + JS
+                + " const b=[...document.querySelectorAll(\".modal.in [ng-click*='SetSearchPatient']\")].find(vis); const tr=b&&b.closest('tr'); if(!tr) return '';"
+                + " const heads=[...tr.closest('table').querySelectorAll('thead th')].map(h=>norm(h.textContent)); const i=heads.findIndex(h=>/^MRN$/i.test(h));"
+                + " const tds=tr.querySelectorAll('td'); return i>=0&&tds[i]?norm(tds[i].textContent):''; }");
+        return m == null ? "" : m.toString();
+    }
+
+    public String selectPatientViaPopup(String requestedMrn) {
+        String mrn = requestedMrn;
+        lastMrn = "";
         if (!clickTagged(" const el=byClick('OpenPatientSearchPopupScreen').find(vis);", "__mcPop"))
             return "(the Patient Search button was not found on the form)";
         try {
@@ -189,7 +219,10 @@ public class MonitoringChart extends BasePage {
         try {
             page.waitForFunction("() => [...document.querySelectorAll('.modal.in table tbody tr')].filter(r=>r.offsetParent!==null && (r.textContent||'').trim()).length>0",
                     null, new Page.WaitForFunctionOptions().setTimeout(20000));
-        } catch (Exception e) { closePopup(); return "(the Patient Search popup listed no patient for MRN " + mrn + ")"; }
+        } catch (Exception e) {
+            mrn = firstListedMrn();
+            if (mrn.isEmpty()) { closePopup(); return "(the Patient Search popup listed no patient for MRN " + requestedMrn + " and none registered in the last year)"; }
+        }
         waitForAngular(700);
         // the row of THIS mrn only — never a different patient
         Object row = page.evaluate("(m) => {" + JS
@@ -213,6 +246,7 @@ public class MonitoringChart extends BasePage {
         }
         waitForAngular(1500);
         lastPatientName = patientBannerName();
+        lastMrn = mrn;
         return "Patient Search popup -> MRN " + mrn + " -> Select; MRN box = " + mrn
                 + (lastPatientName.isEmpty() ? "" : "; patient shown: " + lastPatientName);
     }

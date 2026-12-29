@@ -73,16 +73,15 @@ public class DischargeSummaryListPage extends BasePage {
 
     // ---- search (1-month range ending today) -----------------------------
 
-    /** Set the date filter to a 1-month range whose To date is today, then Search. Widens to 3 months if the
-     *  1-month window is empty. Returns "from → to". */
-    public String searchOneMonthToToday() {
+    /** Set the date filter to a 1-year range whose To date is today, then Search. Widens to 2 years if the
+     *  1-year window is empty. Returns "from → to". */
+    public String searchOneYearToToday() {
         java.time.LocalDate today = java.time.LocalDate.now();
         java.time.format.DateTimeFormatter f = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
-        // Widen 1 -> 3 -> 6 -> 12 -> 24 months until the grid has rows (confirmed live 2026-11-18, build .488: the 1- and
-        // 3-month ranges are genuinely EMPTY now - the newest discharge summaries are older - while 12 months lists 90).
+        // Rule: every date filter uses a 1-year range (2 years only when that year is empty).
         // A range that is empty is given ONE patient attempt (the long re-search loop is only for the final range), so
         // a genuinely empty range does not cost a minute.
-        int[] months = {1, 3, 6, 12, 24};
+        int[] months = {12, 24};
         String used = "";
         for (int i = 0; i < months.length; i++) {
             boolean last = i == months.length - 1;
@@ -90,7 +89,7 @@ public class DischargeSummaryListPage extends BasePage {
             doSearch(from, today.format(f), last ? 3 : 1);
             used = from + " -> " + today.format(f);
             if (gridRows() > 0) {
-                if (months[i] != 1) System.out.println("DischargeSummaryList.search: the 1-month range was empty - widened to " + months[i] + " months");
+                if (months[i] != 12) System.out.println("DischargeSummaryList.search: the 1-year range was empty - widened to " + months[i] + " months");
                 break;
             }
         }
@@ -98,7 +97,7 @@ public class DischargeSummaryListPage extends BasePage {
         return used;
     }
 
-    /** The "from -> to" range the last {@link #searchOneMonthToToday()} finally used (may be wider than 1 month). */
+    /** The "from -> to" range the last {@link #searchOneYearToToday()} finally used (may be wider than 1 month). */
     public String lastSearchMonths = "";
 
     private void doSearch(String from, String to) { doSearch(from, to, 3); }
@@ -112,7 +111,7 @@ public class DischargeSummaryListPage extends BasePage {
         // Retry the search before accepting an empty grid — a slow/loaded server can intermittently return an
         // empty result on the first attempt even when the date range genuinely has data (verified live
         // 10/09/2026: the same 1-month range returned real rows), same pattern as
-        // OutPatientQueueManagementPage.searchQueue() and BedboardOccupancyListPage.searchOneMonthToToday().
+        // OutPatientQueueManagementPage.searchQueue() and BedboardOccupancyListPage.searchOneYearToToday().
         String gridHasRows = "() => { let n=0; document.querySelectorAll('*').forEach(el=>{ try{ const s=angular.element(el).scope(); if(s&&s.grid&&s.grid.options&&s.grid.options.data) n=Math.max(n,s.grid.options.data.length);}catch(e){} }); return n>0; }";
         for (int attempt = 0; attempt < attempts; attempt++) {
             try {

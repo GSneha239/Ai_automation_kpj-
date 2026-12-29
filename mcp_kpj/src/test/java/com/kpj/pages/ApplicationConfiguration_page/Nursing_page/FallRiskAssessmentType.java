@@ -65,7 +65,7 @@ public class FallRiskAssessmentType extends BasePage {
             waitForAngular(1500);
             // The menu label is the abbreviation "FRAType" (the spelled-out name matches nothing); accept either
             // spelling, but match EXACTLY — "Fall Risk Assessment" is a different, neighbouring screen.
-            Object href = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim(); document.querySelectorAll('#__fatMenu').forEach(e=>e.removeAttribute('id')); const a=[...document.querySelectorAll('a[href]')].find(x=>/^\\s*(fra\\s*type|fall\\s*risk\\s*assessment\\s*type)\\s*$/i.test(norm(x.textContent)) || (x.getAttribute('href')||'')==='#/FRATypeMaster'); if(!a) return ''; a.id='__fatMenu'; return a.getAttribute('href')||'link'; }");
+            Object href = page.evaluate("() => { const norm=s=>(s||'').replace(/\\s+/g,' ').trim(); document.querySelectorAll('#__fatMenu').forEach(e=>e.removeAttribute('id')); const a=[...document.querySelectorAll('a[href]')].find(x=>/^\\s*(fra\\s*type|(fall\\s*risk\\s*)?assessment\\s*type)\\s*$/i.test(norm(x.textContent)) || (x.getAttribute('href')||'')==='#/FRATypeMaster'); if(!a) return ''; a.id='__fatMenu'; return a.getAttribute('href')||'link'; }");
             if (href == null || href.toString().isEmpty()) { System.out.println("FallRiskAssessmentType.nav: menu link not found (attempt " + (attempt + 1) + ")"); continue; }
             // The link can still be collapsed/animating — a synthetic click fires its route handler regardless.
             try { page.locator("#__fatMenu").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(4000)); }

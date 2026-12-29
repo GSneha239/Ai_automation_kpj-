@@ -654,7 +654,7 @@ public class EInvoiceDashboard extends DevHisBase {
     private void reopen() {
         // Leave the screen first (a hash change, not a reload) so its controller starts again with clean filters.
         if (ei.onRoute()) {
-            page.evaluate("() => { location.hash = '#/PatientDashboard'; }");
+            page.evaluate("() => { (x => { const a = [...document.querySelectorAll('ul.sidebar-menu a')].find(l => l.getAttribute('href') === x); if (a) a.click(); else { const l = document.createElement('a'); l.href = '#' + String(x).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } })('#/PatientDashboard'); }");
             try { page.waitForFunction("() => !/EinvoiceList/i.test(location.href)", null, new Page.WaitForFunctionOptions().setTimeout(10000)); } catch (Exception ignore) { }
             page.waitForTimeout(1500);
         }
@@ -1140,7 +1140,7 @@ public class EInvoiceDashboard extends DevHisBase {
 
     private void attachMonitors() {
         page.onConsoleMessage(m -> {
-            if (!"error".equals(m.type())) return;
+            if (!"error".equals(m.type()) || String.valueOf(m.location()).contains("favicon.ico")) return;
             String txt = m.text();
             if (txt.contains("net::ERR_FAILED") && !blockedWrites.isEmpty()) return;
             consoleErrors.add(route() + " " + trim(txt, 220));

@@ -636,7 +636,7 @@ public class ListOfBills extends DevHisBase {
 
     private void attachMonitors() {
         page.onConsoleMessage(m -> {
-            if (!"error".equals(m.type())) return;
+            if (!"error".equals(m.type()) || String.valueOf(m.location()).contains("favicon.ico")) return;
             String txt = m.text();
             if (txt.contains("net::ERR_FAILED") && !blockedWrites.isEmpty()) return;   // the guard's own abort
             consoleErrors.add(route() + " " + trim(txt, 220));
@@ -678,6 +678,8 @@ public class ListOfBills extends DevHisBase {
             String m = route.request().method(), u = route.request().url();
             if (!"GET".equalsIgnoreCase(m) && !"OPTIONS".equalsIgnoreCase(m) && !READ_CALL.matcher(path(u)).find()) {
                 long after = navClickAt > 0 ? System.currentTimeMillis() - navClickAt : -1;
+                // the grid stores its own column list in the background: stopped too, but it is not an action of this screen
+                if (path(u).toLowerCase().endsWith("/columnsetting/syncscreencolumns")) { route.abort(); return; }
                 blockedWrites.add(new String[]{m, path(u), trim(String.valueOf(route.request().postData()), 300), loading && after >= 0 ? String.valueOf(after) : ""});
                 System.out.println("[ListOfBills] read-only guard blocked " + m + " " + path(u));
                 route.abort();

@@ -62,8 +62,8 @@ public class FreezeStock extends BasePage {
     private static final String JS =
             "const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
           + "const vis=e=>!!e && !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);"
-          + "const itemsTable=()=>[...document.querySelectorAll('table')].filter(vis).find(t=>/Batch Code/.test(norm(t.textContent)) && /Available Quantity/.test(norm(t.textContent)) && /Sr\\. No\\./.test(norm(t.textContent)));"
-          + "const headers=t=>[...t.querySelectorAll('th')].map(h=>norm(h.textContent));";
+          + "const itemsTable=()=>[...document.querySelectorAll('table')].filter(vis).find(t=>/Batch Code/.test(norm(t.textContent)) && /(Available|System) (Quantity|Stock)/.test(norm(t.textContent)) && /Sr\\. No\\./.test(norm(t.textContent)));"
+          + "const headers=t=>[...t.querySelectorAll('th')].map(h=>norm(h.textContent).replace(/^(Available|System) (Quantity|Stock)$/,'Available Quantity'));";
 
     private static final String STORE_NG = "FreezeStock.SearchStoreID";
     private static final String HREF = "#/freezestocklist";

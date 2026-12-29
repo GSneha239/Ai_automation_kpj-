@@ -54,7 +54,7 @@ public class TrackingListCreditAdmin extends DevHisBase {
             "Self Pay", "Payor Pay", "Self Balance", "Payor Balance", "Cash Counter"};
     private static final DateTimeFormatter DMY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
-    private final int monthsBack = Integer.getInteger("tcc.monthsback", 6);
+    private final int monthsBack = Integer.getInteger("tcc.monthsback", 12);
     private final int day = Integer.getInteger("tcc.day", 7);
     private final String assignTo = System.getProperty("tcc.assignee", "Muniroh binti Azizan");
     private final String updateTo = System.getProperty("tcc.updateTo", "Kamal Azmi bin Zainuddin");
@@ -166,6 +166,13 @@ public class TrackingListCreditAdmin extends DevHisBase {
         if (!saved) { addSummary("Result", "FAILED — Save: " + w); return; }
 
         Map<String, String> tracked = com.kpj.pages.Billing_page.TrackingListCreditAdmin.find(tc.listBills(), bill);
+        boolean beyondFirstTen = tracked == null;
+        if (beyondFirstTen) {                       // each tab lists only its first 10 bills and has no page buttons: look the bill up by its MRN
+            tc.typeMrn(mrn);
+            tc.search();
+            tracked = com.kpj.pages.Billing_page.TrackingListCreditAdmin.find(tc.listBills(), bill);
+            addSummary("Note", "The lists show only the first 10 bills and have no page buttons; bill " + bill + " was found only after searching by MRN " + mrn);
+        }
         boolean leftCc = com.kpj.pages.Billing_page.TrackingListCreditAdmin.find(tc.ccBills(), bill) == null;
         boolean moved = leftCc && tracked != null && assignedId.equals(tracked.get("assignTo"));
         String recordId = tracked == null ? "" : tracked.get("rid");
@@ -189,7 +196,7 @@ public class TrackingListCreditAdmin extends DevHisBase {
                 "Shows \"" + reassigned + "\"" + (reassigned.equalsIgnoreCase(updateTo) ? "" : " (\"" + updateTo + "\" is not offered)"), reassigned.isEmpty() ? "FAIL" : "PASS");
 
         w = tc.update();
-        boolean updated = w.sent() && "UPDATE".equalsIgnoreCase(w.execFlag()) && "1".equals(w.resultStatus()) && has(w.messages, "updated successfully");
+        boolean updated = w.sent() && "UPDATE".equalsIgnoreCase(w.execFlag()) && w.accepted() && has(w.messages, "updated successfully");
         evidence(tc.toastShot, "Click Update", "Click Update", "\"Tracking for Credit Admin Updated successfully.\" (UPDATE)", w.toString(), updated ? "PASS" : "FAIL");
 
         tc.search();
@@ -225,7 +232,7 @@ public class TrackingListCreditAdmin extends DevHisBase {
 
             tc.typeRemark(remark);
             w = tc.saveRemark();
-            remarkSaved = w.sent() && "UPDATEREMARK".equalsIgnoreCase(w.execFlag()) && "1".equals(w.resultStatus()) && has(w.messages, "remark updated successfully");
+            remarkSaved = w.sent() && "UPDATEREMARK".equalsIgnoreCase(w.execFlag()) && w.accepted() && has(w.messages, "remark updated successfully");
             evidence(tc.toastShot, "Type a remark and click Save", "Remark \"" + remark + "\"; Save", "\"Tracking for Credit Admin Remark Updated successfully.\" (UPDATEREMARK)",
                     w.toString(), remarkSaved ? "PASS" : "FAIL");
             if (tc.modalOpen(com.kpj.pages.Billing_page.TrackingListCreditAdmin.REMARK)) tc.closePopup(com.kpj.pages.Billing_page.TrackingListCreditAdmin.REMARK);
@@ -332,6 +339,8 @@ public class TrackingListCreditAdmin extends DevHisBase {
         boolean exported = exportFlow(from, to, monthsBack);
 
         // ======================================================= Flow 10: Patient History
+        tc.typeMrn(mrn);                   // the tab shows the first 10 bills only: search the bill by its MRN
+        tc.search();
         tc.openTab(com.kpj.pages.Billing_page.TrackingListCreditAdmin.LIST_TAB);
         Page help = tc.patientHistory(bill);
         boolean history = false;
@@ -389,7 +398,7 @@ public class TrackingListCreditAdmin extends DevHisBase {
         String how = "";
         if (!tc.letterModel(field).contains(tail)) {
             com.kpj.pages.Billing_page.TrackingListCreditAdmin.Write early = tc.saveLetter(id);
-            boolean savedEarly = early.sent() && "1".equals(early.resultStatus());
+            boolean savedEarly = early.sent() && early.accepted();
             evidence(tc.toastShot, label + " - Save right after typing", "Type the letter in the editor; click Save", "The letter is saved",
                     savedEarly ? early.toString() : "Nothing happened and no message: the typed text is not taken until the user clicks inside the letter again (" + early + ")", savedEarly ? "PASS" : "FAIL");
             if (savedEarly) w = early;
@@ -400,7 +409,7 @@ public class TrackingListCreditAdmin extends DevHisBase {
             }
         }
         if (w == null) w = tc.saveLetter(id);
-        boolean saved = w.sent() && flag.equalsIgnoreCase(w.execFlag()) && "1".equals(w.resultStatus()) && has(w.messages, okText);
+        boolean saved = w.sent() && flag.equalsIgnoreCase(w.execFlag()) && w.accepted() && has(w.messages, okText);
         evidence(tc.toastShot, label + " - type the letter and click Save", "Letter \"" + text + "\"; Save" + how, "\"Tracking for Credit Admin " + ("Reminder".equals(label) ? "Reminder Letter" : label) + " Updated successfully.\" (" + flag + ")",
                 w.toString(), saved ? "PASS" : "FAIL");
         if (tc.modalOpen(id)) tc.closePopup(id);

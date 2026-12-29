@@ -41,7 +41,7 @@ public class TaxMaster extends BasePage {
         }
         if (!onScreen()) {
             System.out.println("TaxMaster.nav: direct route " + LIST_ROUTE);
-            try { page.evaluate("(h) => { window.location.hash = h; }", LIST_ROUTE); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", LIST_ROUTE); } catch (Exception ignore) { }
             waitForAngular(1600);
         }
         return true;
@@ -90,8 +90,10 @@ public class TaxMaster extends BasePage {
         String ledger = remark + " Ledger";
         Object r = page.evaluate("(a) => { const A=window.angular; const set=(ng,v)=>{ const e=[...document.querySelectorAll(\"[ng-model='\"+ng+\"']\")].find(x=>x.offsetParent!==null); if(!e) return '(no)'; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); return v; };"
                 + " const cd=set('TaxMaster.code',a.code); const rm=set('TaxMaster.description',a.remark); const pc=set('TaxMaster.percentage','6'); const lg=set('TaxMaster.ledgername',a.ledger);"
-                + " return 'Code='+cd+' | Remark='+rm+' | Percentage='+pc+' | LedgerName='+lg; }",
-                java.util.Map.of("code", code, "remark", remark, "ledger", ledger));
+                + " const fd=set('TaxMaster.effectivefromdate',a.from);"   // mandatory since 12-2026
+                + " return 'Code='+cd+' | Remark='+rm+' | Percentage='+pc+' | LedgerName='+lg+' | EffectiveFromDate='+fd; }",
+                java.util.Map.of("code", code, "remark", remark, "ledger", ledger,
+                        "from", java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))));
         waitForAngular(400);
         return r == null ? "" : r.toString();
     }

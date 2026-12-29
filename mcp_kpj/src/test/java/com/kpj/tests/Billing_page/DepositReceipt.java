@@ -48,13 +48,15 @@ public class DepositReceipt extends DevHisBase {
         if (!onScreen) { addSummary("Result", "FAILED — screen not reached"); return; }
 
         // 2) Get candidate patients from the deposit-records grid (same screen), then find one with an open visit.
-        java.util.List<String> candidates = dr.candidateMrnsFromGrid(6);
-        step(page, "Find candidate patients", "Search the Deposit/Receipt records grid (last 6 months) for patients",
+        java.util.List<String> candidates = new java.util.ArrayList<>(dr.candidateMrnsFromGrid(12));
+        step(page, "Find candidate patients", "Search the Deposit/Receipt records grid (last 1 year) for patients",
                 "At least one patient MRN is found", candidates.isEmpty() ? "No patients in the records grid" : candidates.size() + " candidate MRN(s): " + candidates.subList(0, Math.min(6, candidates.size())),
                 candidates.isEmpty() ? "FAIL" : "PASS");
         if (candidates.isEmpty()) { addSummary("Result", "No candidate patients available"); return; }
 
         // Iterate candidates until one's Visit dropdown populates (an open visit to deposit against).
+        // the admitted test patient first
+        candidates.add(0, System.getProperty("deposit.mrn", "1100339283"));
         String mrn = "";
         int visits = 0;
         int tried = 0;
@@ -65,7 +67,7 @@ public class DepositReceipt extends DevHisBase {
             if (tried >= 8) break;   // cap the search
         }
         step(page, "Search patient by MRN (open visit)",
-                "For each candidate: set Reg Type = ALL, enter MRN, search (SearchPatientByMRNo), check the Visit dropdown",
+                "Enter the MRN, click search, select \"Restrict consumption for selected encounter\" and check the Visit list",
                 "A patient with an open visit is found and its Visit(s) load",
                 visits > 0 ? "MRN " + mrn + " -> Visit dropdown populated (" + visits + " visit(s)) after " + tried + " tried"
                         : "None of the " + tried + " candidate patients had an open visit to deposit against",

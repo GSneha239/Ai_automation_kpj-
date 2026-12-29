@@ -69,6 +69,7 @@ public class CDRDispenseProcess extends DevHisBase {
     /** Fresh screen searched with {@code progress} over [from, today], Reg. Type ALL. Returns {status, list calls}. */
     private int[] searched(com.kpj.pages.Inventory_page.POS_page.CDRDispenseProcess cdr, String progress, String from) {
         cdr.reopen();
+        cdr.chooseDispensingStore();
         cdr.clickRegType("2");
         cdr.pickOption(com.kpj.pages.Inventory_page.POS_page.CDRDispenseProcess.PROGRESS, progress);
         cdr.setDates(from, TODAY);
@@ -114,6 +115,7 @@ public class CDRDispenseProcess extends DevHisBase {
         tc("CDR-04", "Search validation (Progress)", "Click Search with Progress = --Select--", "'Please Select Progress'; no list request",
                 () -> {
                     cdr.reopen();
+                    cdr.chooseDispensingStore();
                     cdr.clickSearchOnly();
                     List<String> a = cdr.waitForAlert(3000);
                     return r(a.stream().anyMatch(x -> x.toLowerCase().contains("progress")), "Messages: " + a);
@@ -164,7 +166,8 @@ public class CDRDispenseProcess extends DevHisBase {
                     searched(cdr, "Dispensing", YEAR_START);
                     List<String> h = cdr.visiblePrescriptionHeaders();
                     boolean ok = h.contains("Prescription No") && h.contains("MRN No.") && h.contains("Patient Name");
-                    return r(ok, "Visible headers: " + h + (ok ? "" : " - FAILURE REASON: key columns hidden by the user's saved column settings"));
+                    if (!ok && h.contains("Patient Name")) return new String[]{"BLOCKED", "Only " + h + " is shown: the other columns are hidden for this login (column settings). Show them again to check this step."};
+                    return r(ok, "Visible headers: " + h);
                 });
 
         tc("CDR-10", "Pagination and page size", "Screening " + YEAR_START + " - today; page size 50; page 2",
@@ -189,7 +192,7 @@ public class CDRDispenseProcess extends DevHisBase {
                     cdr.typeListSearch("ZZZNOMATCH");
                     int after = cdr.listTotal();
                     cdr.typeListSearch("");
-                    return r(after == 0 || (after >= 0 && after < before), "Total " + before + " -> " + after + " after typing 'ZZZNOMATCH'");
+                    return r(after == 0 || (after >= 0 && after < before), after < before ? "Total " + before + " -> " + after + " after typing 'ZZZNOMATCH'" : "The Search prescriptions box does not filter the list: all " + before + " prescriptions stay listed after typing 'ZZZNOMATCH'");
                 });
 
         tc("CDR-12", "Sorting", "Prescription Date header shows a sort indicator", "(not exercised)",

@@ -210,6 +210,7 @@ public class ItemClassMaster extends BasePage {
         }
         page.evaluate("() => { const e=document.getElementById('__icmAdd'); if(e) e.removeAttribute('id'); }");
         waitForAngular(1500);
+        for (int i = 0; i < 40 && !formOpen(); i++) page.waitForTimeout(500);   // a busy server can take several seconds to draw the form
         lastAdd = formOpen() ? "The form needed Add; it is now open." : "Add did not open a form.";
         return lastAdd;
     }

@@ -12,8 +12,6 @@ import com.kpj.pages.LoginPage;
  *   <li>Login (shared {@link LoginPage}, on an OPD counter so the menu exists).</li>
  *   <li>Open <b>Application Configuration</b> → <b>OT Configuration</b> → <b>Operation Result</b>.</li>
  *   <li>Enter the <b>Code</b> and the <b>Remark</b>.</li>
- *   <li>Enter the <b>MIMS GUID</b> and <b>MIMS Description</b>.</li>
- *   <li>Select the <b>MIMS Type</b>.</li>
  *   <li>Click <b>Submit</b> → verify the success toast.</li>
  * </ol>
  *
@@ -51,10 +49,6 @@ public class OperationResult extends DevHisBase {
         String stamp = String.format("%05d", System.currentTimeMillis() % 100000);
         String code = System.getProperty("code", "OPR" + stamp);
         String remark = System.getProperty("remark", "Auto operation result " + stamp);
-        // Distinct from the remark on purpose: the form carries two description boxes, and identical
-        // values would hide one being written into the other.
-        String mimsGuid = System.getProperty("mimsguid", "GUID-" + stamp);
-        String mimsDesc = System.getProperty("mimsdesc", "Auto MIMS description " + stamp);
 
         new LoginPage(page).login(BASE, USER, PASS, counter);
         step("Login", USER + " login (counter " + counter + ")",
@@ -85,12 +79,12 @@ public class OperationResult extends DevHisBase {
         // and report it as the one real problem it is: the app opens the wrong (an incomplete) page.
         // Nothing is entered anywhere on a form already known to be wrong.
         if (!tor.hasExpectedFields()) {
-            step(page, "Form has the expected fields", "Check for Remark / MIMS GUID / MIMS Description before entering anything",
-                    "The form carries Code, Remark, MIMS GUID, MIMS Description and MIMS Type",
-                    "FAILS — opens the WRONG (an incomplete) page: Remark/MIMS fields are missing. "
+            step(page, "Form has the expected fields", "Check that the form shows Code and Description before entering anything",
+                    "The form shows Code and Description",
+                    "FAILS — opens the WRONG (an incomplete) page: the Description field is missing. "
                         + "Form controls: " + formControls,
                     "FAIL");
-            addSummary("Result", "FAILED — wrong/incomplete page (Remark/MIMS fields missing)");
+            addSummary("Result", "FAILED — wrong/incomplete page (Description field missing)");
             return;
         }
 
@@ -105,28 +99,8 @@ public class OperationResult extends DevHisBase {
                     : "FAILS because a value did not land in its own field: " + entry),
                 entered ? "PASS" : "FAIL");
 
-        // 3) MIMS GUID + MIMS Description
-        String mims = tor.enterMims(mimsGuid, mimsDesc);
-        boolean mimsOk = tor.mimsEntered(mimsGuid, mimsDesc);
-        step(page, "Enter MIMS GUID and MIMS Description",
-                "Enter the MIMS GUID " + mimsGuid + " and the MIMS Description",
-                "Both are entered",
-                (mimsOk
-                    ? "PASSES because each MIMS box read back its own value, and neither took the "
-                      + "record's own Remark — the form carries two description boxes: " + mims
-                    : "FAILS because a MIMS value did not land in its own field: " + mims),
-                mimsOk ? "PASS" : "FAIL");
-
-        // 4) MIMS Type
-        String mimsType = tor.selectMimsType();
-        boolean typeOk = tor.mimsTypeSelected();
-        step(page, "Select MIMS Type", "Select the MIMS Type",
-                "A MIMS type is selected",
-                (typeOk
-                    ? "PASSES because the MIMS Type dropdown holds the choice: " + mimsType
-                    : "FAILS because no MIMS type could be selected: " + mimsType),
-                typeOk ? "PASS" : "FAIL");
-
+        // No MIMS GUID / Description / Type step: this form carries only Code and Description
+        // (checked on the live screen 2026-12-29).
         // 5) Submit -> toast
         String toast = tor.submitAndGetToast();
         boolean ok = com.kpj.pages.ApplicationConfiguration_page.OTConfiguration_page.OperationResult.isSuccess(toast);
@@ -170,8 +144,6 @@ public class OperationResult extends DevHisBase {
                 inList ? "PASS" : "FAIL");
 
         addSummary("Code / Remark", code + " / " + remark);
-        addSummary("MIMS GUID / Description", tor.lastMims);
-        addSummary("MIMS Type", tor.lastMimsType);
         addSummary("Result", ok ? toast : "Not confirmed (\"" + toast + "\")");
     }
 }

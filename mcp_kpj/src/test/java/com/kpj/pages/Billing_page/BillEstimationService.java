@@ -95,7 +95,7 @@ public class BillEstimationService extends BasePage {
         catch (Exception e) { System.out.println("BillEstimationService.clickAdd: " + firstLine(e)); }
         page.evaluate("() => { const e=document.getElementById('__beAdd'); if(e) e.removeAttribute('id'); }");
         try {
-            page.waitForFunction("() => /add-BillEstimation/i.test(location.hash) && !!document.querySelector(\"[ng-model='BillEstimation.lastName']\")", null, new Page.WaitForFunctionOptions().setTimeout(20000));
+            page.waitForFunction("() => /add-BillEstimation/i.test(location.hash) && !!document.querySelector(\"[ng-model='BillEstimation.MRNo']\")", null, new Page.WaitForFunctionOptions().setTimeout(20000));
         } catch (Exception ignore) { System.out.println("BillEstimationService.clickAdd: the form did not open"); }
         waitForAngular(1500);
         return onForm();
@@ -111,6 +111,11 @@ public class BillEstimationService extends BasePage {
     /** The MRN box of the form. */
     public String mrn() { return val("BillEstimation.MRNo"); }
     public String firstName() { return val("BillEstimation.firstName"); }
+    /** The Last Name box was taken off the form; it is only filled when it is shown. */
+    public boolean hasLastName() {
+        return Boolean.TRUE.equals(page.evaluate("() => [...document.querySelectorAll(\"[ng-model='BillEstimation.lastName']\")].some(e=>e.offsetParent!==null)"));
+    }
+
     public String lastName() { return val("BillEstimation.lastName"); }
     public String totalBillAmount() { return val("BillEstimation.totalbillamount"); }
 

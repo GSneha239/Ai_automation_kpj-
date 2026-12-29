@@ -40,7 +40,7 @@ public class FoodMaster extends BasePage {
     };
 
     /** The four section headings this form is known to have — used to bound each section's own field range. */
-    private static final String SEC_FOODBEV = "food\\s*(&|and)?\\s*beverage";
+    private static final String SEC_FOODBEV = "food\\s*(/|&|and)?\\s*beverage";
     private static final String SEC_NUTRITION = "nutritional\\s*detail";
     private static final String SEC_OTHER = "other\\s*detail";
     private static final String SEC_DIETLINK = "diet\\s*link";
@@ -52,7 +52,7 @@ public class FoodMaster extends BasePage {
      */
     private static final String RANGE_JS =
             " const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
-            + " const HEADRX=/food\\s*(&|and)?\\s*beverage|nutritional\\s*detail|other\\s*detail|diet\\s*link/i;"
+            + " const HEADRX=/food\\s*(\\/|&|and)?\\s*beverage|nutritional\\s*detail|other\\s*detail|diet\\s*link/i;"
             + " const rangeFor=(re)=>{ const rx=new RegExp(re,'i'); const all=[...document.querySelectorAll('*')];"
             + "   const hit=all.find(e=>e.children.length===0 && rx.test(norm(e.textContent||'')));"
             + "   if(!hit) return null; let boundary=null;"
@@ -108,7 +108,7 @@ public class FoodMaster extends BasePage {
         if (!onScreen()) {
             String route = menuHref.isEmpty() ? ROUTE : menuHref;
             System.out.println("FoodMaster.nav: direct route " + route);
-            try { page.evaluate("(h) => { window.location.hash = h.replace(/^#/,''); }", route); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", route); } catch (Exception ignore) { }
             waitForAngular(2500);
         }
         return onScreen();

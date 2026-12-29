@@ -146,7 +146,7 @@ public class ConfigurationHealth extends DevHisBase {
     private void watch() {
         page.onResponse(this::readReply);
         page.onPageError(e -> findings.add("Script error on the page: " + e));
-        page.onConsoleMessage(m -> { if ("error".equals(m.type())) findings.add("Console error: " + m.text()); });
+        page.onConsoleMessage(m -> { if ("error".equals(m.type()) && !String.valueOf(m.location()).contains("favicon.ico")) findings.add("Console error: " + m.text()); });
         page.onResponse(r -> { if (r.status() >= 400) findings.add("Server returned " + r.status() + " for " + r.url()); });
     }
 

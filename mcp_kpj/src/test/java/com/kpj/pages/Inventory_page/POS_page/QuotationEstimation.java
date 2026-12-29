@@ -110,9 +110,22 @@ public class QuotationEstimation extends ReadOnlyScreen {
 
     /** Autocomplete suggestions currently shown. */
     public int suggestionCount() {
-        Object r = page.evaluate("() => [...document.querySelectorAll('.auto-complete-container li, .auto-complete-item, ul.auto-complete-list li')]"
-                + ".filter(e => e.offsetParent !== null && e.innerText.trim()).length");
+        String js = "() => [...document.querySelectorAll('.auto-complete-container li, .auto-complete-item, ul.auto-complete-list li')]"
+                + ".filter(e => e.getBoundingClientRect().height > 0 && e.innerText.trim()).length";
+        try { page.waitForFunction(js + " > 0", null, new Page.WaitForFunctionOptions().setTimeout(6000)); } catch (Exception ignore) { }   // the list is drawn a moment after the answer
+        Object r = page.evaluate(js);
         return r instanceof Number ? ((Number) r).intValue() : 0;
+    }
+
+    /** Select the first suggested item, enter the quantity and press Enter: the item is added to the table. */
+    public void addSuggestedItem(String quantity) {
+        page.locator(".auto-complete-item").first().click();
+        waitForAngular(800);
+        com.microsoft.playwright.Locator q = page.locator("[ng-model='BillEstimation.quantity']").first();
+        q.fill(quantity);
+        clearCaptured();
+        q.press("Enter");
+        waitForAngular(3000);
     }
 
     public void clickAddBillTemplate() { clearCaptured(); clickNg("GetBillTemplateServices()"); waitForAngular(2500); }
@@ -121,7 +134,7 @@ public class QuotationEstimation extends ReadOnlyScreen {
     @SuppressWarnings("unchecked")
     public List<String[]> serviceRows() {
         Object r = page.evaluate("() => [...document.querySelectorAll('[ng-click^=\"RemoveService\"]')].filter(b => b.offsetParent !== null)"
-                + ".map(b => [...b.closest('tr').querySelectorAll('td')].slice(1).map(td => td.innerText.trim()))");
+                + ".map(b => [...b.closest('tr').querySelectorAll('td')].slice(1).map(td => { const i = td.querySelector('input'); return i ? String(i.value).trim() : td.innerText.trim(); }))");
         List<String[]> out = new ArrayList<>();
         if (r instanceof List) for (Object row : (List<Object>) r) out.add(((List<String>) row).toArray(new String[0]));
         return out;

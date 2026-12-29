@@ -12,8 +12,6 @@ import com.kpj.pages.LoginPage;
  *   <li>Login (shared {@link LoginPage}, on an OPD counter so the menu exists).</li>
  *   <li>Open <b>Application Configuration</b> → <b>OT Configuration</b> → <b>Checklist Category Master</b>.</li>
  *   <li>Enter the <b>Code</b> and the <b>Remark</b>.</li>
- *   <li>Enter the <b>MIMS GUID</b> and <b>MIMS Description</b>.</li>
- *   <li>Select the <b>MIMS Type</b>.</li>
  *   <li>Click <b>Submit</b> → verify the success toast.</li>
  * </ol>
  *
@@ -48,8 +46,6 @@ public class ChecklistCategoryMaster extends DevHisBase {
         String counter = System.getProperty("counter", COUNTER_FOR_MENU);
         String pinnedCode = System.getProperty("code", "");
         String pinnedRemark = System.getProperty("remark", "");
-        String pinnedMimsGuid = System.getProperty("mimsguid", "");
-        String pinnedMimsDesc = System.getProperty("mimsdesc", "");
         // Distinct from the remark on purpose: the form carries two description boxes, and identical
         // values would hide one being written into the other.
 
@@ -82,38 +78,32 @@ public class ChecklistCategoryMaster extends DevHisBase {
         // and report it as the one real problem it is: the app opens the wrong (an incomplete) page.
         // Nothing is entered anywhere on a form already known to be wrong.
         if (!tor.hasExpectedFields()) {
-            step(page, "Form has the expected fields", "Check for Remark / MIMS GUID / MIMS Description before entering anything",
-                    "The form carries Code, Remark, MIMS GUID, MIMS Description and MIMS Type",
-                    "FAILS — opens the WRONG (an incomplete) page: Remark/MIMS fields are missing. "
+            step(page, "Form has the expected fields", "Check that the form shows Code and Description before entering anything",
+                    "The form shows Code and Description",
+                    "FAILS — opens the WRONG (an incomplete) page: the Description field is missing. "
                         + "Form controls: " + formControls,
                     "FAIL");
-            addSummary("Result", "FAILED — wrong/incomplete page (Remark/MIMS fields missing)");
+            addSummary("Result", "FAILED — wrong/incomplete page (Description field missing)");
             return;
         }
 
-        // 2)-5) Code + Remark, MIMS GUID + Description, MIMS Type, Submit — a pinned -Dcode= is tried once
+        // 2)-3) Code + Description, Submit (no MIMS fields on this form - checked live 2026-12-29) — a pinned -Dcode= is tried once
         // as given; an auto-generated code is retried with a freshly regenerated stamp on "already exists"
         // (this screen's own configuration masters reject a duplicate, and a 5-digit stamp drawn from a
         // 100,000-value range collides often enough across the long history of runs against the same
         // environment).
         final int MAX_ATTEMPTS = pinnedCode.isEmpty() ? 5 : 1;
-        String code = "", remark = "", mimsGuid = "", mimsDesc = "", entry = "", mims = "", mimsType = "", toast = "";
-        boolean entered = false, mimsOk = false, typeOk = false, ok = false;
+        String code = "", remark = "", entry = "", toast = "";
+        boolean entered = false, ok = false;
         int used = 0;
         for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
             used++;
             String stamp = String.format("%05d", Math.abs((System.nanoTime() + attempt * 104729L) % 100000));
             code = !pinnedCode.isEmpty() ? pinnedCode : "CCM" + stamp;
             remark = !pinnedRemark.isEmpty() ? pinnedRemark : "Auto checklist category " + stamp;
-            mimsGuid = !pinnedMimsGuid.isEmpty() ? pinnedMimsGuid : "GUID-" + stamp;
-            mimsDesc = !pinnedMimsDesc.isEmpty() ? pinnedMimsDesc : "Auto MIMS description " + stamp;
 
             entry = tor.enterDetails(code, remark);
             entered = tor.detailsEntered(code, remark);
-            mims = tor.enterMims(mimsGuid, mimsDesc);
-            mimsOk = tor.mimsEntered(mimsGuid, mimsDesc);
-            mimsType = tor.selectMimsType();
-            typeOk = tor.mimsTypeSelected();
 
             toast = tor.submitAndGetToast();
             ok = com.kpj.pages.ApplicationConfiguration_page.OTConfiguration_page.ChecklistCategoryMaster.isSuccess(toast);
@@ -131,22 +121,6 @@ public class ChecklistCategoryMaster extends DevHisBase {
                     : "FAILS because a value did not land in its own field: " + entry)
                     + (used > 1 ? "  [code regenerated " + (used - 1) + "x after 'already exists']" : ""),
                 entered ? "PASS" : "FAIL");
-
-        step(page, "Enter MIMS GUID and MIMS Description",
-                "Enter the MIMS GUID " + mimsGuid + " and the MIMS Description",
-                "Both are entered",
-                (mimsOk
-                    ? "PASSES because each MIMS box read back its own value, and neither took the "
-                      + "record's own Remark — the form carries two description boxes: " + mims
-                    : "FAILS because a MIMS value did not land in its own field: " + mims),
-                mimsOk ? "PASS" : "FAIL");
-
-        step(page, "Select MIMS Type", "Select the MIMS Type",
-                "A MIMS type is selected",
-                (typeOk
-                    ? "PASSES because the MIMS Type dropdown holds the choice: " + mimsType
-                    : "FAILS because no MIMS type could be selected: " + mimsType),
-                typeOk ? "PASS" : "FAIL");
 
         boolean noMessage = !ok && toast != null && toast.toLowerCase().contains("message not found");
         boolean inList = tor.codeInList(code, remark);
@@ -187,8 +161,6 @@ public class ChecklistCategoryMaster extends DevHisBase {
                 inList ? "PASS" : "FAIL");
 
         addSummary("Code / Remark", code + " / " + remark);
-        addSummary("MIMS GUID / Description", tor.lastMims);
-        addSummary("MIMS Type", tor.lastMimsType);
         addSummary("Result", ok ? toast : "Not confirmed (\"" + toast + "\")");
     }
 }

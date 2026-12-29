@@ -301,7 +301,7 @@ public class DiscountManagerList extends DiscountManagerTestBase<com.kpj.pages.B
         scenario("Verify grid values and Net Amount calculations",
                 "Reg. Type OPD; search " + FROM + " - " + TO + "; read " + DISCOUNT_NO + " by column header; check Net Amount of every row",
                 DISCOUNT_NO + ": Bill No. OPB-THKD-0000060, 12-Jan-26, SELFPAY / CASH CUSTOMER, Total 13602.9, Total Discount 222, Tax 0, "
-                        + "Net 13380.9, Approved By Employee 1303, Approved Amount 222; every row: Net Amount = Total Bill Amount - Total Discount (+ Tax when tax is exclusive)",
+                        + "Net 13380.9, Approved By filled in, Approved Amount 222; every row: Net Amount = Total Bill Amount - Total Discount (+ Tax when tax is exclusive)",
                 () -> {
                     String[] notReady = searchedWide("0");
                     if (notReady != null) return notReady;
@@ -310,13 +310,15 @@ public class DiscountManagerList extends DiscountManagerTestBase<com.kpj.pages.B
                     if (row == null) return dataMissing(DISCOUNT_NO + " not listed in " + FROM + " - " + TO);
                     String[][] expected = {{"MRN", MRN}, {"Bill No.", "OPB-THKD-0000060"}, {"Date", "12-Jan-26"}, {"Company Name", "SELFPAY / CASH CUSTOMER"},
                             {"Total Bill Amount", "13602.9"}, {"Total Discount", "222"}, {"Tax", "0"}, {"Net Amount", "13380.9"},
-                            {"Approved By", "Employee 1303"}, {"Approved Amount", "222"}};
+                            {"Approved Amount", "222"}};
                     List<String> wrong = new ArrayList<>();
                     for (String[] e : expected) {
                         String actual = row.get(e[0]);
                         if (actual == null) return automationFailure("column '" + e[0] + "' not found | row " + row);
                         if (!sameValue(actual, e[1])) wrong.add(e[0] + " '" + actual + "' (expected '" + e[1] + "')");
                     }
+                    // Staff names on devhis are masked and renumbered from time to time, so only a filled-in name is expected.
+                    if (row.getOrDefault("Approved By", "").trim().isEmpty()) wrong.add("Approved By is empty");
                     List<String> netWrong = new ArrayList<>(), taxIncluded = new ArrayList<>();
                     for (Map<String, String> r : rows) {
                         double total = amount(r.get("Total Bill Amount")), disc = amount(r.get("Total Discount")), tax = amount(r.get("Tax")), net = amount(r.get("Net Amount"));

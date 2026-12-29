@@ -48,7 +48,7 @@ public class SubGroupMaster extends BasePage {
         }
         if (!onScreen()) {
             System.out.println("SubGroupMaster.nav: direct route " + LIST_ROUTE);
-            try { page.evaluate("(h) => { window.location.hash = h; }", LIST_ROUTE); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", LIST_ROUTE); } catch (Exception ignore) { }
             waitForAngular(1600);
         }
         return true;
@@ -258,7 +258,7 @@ public class SubGroupMaster extends BasePage {
     /** After Submit, open the list ({@code #/SubGroup}) and confirm a grid row matches the saved Sub Group Code. */
     public String findAddedInList() {
         if (!onScreen() || page.url().toLowerCase().contains("add-")) {
-            try { page.evaluate("(h) => { window.location.hash = h; }", LIST_ROUTE); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", LIST_ROUTE); } catch (Exception ignore) { }
         }
         try {
             page.waitForFunction("() => [...document.querySelectorAll('.ui-grid-row, table tr')].length > 0",

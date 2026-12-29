@@ -258,7 +258,7 @@ public class BedRelease extends BasePage {
         catch (Exception e) { System.out.println("BedRelease.checklist: select-all - " + String.valueOf(e.getMessage()).split("\n")[0]); }
         waitForAngular(600);
         page.evaluate("() => { window.__alerts=[]; }");
-        page.locator("#IUDGross").click(new Locator.ClickOptions().setTimeout(8000));
+        page.locator("#IUDGross").click(new Locator.ClickOptions().setTimeout(20000).setNoWaitAfter(true));   // the click itself lands at once; the release can keep the page busy for longer
         waitForAngular(4000);
         return n instanceof Number ? ((Number) n).intValue() : 0;
     }

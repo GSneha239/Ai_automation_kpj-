@@ -32,7 +32,7 @@ public class AppointmentListTest extends DevHisBase {
 
     // 1-month range ending on the current date (dynamic, so it always covers recent appointments).
     private static final java.time.format.DateTimeFormatter DTF = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final String FROM_DATE = java.time.LocalDate.now().minusMonths(1).format(DTF);
+    private static final String FROM_DATE = java.time.LocalDate.now().minusYears(1).format(DTF);
     // Upper bound must reach into the FUTURE: appointments are booked for future slots, so a window ending today
     // excludes every freshly-booked one — the Registration section then reports "No more registrable patients".
     private static final String TO_DATE   = java.time.LocalDate.now().plusMonths(1).format(DTF);
@@ -483,6 +483,12 @@ public class AppointmentListTest extends DevHisBase {
     // ===== Section 7: Cancel Appointment ==================================
     private void sectionCancel() {
         openAndSearch("Cancel");
+        if (listPage.noRightToCancel()) {
+            step(page, "Cancel · Cancel Appointment", "Select an appointment and click Cancel Appointment", "The appointment is cancelled",
+                    "Cancel Appointment is switched off because this login has no right to cancel appointments, so it could not be checked.", "MANUAL");
+            addSummary("Cancel · Result", "Not checked - the login has no right to cancel appointments");
+            return;
+        }
 
         String appt = listPage.selectFirstCancellableAppointment();
         step("Cancel · Select an appointment", "Tick the Cancellation checkbox for an appointment",

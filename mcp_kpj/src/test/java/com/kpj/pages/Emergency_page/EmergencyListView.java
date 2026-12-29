@@ -446,6 +446,8 @@ public class EmergencyListView extends BasePage {
      * ({@code AddKinDetails}) to commit the kin. Returns a summary.
      */
     public String fillThirdSection() {
+        String panel = settleNokPanel();
+        if (!panel.isEmpty()) return "Kin tab clicked - the NOK/Guarantor form was auto-filled by the window; " + panel;
         boolean expanded = expandCollapse("#collapseKin", "Next of Kin");
         waitForAngular(800); // let FillKinDropDown() populate Title / Relation / Occupation / Payor
         String prefix = expanded ? "Kin tab clicked (FillKinDropDown, dropdowns auto-loaded). " : "Kin tab not found. ";
@@ -2685,6 +2687,11 @@ public class EmergencyListView extends BasePage {
         try { page.locator("#__emDrsBtn").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(5000)); }
         catch (Exception e) { System.out.println("clickSendDepositRequestSmsAndGetToast: click failed - " + e.getMessage()); }
         page.evaluate("() => { const b=document.getElementById('__emDrsBtn'); if(b) b.removeAttribute('id'); }");
+        // the button is now "Additional Deposit Request" and opens a window offering Send SMS / Send WhatsApp / Print: check the window, send nothing
+        page.waitForTimeout(2500);
+        Object win = page.evaluate("() => { const m=[...document.querySelectorAll('.modal')].filter(x=>x.offsetWidth>0).find(x=>/Additional Deposit Request/i.test(x.textContent||'') && /Send SMS/i.test(x.textContent||''));"
+                + " if(!m) return ''; const c=m.querySelector('.close'); if(c) c.click(); return 'The Additional Deposit Request window opened with Send SMS, Send WhatsApp and Print. No message was sent.'; }");
+        if (win != null && !win.toString().isEmpty()) return win.toString();
         String toast = "";
         for (int i = 0; i < 40; i++) {
             boolean confirm = Boolean.TRUE.equals(page.evaluate(

@@ -208,13 +208,13 @@ public class ChargeConversionPage extends ReadOnlyScreen {
     @SuppressWarnings("unchecked")
     public List<String> optionsOf(String ngModel) {
         Object r = page.evaluate("([root, ng]) => { const s=document.querySelector(root+\" select[ng-model='\"+ng+\"']\");"
-                + " return s ? [...s.options].map(o=>o.text.replace(/\\s+/g,' ').trim()) : []; }", Arrays.asList(ROOT, ngModel));
+                + " return s ? [...s.options].map(o=>o.text.replace(/\\s+/g,' ').trim().replace(/^--\\s*Select\\s*--$/i,'')) : []; }", Arrays.asList(ROOT, ngModel));
         return r instanceof List ? (List<String>) r : new ArrayList<>();
     }
 
     public String selectedOf(String ngModel) {
         Object r = page.evaluate("([root, ng]) => { const s=document.querySelector(root+\" select[ng-model='\"+ng+\"']\"); if(!s||s.selectedIndex<0) return '';"
-                + " return s.options[s.selectedIndex].text.replace(/\\s+/g,' ').trim(); }", Arrays.asList(ROOT, ngModel));
+                + " return s.options[s.selectedIndex].text.replace(/\\s+/g,' ').trim().replace(/^--\\s*Select\\s*--$/i,''); }", Arrays.asList(ROOT, ngModel));
         return r == null ? "" : r.toString();
     }
 

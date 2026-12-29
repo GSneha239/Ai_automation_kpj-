@@ -77,7 +77,7 @@ public class DoctorQueueTest extends DevHisBase {
     private DoctorQueuePage openSearchSelect(String tag) {
         java.time.format.DateTimeFormatter f = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
         java.time.LocalDate today = java.time.LocalDate.now();
-        String from = today.minusMonths(1).format(f), to = today.format(f);
+        String from = today.minusYears(1).format(f), to = today.format(f);
 
         DoctorQueuePage dq = new DoctorQueuePage(page);
         dq.navigateTo(BASE);
@@ -88,7 +88,7 @@ public class DoctorQueueTest extends DevHisBase {
         if (!onQueue) return null;
 
         dq.searchQueue(from, to);
-        step(page, tag + " · Enter date range & Search", "Set From = today-1month, To = today; click Search",
+        step(page, tag + " · Enter date range & Search", "Set From = 1 year ago, To = today; click Search",
                 "Queued patients are listed", "Searched " + from + " -> " + to, "PASS");
         return dq;
     }
@@ -511,36 +511,43 @@ public class DoctorQueueTest extends DevHisBase {
                 patient == null ? "FAIL" : "PASS");
         if (patient == null) return;
 
-        dq.clickConsentForms();
-        step(page, "Consent · Click Consent/Forms", "Open Consent/Forms; Consent Details modal",
-                "Consent Details modal opens", "Consent Details opened", "PASS");
+        boolean formsOpen = dq.clickConsentForms();
+        step(page, "Consent · Click Consent/Forms", "Click Consent/Forms",
+                "The Forms Details window opens", formsOpen ? "Forms Details opened" : "The Forms Details window did not open", formsOpen ? "PASS" : "FAIL");
+        if (!formsOpen) { addSummary("Consent · Result", "The Forms Details window did not open"); return; }
 
-        // Pick either SPC form for this run (one is enough).
-        String[] forms = { "SPC FILLERS BUTTOCKS", "SPC THREAD LIFT" };
-        String consentForm = forms[new java.util.Random().nextInt(forms.length)];
+        // Any form the list offers (the two SPC forms used before are no longer in the list).
+        String consentForm = "";
         try {
-        dq.searchAndSelectConsentForm(consentForm, consentForm);
-        step(page, "Consent · Type 'spc' & pick a form", "Type spc; choose a form (SPC Fillers Buttocks / SPC Thread Lift)",
-                "A consent form is selected", consentForm + " selected", "PASS");
-
-        // Save (IUDconsentdetail) opens the SPC form document tab.
-        int tabCountBefore = page.context().pages().size();
-        page.locator("button[ng-click='IUDconsentdetail()']").click();
+        // Not every form is an online document: when the opened one has no "Create Document", close it and take another form.
         Page docTab = null;
-        for (int i = 0; i < 60; i++) {
-            if (page.context().pages().size() > tabCountBefore) { docTab = page.context().pages().get(tabCountBefore); break; }
-            page.waitForTimeout(1000);
+        java.util.List<String> tried = new java.util.ArrayList<>();
+        for (int attempt = 1; attempt <= 6 && docTab == null; attempt++) {
+            if (attempt > 1) { page.bringToFront(); dq.dismissAnyModal(); if (!dq.clickConsentForms()) break; }
+            consentForm = dq.selectAnyConsentForm();
+            if (consentForm.isEmpty()) break;
+            tried.add(consentForm);
+            int tabCountBefore = page.context().pages().size();
+            page.locator("button[ng-click='IUDconsentdetail()']").first().click();
+            Page opened = null;
+            for (int i = 0; i < 30 && opened == null; i++) {
+                if (page.context().pages().size() > tabCountBefore) opened = page.context().pages().get(page.context().pages().size() - 1);
+                else page.waitForTimeout(1000);
+            }
+            if (opened == null) continue;               // this form is filled in the window itself, without a document tab
+            try {
+                opened.waitForLoadState();
+                opened.locator("a:has-text('Create Document')").first().waitFor(new com.microsoft.playwright.Locator.WaitForOptions().setTimeout(10000));
+                docTab = opened;
+            } catch (Exception noCreate) {
+                System.out.println("Consent: '" + consentForm + "' has no Create Document - trying another form");
+                try { opened.close(); } catch (Exception ignore) { }
+            }
         }
-        if (docTab == null) {
-            step(page, "Consent · Save opens SPC form tab", "Click Save (IUDconsentdetail()); a new document tab opens",
-                    "New tab opens", "No new tab appeared", "FAIL");
-            addSummary("Consent · Result", "Save did not open the document tab");
-            return;
-        }
-        docTab.waitForLoadState();
-        docTab.waitForTimeout(2000);
-        step(docTab, "Consent · Save opens SPC form tab", "Save opens the SPC form list tab",
-                "New tab opens", "New tab: " + consentForm + " list (" + docTab.url() + ")", "PASS");
+        step(docTab != null ? docTab : page, "Consent · Select a form & Save", "Select a form from the Forms list; click Save",
+                "The form opens in a new tab with Create Document", docTab != null ? consentForm + " opened (" + docTab.url() + ")" : "No form with Create Document found; tried " + tried,
+                docTab != null ? "PASS" : "FAIL");
+        if (docTab == null) { addSummary("Consent · Result", "No form with Create Document found"); return; }
 
         // Create Document -> fill -> sign -> Submit -> Yes -> /Edit/<id>.
         docTab.locator("a:has-text('Create Document')").click(new com.microsoft.playwright.Locator.ClickOptions().setNoWaitAfter(true));

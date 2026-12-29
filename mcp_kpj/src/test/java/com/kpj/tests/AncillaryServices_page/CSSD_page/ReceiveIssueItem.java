@@ -57,7 +57,7 @@ public class ReceiveIssueItem extends DevHisBase {
         meta("Ancillary Services - CSSD - Receive Issue Item", "Ancillary Services > CSSD > Receive Issue Item",
                 "&#9888; RECEIVES a real transfer. List: Search, select a received row, Print. New; Transfer From Date one month before today; Search; click a transfer's radio; select Transferred From and Received To; enter Current Received Qty; Remarks; Save; verify the success toast; verify the report opened in another tab.");
 
-        final int months = Integer.getInteger("ri.months", 1);
+        final int months = Integer.getInteger("ri.months", 12);
         final DateTimeFormatter dmy = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
         new LoginPage(page).login(BASE, USER, PASS);

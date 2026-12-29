@@ -97,7 +97,7 @@ public class PayableScheduleMaster extends BasePage {
         }
         if (!onScreen() && !ROUTE.isEmpty()) {
             System.out.println("PayableScheduleMaster.nav: direct route " + ROUTE);
-            try { page.evaluate("(h) => { window.location.hash = h; }", ROUTE); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", ROUTE); } catch (Exception ignore) { }
             waitForAngular(2500);
         }
         for (int i = 0; i < 8 && !onScreen(); i++) page.waitForTimeout(1000);
@@ -139,8 +139,12 @@ public class PayableScheduleMaster extends BasePage {
 
     /** True once the add form (its four selects) is on screen. */
     public boolean addFormOpen() {
-        return Boolean.TRUE.equals(page.evaluate("() => [...document.querySelectorAll('select')]"
-                + " .some(s=>/payScheduleInfo\\.Locationid/i.test(s.getAttribute('ng-model')||''))"));
+        for (int i = 0; i < 60; i++) {                       // the form can take a while to open the first time
+            if (Boolean.TRUE.equals(page.evaluate("() => [...document.querySelectorAll('select')]"
+                    + " .some(s=>/payScheduleInfo\\.Locationid/i.test(s.getAttribute('ng-model')||''))"))) return true;
+            page.waitForTimeout(500);
+        }
+        return false;
     }
 
     public String lastLocation = "", lastDepartment = "", lastPayable = "", lastRoom = "";
@@ -363,7 +367,7 @@ public class PayableScheduleMaster extends BasePage {
     public boolean isNowScheduled(String payable) {
         for (int i = 0; i < 3; i++) {
             if (!onScreen() && !ROUTE.isEmpty()) {
-                try { page.evaluate("(h) => { window.location.hash = h; }", ROUTE); } catch (Exception ignore) { }
+                try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", ROUTE); } catch (Exception ignore) { }
                 waitForAngular(2000);
             }
             harvestScheduledFromGrid();

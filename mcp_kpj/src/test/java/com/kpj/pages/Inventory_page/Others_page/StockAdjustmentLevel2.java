@@ -85,7 +85,7 @@ public class StockAdjustmentLevel2 extends BasePage {
         }
         if (!onScreen() && !lastRoute.isEmpty()) {
             String hash = lastRoute.startsWith("#") ? lastRoute : "#" + lastRoute;
-            try { page.evaluate("(h) => { window.location.hash = h; }", hash.substring(1)); }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", hash.substring(1)); }
             catch (Exception ignore) { }
             waitForAngular(3500);
         }
@@ -214,7 +214,7 @@ public class StockAdjustmentLevel2 extends BasePage {
      *  that one does nothing observable when clicked). */
     public String clickFirstRowTick() {
         Object r = page.evaluate("() => {"
-                + " const el=document.querySelector('[ng-click=\"selectButtonClick(row, $event)\"]');"
+                + " const el=[...document.querySelectorAll('[ng-click=\"selectButtonClick(row, $event)\"], input[type=radio][ng-click*=\"selectLevel3Row\"]')].find(x=>x.offsetParent!==null);"
                 + " if(!el) return '(no row tick to click)';"
                 + " el.click();"
                 + " return 'clicked the first row tick'; }");

@@ -27,7 +27,7 @@ import java.util.Map;
  * </ol>
  *
  * <p>Options: {@code -Dlwo.subGroup=} (Lab-Biochemistry), {@code -Dlwo.from=} (dd/MM/yyyy, default one year ago), {@code -Dlwo.ipdMrn=} (an
- * admitted patient, default 1100339329), {@code -Dlwo.serviceCodes=} (tried in order), {@code -Dcounter=}.</p>
+ * admitted patient, default 1100339283), {@code -Dlwo.serviceCodes=} (tried in order), {@code -Dcounter=}.</p>
  *
  * <p>&#9888; A successful run CREATES a real lab order (with its charge) for the admitted patient and reschedules its test to tomorrow.
  * Flow 1 only reads. No SMS / e-mail is sent.</p>
@@ -44,7 +44,7 @@ public class LaboratoryWorkOrder extends DevHisBase {
     private static final DateTimeFormatter GRID_DATE = DateTimeFormatter.ofPattern("dd-MMM-yy", Locale.ENGLISH);
 
     private final String subGroup = System.getProperty("lwo.subGroup", "Lab-Biochemistry");
-    private final String ipdMrn = System.getProperty("lwo.ipdMrn", "1100339329");
+    private final String ipdMrn = System.getProperty("lwo.ipdMrn", "1100339283");
     private final List<String> serviceCodes = Arrays.asList(System.getProperty("lwo.serviceCodes", "LAB1082,LAB1083,LAB1087,LAB1056,LAB1023,LAB1072").split("\\s*,\\s*"));
     private final String remark = "Tangguh ke esok - ujian automasi";
 

@@ -51,7 +51,7 @@ public class Certificate extends DevHisBase {
                 added ? "PASS" : "FAIL");
         if (!added) { addSummary("Result", "FAILED — add form not opened"); return; }
 
-        String[] candidates = { "100000273", "100000025", "100000034", "100000990", "100001062" };
+        String[] candidates = { "1100339283", "1100339278", "ED000196", "1100338959", "100000273", "100000025", "100000034", "100000990", "100001062" };
         String mrn = "";
         for (String c : candidates) { if (ct.enterMrnAndSearch(c)) { mrn = c; break; } }
         step(page, "Enter MRN & Search", "Type the MRN and click search (SearchPatientByMRNo)",

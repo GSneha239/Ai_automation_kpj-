@@ -128,7 +128,14 @@ public class OTGraphicalView extends BasePage {
 
     /** Click the {@code idx}-th table tile ({@code GetScheduleDetails(OTList)}) and wait for the schedule to load. */
     public boolean clickTable(int idx) {
-        try { page.locator("li[ng-click*='GetScheduleDetails']").nth(idx).click(new Locator.ClickOptions().setTimeout(6000)); }
+        // a message box or an open list from the step before must not cover the table
+        page.evaluate("() => { for (const b of document.querySelectorAll('.ng-confirm-box button, .jconfirm-box button')) if (b.getBoundingClientRect().width>0) { b.click(); break; } if (document.querySelector('.select2-drop-mask') && window.jQuery) jQuery('.select2-container').select2('close'); }");
+        try {   // nor may the Patient Details window of the step before
+            Locator close = page.locator(".modal:visible button").filter(new Locator.FilterOptions().setHasText(java.util.regex.Pattern.compile("^\\s*Close\\s*$")));
+            if (close.count() > 0) { close.first().click(new Locator.ClickOptions().setTimeout(5000)); page.waitForTimeout(800); }
+        } catch (Exception ignore) { }
+        page.waitForTimeout(500);
+        try { page.locator("li[ng-click*='GetScheduleDetails']").nth(idx).click(new Locator.ClickOptions().setTimeout(20000)); }
         catch (Exception e) { problems.add("Table tile: " + firstLine(e)); return false; }
         page.waitForTimeout(1800);
         waitForAngular(800);

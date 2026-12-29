@@ -108,7 +108,7 @@ public class DebitNoteList extends ReadOnlyScreen {
                 writeResponses.add(r);
             }
         });
-        page.onConsoleMessage(m -> { if ("error".equalsIgnoreCase(m.type())) consoleErrors.add(trim(m.text(), 220)); });
+        page.onConsoleMessage(m -> { if ("error".equalsIgnoreCase(m.type()) && !String.valueOf(m.location()).contains("favicon.ico")) consoleErrors.add(trim(m.text(), 220)); });
         page.onPageError(err -> consoleErrors.add("Uncaught: " + trim(String.valueOf(err), 220)));
     }
 
@@ -449,6 +449,42 @@ public class DebitNoteList extends ReadOnlyScreen {
         return r == null ? "" : r.toString();
     }
 
+    /** Index of the first service that can be selected, -1 when every one is locked. Since 12-2026 the services already on the bill are locked. */
+    public int firstOpenService() {
+        Object r = page.evaluate("(s) => [...document.querySelectorAll(s)].filter(x => x.offsetParent !== null).findIndex(x => !x.disabled)", SERVICE_TICK);
+        return r instanceof Number ? ((Number) r).intValue() : -1;
+    }
+
+    /** The service that was added with {@link #addService(String)}, "" when none was. */
+    public String addedService = "";
+
+    /** Type {@code term} in Service Name, pick the first suggestion and click Add. Returns the index of the new, selectable service line, -1 when none came. */
+    public int addService(String term) {
+        addedService = "";
+        try {
+            Locator box = page.locator("#txtServiceName").first();
+            box.scrollIntoViewIfNeeded();
+            box.click(new Locator.ClickOptions().setTimeout(5000));
+            box.fill("");
+            box.pressSequentially(term, new Locator.PressSequentiallyOptions().setDelay(60));
+            Locator item = page.locator("li.auto-complete-item").first();
+            item.waitFor(new Locator.WaitForOptions().setTimeout(15000));
+            addedService = item.innerText().replaceAll("\\s+", " ").trim();
+            item.click(new Locator.ClickOptions().setTimeout(5000));
+            waitForAngular(1500);
+            page.locator("[ng-click^='AddService']").first().click(new Locator.ClickOptions().setTimeout(5000));
+        } catch (Exception e) { System.out.println("DebitNoteList.addService: " + trim(e.getMessage(), 160)); return -1; }
+        for (int i = 0; i < 20 && firstOpenService() < 0; i++) page.waitForTimeout(500);
+        return firstOpenService();
+    }
+
+    /** Select a service that is not billed yet; when the bill offers none, add one first. Returns its index, -1 when nothing could be selected. */
+    public int selectOpenService(String term) {
+        int i = firstOpenService();
+        if (i < 0) i = addService(term);
+        return i >= 0 && tickService(i) ? i : -1;
+    }
+
     /** Real click on the {@code idx}-th service tick box. */
     public boolean tickService(int idx) {
         try {
@@ -493,6 +529,12 @@ public class DebitNoteList extends ReadOnlyScreen {
     // ---- list: Verify / Reject / Approve / Decline --------------------------------------------------------------------
 
     /** Choose Verify (true) or Reject (false) on the row, then tick its Confirm box; waits for VerifyDebitNote. */
+    /** Whether Verify is switched off because the login has no right to verify debit notes (the screen's {@code dnverify} is 0). */
+    public boolean noRightToVerify() {
+        return Boolean.TRUE.equals(page.evaluate("() => { const e=document.querySelector(\"[ng-model='row.entity.VerifyStatus']\"); if(!e) return false; let s=angular.element(e).scope();"
+                + " while(s && !('dnverify' in s) && !(s.grid && s.grid.appScope)) s=s.$parent; const a = s ? (s.grid && s.grid.appScope ? s.grid.appScope : s) : null; return !!a && e.disabled && a.dnverify == 0; }"));
+    }
+
     public Outcome verifyOrReject(String tranno, boolean verify) {
         boolean radio = clickRowControl(tranno, VERIFY, String.valueOf(verify));
         if (!radio) { Outcome o = new Outcome(); o.alerts.add("(could not click the " + (verify ? "Verify" : "Reject") + " radio)"); return o; }

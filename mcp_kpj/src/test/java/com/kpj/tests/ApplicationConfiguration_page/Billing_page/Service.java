@@ -14,7 +14,7 @@ import java.util.List;
  *   <li>Click <b>Add</b>; enter a <b>Service Name</b> the server does not hold yet (a suitable one, chosen from a pool and checked against the server's own name search).</li>
  *   <li>Select a <b>Group</b>, a <b>Sub Group</b> and a <b>Department</b>.</li>
  *   <li><b>Pricing Policy Details</b>: tick a pricing policy. <b>Code Type</b>: select a code type, enter a code, click Add and verify the Code Type table shows the row.</li>
- *   <li><b>Add Set Details</b>: type "Panadeine" (or "Novofine Needles") in Item Name, select the option, and verify it appears in <b>List of Set Information</b>
+ *   <li><b>Add Set Details</b>: type "Syringe" (or "Set") in Item Name (since 12-2026 only the items of the CSSD store are suggested), select the option, and verify it appears in <b>List of Set Information</b>
  *       (picking the option only fills Item Name; the set's own Add puts it in the list, so the test clicks it and says so).</li>
  *   <li>Click <b>Submit</b> and verify the success toast.</li>
  * </ol>
@@ -116,14 +116,14 @@ public class Service extends DevHisBase {
         String term = "", option = "";
         List<String> sug = List.of();
         String searched = "";
-        for (String t : new String[]{"Panadeine", "Novofine Needles"}) {
+        for (String t : new String[]{"Syringe", "Set", "Panadeine"}) {
             sug = sv.typeItem(t);
             searched += (searched.isEmpty() ? "" : "; ") + "\"" + t + "\" -> " + sug.size() + " suggestion(s)" + (sug.isEmpty() ? "" : " " + sug);
             if (sug.isEmpty()) continue;
             term = t;
             if (sv.pickSuggestion(0)) { option = sv.lastItem; break; }
         }
-        step("Enter Item Name", "In Add Set Details, type \"Panadeine\" (or \"Novofine Needles\") in Item Name (smart search)", "Matching options are suggested",
+        step("Enter Item Name", "In Add Set Details, type \"Syringe\" (or \"Set\") in Item Name (smart search; it lists the items of the CSSD store)", "Matching options are suggested",
                 !term.isEmpty() ? "Typed \"" + term + "\"; suggested: " + sug + " (" + searched + ")" : "Problem — nothing was suggested (" + searched + ")", !term.isEmpty() ? "PASS" : "FAIL");
         if (term.isEmpty()) { addSummary("Result", "FAILED — item name: no suggestion"); return; }
 

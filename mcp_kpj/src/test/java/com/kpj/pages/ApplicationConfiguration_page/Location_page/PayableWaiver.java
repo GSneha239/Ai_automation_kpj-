@@ -184,7 +184,7 @@ public class PayableWaiver extends BasePage {
         }
         if (!onScreen() && !ROUTE.isEmpty()) {
             System.out.println("PayableWaiver.nav: direct route " + ROUTE);
-            try { page.evaluate("(h) => { window.location.hash = h; }", ROUTE); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", ROUTE); } catch (Exception ignore) { }
             waitForAngular(2500);
         }
         for (int i = 0; i < 8 && !onScreen(); i++) page.waitForTimeout(1000);

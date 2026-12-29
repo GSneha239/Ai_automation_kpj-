@@ -141,7 +141,7 @@ public class SmsEmailConfiguration extends BasePage {
         }
         if (!onScreen() && !lastRoute.isEmpty()) {
             String hash = lastRoute.startsWith("#") ? lastRoute : "#" + lastRoute;
-            try { page.evaluate("(h) => { window.location.hash = h; }", hash.substring(1)); }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", hash.substring(1)); }
             catch (Exception ignore) { }
             waitForAngular(3000);
             if (!onScreen()) {
@@ -385,7 +385,7 @@ public class SmsEmailConfiguration extends BasePage {
 
     /** Same as {@link #selectSendTo()}, but picks the {@code nth} recipient instead of always the first. */
     public String selectSendTo(int nth) {
-        lastSendTo = pickInPanel(ADD_PANEL, "^toid$", "__seTo", nth);
+        lastSendTo = pickInPanel(ADD_PANEL, "^toid(list)?$", "__seTo", nth);
         System.out.println("SmsEmailConfiguration: SMS E-mail To = " + lastSendTo);
         return lastSendTo;
     }

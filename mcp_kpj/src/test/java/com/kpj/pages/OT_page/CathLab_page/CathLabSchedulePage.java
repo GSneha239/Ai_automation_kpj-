@@ -51,7 +51,7 @@ public class CathLabSchedulePage extends ReadOnlyScreen {
     public static final String ROUTE = "#/CathLabScheduleList";
     public static final String FORM_ROUTE = "#/add-CathLabSchedule";
     public static final String OT_SCHEDULE_ROUTE = "#/OTScheduleList";
-    public static final String READY = "[ng-click='fngetOTScheduleGrid()']";
+    public static final String READY = "[ng-click^='fngetOTScheduleGrid(']";
     public static final String GRID = "gridOptions";
     public static final String PATIENT_API = "FetchPatientData";
 
@@ -106,7 +106,7 @@ public class CathLabSchedulePage extends ReadOnlyScreen {
                 if (url.contains("/api/")) apiLog.add(r.request().method() + " " + shortUrl(url) + " -> " + r.status());
             });
             page.onConsoleMessage(m -> {
-                if ("error".equalsIgnoreCase(m.type()) && !m.text().contains("net::ERR_FAILED")) consoleErrors.add(trim(m.text(), 220));
+                if ("error".equalsIgnoreCase(m.type()) && !String.valueOf(m.location()).contains("favicon.ico") && !m.text().contains("net::ERR_FAILED")) consoleErrors.add(trim(m.text(), 220));
             });
             page.onPageError(err -> consoleErrors.add("Uncaught: " + trim(String.valueOf(err), 220)));
         } else {
@@ -117,7 +117,8 @@ public class CathLabSchedulePage extends ReadOnlyScreen {
                 String url = req.url();
                 String body = "";
                 try { String pd = req.postData(); body = pd == null ? "" : pd; } catch (Exception ignore) { }
-                boolean cancel = CANCEL_URL.matcher(url).find() || BODY_CANCEL.matcher(body).find();
+                // CommonDropdown only reads lists; one of them is called "CanceledScheduleuser"
+                boolean cancel = !url.contains("/api/CommonDropdown/Fetch") && (CANCEL_URL.matcher(url).find() || BODY_CANCEL.matcher(body).find());
                 boolean strictBlock = strictWindow && "POST".equalsIgnoreCase(req.method())
                         && (!READ_OK.matcher(url).find() || BODY_WRITE.matcher(body).find());
                 if (cancel || strictBlock) {
@@ -287,7 +288,7 @@ public class CathLabSchedulePage extends ReadOnlyScreen {
 
     /** Click [Search]; returns the OTSchedules/fetch response, or null when the screen made no request (e.g. refused by validation). */
     public Response search() {
-        return clickAndWaitForApi("fngetOTScheduleGrid()", "OTSchedules/fetch", 20000);
+        return clickAndWaitForApi("fngetOTScheduleGrid(true)", "OTSchedules/fetch", 20000);
     }
 
     public boolean isChecked(String ngModel) {

@@ -46,7 +46,7 @@ public class VisaType extends DevHisBase {
         String counter = System.getProperty("counter", COUNTER_FOR_MENU);
         String stamp = String.format("%05d", Math.abs(System.nanoTime() % 100000));
         String code = System.getProperty("code", "VT" + stamp);
-        String visaType = System.getProperty("visatype", "Auto Visa Type " + stamp);
+        String visaType = System.getProperty("visatype", "Auto Visa Type " + lettersFor(stamp));
 
         new LoginPage(page).login(BASE, USER, PASS, counter);
         step("Login", USER + " login (counter " + counter + ")",
@@ -126,5 +126,12 @@ public class VisaType extends DevHisBase {
 
         addSummary("Code / Visa Type", code + " / " + visaType);
         addSummary("Result", ok ? toast : "Not confirmed (\"" + toast + "\")");
+    }
+
+    /** The Visa Type box accepts letters and spaces only, so the run number is written as letters (0=A ... 9=J). */
+    private static String lettersFor(String digits) {
+        StringBuilder b = new StringBuilder();
+        for (char c : digits.toCharArray()) b.append(Character.isDigit(c) ? (char) ('A' + (c - '0')) : c);
+        return b.toString();
     }
 }

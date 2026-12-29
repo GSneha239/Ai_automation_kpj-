@@ -135,6 +135,11 @@ public class BlockedPatientListing extends BasePage {
 
     // ---- search + Blocked Patient Listing Detail --------------------------------------------------------------
 
+    /** Whether Search is on the screen but switched off: the screen does that when the login has no right to use the listing ({@code CanUseListing}). */
+    public boolean searchSwitchedOff() {
+        return Boolean.TRUE.equals(page.evaluate("() => {" + JS + " const b=[...document.querySelectorAll('button')].filter(vis).find(x=>/fnSearch\\(/.test(x.getAttribute('ng-click')||'')); return !!b && b.disabled; }"));
+    }
+
     /** Click <b>Search</b>, wait for the answer ({@code /api/PatientBlock/fetch}) and return how many records Blocked Patient Listing Detail holds. */
     public int clickSearch() {
         problems.clear();

@@ -615,7 +615,7 @@ public class EnquiryDashboard extends DevHisBase {
 
     private void attachMonitors() {
         page.onConsoleMessage(m -> {
-            if (!"error".equals(m.type())) return;
+            if (!"error".equals(m.type()) || String.valueOf(m.location()).contains("favicon.ico")) return;
             String txt = m.text();
             if (txt.contains("net::ERR_FAILED") && blockedWrites.stream().anyMatch(b -> txt.contains(b.split(" ")[1]))) return;   // the guard's own abort
             consoleErrors.add(route() + " " + trim(txt, 200));

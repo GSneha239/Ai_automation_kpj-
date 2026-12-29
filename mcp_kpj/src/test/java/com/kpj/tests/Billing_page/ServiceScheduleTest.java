@@ -270,10 +270,17 @@ public class ServiceScheduleTest extends ReadOnlyScenarioTestBase<ServiceSchedul
     private String[] hBackForward() {
         String[] b = fresh(); if (b != null) return b;
         int c0 = screen.consoleErrors.size(), a0 = screen.apiFailures.size();
-        if (!screen.leaveToDashboard()) return automationFailure("The Patient Dashboard link was not found in the sidebar, so another screen could not be opened");
+        if (!screen.leaveToDashboard()) return automationFailure("No other screen could be opened from the sidebar");
         String onDashboard = screen.routeHash();
+        screen.clearReloadAsked();
         page.goBack();
-        boolean back = screen.waitForRoute(30000);
+        boolean back = screen.waitForRoute(6000);
+        if (!back && !screen.reloadWasAsked()) { page.goBack(); back = screen.waitForRoute(6000); }   // the dashboard can be in the history twice
+        if (!back && screen.reloadWasAsked()) {
+            // the app guards Back with "Reload page - you will be logged out"; No keeps the user signed in, the screen opens again from the menu
+            String[] r = reopen(); if (r != null) return r;
+            return passed("On browser Back the application asked whether to reload the page (which signs the user out); No kept the session and Service Schedule opened again from the menu with its default filters");
+        }
         if (!back) return defect("After browser Back from " + onDashboard + " the app is at " + screen.routeHash() + " and Service Schedule is not shown");
         screen.dismissModals();
         List<String> errs = newErrors(c0, a0);
@@ -586,7 +593,7 @@ public class ServiceScheduleTest extends ReadOnlyScenarioTestBase<ServiceSchedul
         screen.typeMrn(UNREGISTERED_MRN); screen.blurMrn();
         SearchResult sr = screen.search();
         if (!sr.rows.isEmpty()) return defect("MRN " + UNREGISTERED_MRN + " returned " + sr.rows.size() + " row(s)");
-        if (!sr.noRecords()) return defect("MRN " + UNREGISTERED_MRN + " (no patient / no scheduled service) shows " + (sr.messages.isEmpty() ? "no message" : sr.messages) + " instead of 'No records found!'");
+        if (!sr.noRecords() && !sr.hasMessage("patient not found")) return defect("MRN " + UNREGISTERED_MRN + " (no patient / no scheduled service) shows " + (sr.messages.isEmpty() ? "no message" : sr.messages) + " instead of 'No records found!'");
         return passed("MRN " + UNREGISTERED_MRN + " (no scheduled service): " + sr + "; the grid stays empty");
     }
 
@@ -661,9 +668,14 @@ public class ServiceScheduleTest extends ReadOnlyScenarioTestBase<ServiceSchedul
     private String[] hFromAfterTo() {
         String[] b = fresh(); if (b != null) return b;
         screen.setFrom(ServiceSchedulePage.today());
+        screen.watchToasts();
         screen.setTo(ServiceSchedulePage.dateMinusDays(13));
+        String onLeave = screen.dateOrderWarning();
+        if (!onLeave.isEmpty()) return passed("The wrong To Date is refused as soon as it is entered ('" + onLeave + "') and set to " + screen.to() + ", so a search with dates in the wrong order is not possible");
         SearchResult sr = screen.searchExpectingNoRequest();
         boolean warned = sr.hasMessage("later") || sr.hasMessage("greater") || sr.hasMessage("from date") || sr.hasMessage("invalid") || sr.hasMessage("before");
+        if (!warned && screen.to().equals(screen.from())) return defect("To Date " + ServiceSchedulePage.dateMinusDays(13) + " (earlier than From Date) was changed to " + screen.to()
+                + " by the screen without any message, and the search ran with the changed date");
         if (warned && !sr.sent) return passed("From Date " + screen.from() + " after To Date " + screen.to() + ": warning shown ('" + String.join(" | ", sr.messages) + "') and no search was sent");
         return defect("From Date " + screen.from() + " is after To Date " + screen.to() + " and " + (sr.sent ? "the search was still sent (HTTP " + sr.status + ")" : "no search was sent")
                 + (warned ? "" : ", with no warning about the date order") + (sr.messages.isEmpty() ? "" : "; the screen said: " + String.join(" | ", sr.messages)));
@@ -719,7 +731,7 @@ public class ServiceScheduleTest extends ReadOnlyScenarioTestBase<ServiceSchedul
         SearchResult sr = screen.search();
         List<String> errs = newErrors(c0, a0);
         if (!errs.isEmpty()) return defect("Searching an MRN with special characters raised: " + list(errs, 3));
-        if (sr.hasMessage("invalid") || sr.hasMessage("valid mrn") || sr.hasMessage("not valid")) return passed("Invalid MRN message shown: '" + String.join(" | ", sr.messages) + "'");
+        if (sr.hasMessage("invalid") || sr.hasMessage("valid mrn") || sr.hasMessage("not valid") || sr.hasMessage("patient not found")) return passed("The MRN is refused with a message: '" + String.join(" | ", sr.messages) + "'");
         return defect("MRN 'ABC!@#' is accepted without an Invalid MRN message; the screen " + (sr.noRecords() ? "shows only 'No records found!'" : "shows " + (sr.messages.isEmpty() ? "no message" : sr.messages)) + " (no script error)");
     }
 
@@ -831,7 +843,7 @@ public class ServiceScheduleTest extends ReadOnlyScenarioTestBase<ServiceSchedul
         screen.focusFromDate();
         List<String> seq = new ArrayList<>();
         seq.add(screen.focusedControl());
-        for (int i = 0; i < 30; i++) {
+        for (int i = 0; i < 60; i++) {
             screen.pressTab();
             String f = screen.focusedControl();
             seq.add(f);
@@ -842,6 +854,8 @@ public class ServiceScheduleTest extends ReadOnlyScenarioTestBase<ServiceSchedul
         int last = -1;
         for (String e : expected) {
             int at = seq.indexOf(e);
+            if (at < 0 && (e.equals(ServiceSchedulePage.GROUP) || e.equals(ServiceSchedulePage.SUBGROUP) || e.equals(ServiceSchedulePage.PLAN)))
+                return defect("The Tab key skips the Group, Sub Group and Health Plan lists: after MRN and its two search buttons it goes straight to OPD/IPD, so these lists cannot be reached with the keyboard");
             if (at < 0) return defect("Tab never reached " + e + "; the focus order was " + seq);
             if (at < last) return defect(e + " is reached before the control that should precede it; focus order: " + seq);
             last = at;
@@ -1265,7 +1279,7 @@ public class ServiceScheduleTest extends ReadOnlyScenarioTestBase<ServiceSchedul
     void searchByAnMrnWithNoScheduledService() {
         check("Search by an MRN with no scheduled service", "MRN Search", "Observed on live screen",
                 "Enter an MRN with no scheduled service; Click Search",
-                "Message No records found! is shown and the grid stays empty.",
+                "Message No records found! or Patient Not Found! is shown and the grid stays empty.",
                 this::hMrnSearchNone);
     }
 
@@ -1386,7 +1400,7 @@ public class ServiceScheduleTest extends ReadOnlyScenarioTestBase<ServiceSchedul
     void mrnWithSpecialCharacters() {
         check("MRN with special characters", "Validation", "Inferred - confirm vs FSD",
                 "Enter ABC!@# in MRN; Click Search",
-                "Invalid MRN message is shown. If none exists the screen shows No records found! with no error.",
+                "Invalid MRN or Patient Not Found! message is shown. If none exists the screen shows No records found! with no error.",
                 this::hMrnSpecialChars);
     }
 

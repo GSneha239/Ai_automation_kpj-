@@ -70,7 +70,7 @@ public class ItemSaleList extends DevHisBase {
 
         java.util.List<String> consoleErrors = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
         page.onConsoleMessage(m -> {
-            if ("error".equals(m.type())) consoleErrors.add(m.text());
+            if ("error".equals(m.type()) && !String.valueOf(m.location()).contains("favicon.ico")) consoleErrors.add(m.text());
         });
         page.onPageError(err -> consoleErrors.add("pageerror: " + err));
 

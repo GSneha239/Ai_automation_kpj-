@@ -63,7 +63,7 @@ public class ReceiveIssueItem extends InventoryScreen {
     public String open() { return navigateInventory(MENU_HREF, LIST_STATE); }
 
     public String reopen() {
-        page.evaluate("() => { try { angular.element(document.body).injector().get('$state').go('LandingPage'); } catch(e) { location.hash='#/LandingPage'; } }");
+        page.evaluate("() => { try { angular.element(document.body).injector().get('$state').go('LandingPage'); } catch(e) { { const l = document.createElement('a'); l.href = '#' + String('#/LandingPage').replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } } }");
         page.waitForTimeout(800);
         return open();
     }

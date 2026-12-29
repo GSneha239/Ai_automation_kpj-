@@ -63,7 +63,7 @@ public class DiagnosisSet extends BasePage {
         if (!onScreen()) {
             String route = menuHref.isEmpty() ? ROUTE : menuHref;
             System.out.println("DiagnosisSet.nav: direct route " + route);
-            try { page.evaluate("(h) => { window.location.hash = h.replace(/^#/,''); }", route); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", route); } catch (Exception ignore) { }
             waitForAngular(2500);
         }
         return onScreen();
@@ -178,7 +178,7 @@ public class DiagnosisSet extends BasePage {
         // Stamped from the wall clock: nanoTime remainders end in "00" on this machine (only ~1,000 distinct codes) and the server keeps every saved Set Code for good.
         String code = "DS" + String.format("%05d", (System.currentTimeMillis() + attempt * 7919L) % 100000);
         lastSetCode = code;
-        lastSetDescription = SET_DESCRIPTIONS[(int) (Math.abs(System.nanoTime() / 1000 + attempt) % SET_DESCRIPTIONS.length)];
+        lastSetDescription = SET_DESCRIPTIONS[(int) (Math.abs(System.nanoTime() / 1000 + attempt) % SET_DESCRIPTIONS.length)] + " " + code.substring(2);   // the plain names are all used up: the server keeps every saved description
         Object r = page.evaluate("(a) => { const A=window.angular;"
                 + " const set=(ng,v)=>{ const e=[...document.querySelectorAll(\"input[ng-model='\"+ng+\"'],textarea[ng-model='\"+ng+\"']\")].find(x=>x.offsetParent!==null); if(!e) return '(no)'; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); return v; };"
                 + " const cd=set('DiagnosisSet.CodeId', a.code); const de=set('DiagnosisSet.description', a.desc);"

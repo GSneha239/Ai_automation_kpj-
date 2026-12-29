@@ -166,7 +166,7 @@ public class StockAdjustment extends DevHisBase {
             Long t = started.remove(q);
             api.add(new ApiCall(q.method(), path(q.url()), 0, t == null ? -1 : System.currentTimeMillis() - t, route(page.url()), String.valueOf(q.failure()), flag(q.postData())));
         });
-        page.onConsoleMessage(m -> { if ("error".equals(m.type())) consoleErrors.add("[" + route(page.url()) + "] " + oneLine(m.text(), 300)); });
+        page.onConsoleMessage(m -> { if ("error".equals(m.type()) && !String.valueOf(m.location()).contains("favicon.ico")) consoleErrors.add("[" + route(page.url()) + "] " + oneLine(m.text(), 300)); });
         page.onPageError(e -> pageErrors.add("[" + route(page.url()) + "] " + oneLine(e, 300)));
         page.onFrameNavigated(f -> { if (f == page.mainFrame()) navigations.add(route(f.url())); });
         page.onDownload(d -> { downloads.add(d.suggestedFilename()); try { d.cancel(); } catch (Exception ignore) { } });

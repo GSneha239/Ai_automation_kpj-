@@ -58,7 +58,7 @@ public class Payor extends BasePage {
         }
         if (!onScreen()) {
             System.out.println("Payor.nav: direct route " + LIST_ROUTE);
-            try { page.evaluate("(h) => { window.location.hash = h; }", LIST_ROUTE); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", LIST_ROUTE); } catch (Exception ignore) { }
             waitForAngular(1600);
         }
         return true;
@@ -195,7 +195,7 @@ public class Payor extends BasePage {
      *  {@code .ui-grid-filter-input}), which loads the matching row(s). Returns the matched row text, or "". */
     public String findAddedInList() {
         if (!onScreen() || page.url().toLowerCase().contains("add-")) {
-            try { page.evaluate("(h) => { window.location.hash = h; }", LIST_ROUTE); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", LIST_ROUTE); } catch (Exception ignore) { }
         }
         waitForAngular(1000);
         // Set the Payor Code column filter (first .ui-grid-filter-input) via JS input events — ui-grid picks it up.

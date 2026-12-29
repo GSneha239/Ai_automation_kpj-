@@ -73,7 +73,7 @@ public class RadiologyWorkOrder extends BasePage {
             waitForAngular(3500);
         }
         if (!onScreen()) {
-            try { page.evaluate("() => { window.location.hash = '/RadiologyWorkOrder'; }"); }
+            try { page.evaluate("() => { { const l = document.createElement('a'); l.href = '#' + String('/RadiologyWorkOrder').replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }"); }
             catch (Exception ignore) { }
             waitForAngular(4500);
         }

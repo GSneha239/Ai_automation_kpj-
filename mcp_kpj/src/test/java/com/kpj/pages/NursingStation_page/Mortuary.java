@@ -120,7 +120,7 @@ public class Mortuary extends BasePage {
         if (screenRendered()) return true;
 
         System.out.println("Mortuary.nav: menu click left the screen blank — trying the hash route");
-        try { page.evaluate("(h) => { window.location.hash = h; }", LIST_ROUTE); } catch (Exception ignore) { }
+        try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", LIST_ROUTE); } catch (Exception ignore) { }
         waitForAngular(2500);
         if (screenRendered()) return true;
 
@@ -455,7 +455,7 @@ public class Mortuary extends BasePage {
         // patient who does.
         try {
             if (!page.url().toLowerCase().contains("mortuarylist")) {
-                page.evaluate("() => { window.location.hash = '#/MortuaryList'; }");
+                page.evaluate("() => { { const l = document.createElement('a'); l.href = '#' + String('#/MortuaryList').replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }");
                 waitForAngular(3000);
             }
         } catch (Exception ignore) { }
@@ -686,7 +686,7 @@ public class Mortuary extends BasePage {
                     + " const b=[...document.querySelectorAll('button,a')].filter(vis)"
                     + "   .find(x=>/closeForm/i.test(x.getAttribute('ng-click')||'')"
                     + "        || /^\\s*back\\s*$/i.test(norm(x.textContent)));"
-                    + " if(b) b.click(); else window.location.hash='#/MortuaryList'; }");
+                    + " if(b) b.click(); else { const l = document.createElement('a'); l.href = '#' + String('#/MortuaryList').replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }");
             waitForAngular(2500);
         } catch (Exception ignore) { }
     }
@@ -1029,7 +1029,7 @@ public class Mortuary extends BasePage {
                 + " if(b) b.click(); }");
         waitForAngular(2500);
         if (page.url().toLowerCase().contains("add-mortuary")) {
-            try { page.evaluate("(h) => { window.location.hash = h; }", LIST_ROUTE); } catch (Exception ignore) { }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", LIST_ROUTE); } catch (Exception ignore) { }
             waitForAngular(2500);
         }
 

@@ -277,6 +277,11 @@ public class ImageTag extends BasePage {
         return ok();
     }
 
+    /** Whether the Code box is switched off for the selected Form Name (the application does that when the login has no right to add to that master). */
+    public boolean codeSwitchedOff() {
+        return Boolean.TRUE.equals(page.evaluate("(n) => { const e=document.querySelector(\"input[ng-model='\"+n+\"']\"); return !!e && e.disabled; }", CODE));
+    }
+
     public boolean enterCode(String code) { problems.clear(); lastCode = code; return type(CODE, code, "Code"); }
 
     public boolean enterDescription(String description) { problems.clear(); lastDescription = description; return type(DESC, description, "Description"); }

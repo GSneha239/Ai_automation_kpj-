@@ -76,7 +76,7 @@ public class PrescriptionType extends BasePage {
             catch (Exception e) { page.evaluate("() => { const a=document.getElementById('__ptMenu'); if(a) a.click(); }"); }
             page.evaluate("() => { const e=document.getElementById('__ptMenu'); if(e) e.removeAttribute('id'); }");
             try {
-                page.waitForFunction("() => { " + BY_LABEL + " return !!byLabel(/remark/i); }",
+                page.waitForFunction("() => { " + BY_LABEL + " return !!byLabel(/remark|description/i); }",
                         null, new Page.WaitForFunctionOptions().setTimeout(20000));
             } catch (Exception ignore) { System.out.println("PrescriptionType.nav: screen not confirmed (attempt " + (attempt + 1) + ")"); }
             waitForAngular(1500);
@@ -100,14 +100,14 @@ public class PrescriptionType extends BasePage {
     public boolean onScreen() {
         String u = page.url().toLowerCase();
         if (!(u.contains("prescription%20type") || u.contains("prescription type"))) return false;
-        return Boolean.TRUE.equals(page.evaluate("() => { " + BY_LABEL + " return !!byLabel(/remark/i); }"));
+        return Boolean.TRUE.equals(page.evaluate("() => { " + BY_LABEL + " return !!byLabel(/remark|description/i); }"));
     }
 
     /** The wrong-page signature: a generic commonmaster <b>Code* + Store*</b> form and no Remark. */
     public boolean showsCodeStoreLeftover() {
         return Boolean.TRUE.equals(page.evaluate("() => { " + BY_LABEL
                 + " const hasStore=[...document.querySelectorAll('select')].some(s=>s.offsetParent!==null && (s.getAttribute('ng-model')||'')==='StoreId');"
-                + " return hasStore && !byLabel(/remark/i); }"));
+                + " return hasStore && !byLabel(/remark|description/i); }"));
     }
 
     /** Every visible form field with its label + ng-model — evidence of what the app actually served. */
@@ -133,7 +133,7 @@ public class PrescriptionType extends BasePage {
         lastRemark = REMARKS[attempt % REMARKS.length] + " [" + runTag + "-" + (attempt + 1) + "]";
         Object r = page.evaluate("(a) => { const A=window.angular; " + BY_LABEL
                 + " const fill=(e,v)=>{ if(!e) return '(no field)'; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); return v+' [ng='+(e.getAttribute('ng-model')||'?')+']'; };"
-                + " const cd=fill(byLabel(/^code/i), a.code); const rm=fill(byLabel(/remark/i), a.remark);"
+                + " const cd=fill(byLabel(/^code/i), a.code); const rm=fill(byLabel(/remark|description/i), a.remark);"
                 + " return 'Code='+cd+' | Remark='+rm; }",
                 java.util.Map.of("code", code, "remark", lastRemark));
         waitForAngular(600);

@@ -112,7 +112,7 @@ public class LoanSupplierReturnNote extends BasePage {
         }
         if (!onScreen() && !lastRoute.isEmpty()) {
             String hash = lastRoute.startsWith("#") ? lastRoute : "#" + lastRoute;
-            try { page.evaluate("(h) => { window.location.hash = h; }", hash.substring(1)); }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", hash.substring(1)); }
             catch (Exception ignore) { }
             waitForAngular(3500);
         }
@@ -282,7 +282,7 @@ public class LoanSupplierReturnNote extends BasePage {
                 + " if(!e) return '(no Store dropdown on the form)';"
                 + " const reals=[...e.options].map((o,i)=>({o,i})).filter(x=>x.o.value && !/^-*\\s*select/i.test(norm(x.o.text)));"
                 + " if(!reals.length) return '(the Store list is empty: '+e.options.length+' option(s), none selectable)';"
-                + " const pick=reals.find(x=>norm(x.o.text)==='Pharmacy (Central)')"
+                + " const pick=reals.find(x=>norm(x.o.text)==='Pharmacy Main Store')"
                 + "   || reals.find(x=>/^pharmacy/i.test(norm(x.o.text))) || reals[0];"
                 + " e.selectedIndex=pick.i;"
                 + " e.dispatchEvent(new Event('change',{bubbles:true}));"
@@ -642,6 +642,68 @@ public class LoanSupplierReturnNote extends BasePage {
                 || t.contains("not ")) return false;
         return t.contains("success") || t.contains("saved") || t.contains("added")
                 || t.contains("inserted") || t.contains("updated");
+    }
+
+    // ---- Loan Out: item entry --------------------------------------------------------------------------------
+    //  The screen now opens as "Loan Out": Search Item is switched off there and items are entered directly
+    //  (Item Code -> suggestion -> Enter -> Batch List -> Quantity -> Enter).
+
+    public String lastItem = "", lastBatch = "", lastRow = "";
+
+    /** True when the form offers direct item entry (Loan Out) and its Search Item button is switched off. */
+    public boolean itemEntryMode() {
+        return Boolean.TRUE.equals(page.evaluate("() => {" + JS + " const c=document.getElementById('txtItemCode'); const b=[...document.querySelectorAll('button')].filter(vis).find(x=>/OpenGrndetailsList/.test(x.getAttribute('ng-click')||''));"
+                + " return !!c && vis(c) && !c.disabled && (!b || b.disabled); }"));
+    }
+
+    /** Type the item code and click its suggestion; returns the item name the form filled in ("" when nothing was suggested). */
+    public String chooseItem(String code) {
+        lastItem = "";
+        com.microsoft.playwright.Locator box = page.locator("#txtItemCode");
+        for (int attempt = 0; attempt < 2 && lastItem.isEmpty(); attempt++) {
+            box.click(); box.fill(""); box.pressSequentially(code, new com.microsoft.playwright.Locator.PressSequentiallyOptions().setDelay(90));
+            com.microsoft.playwright.Locator hit = page.locator("li.auto-complete-item:visible", new Page.LocatorOptions().setHasText(code)).first();
+            try { hit.waitFor(new com.microsoft.playwright.Locator.WaitForOptions().setTimeout(15000)); hit.click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(5000)); }
+            catch (Exception e) { continue; }
+            waitForAngular(1500);
+            Object n = page.evaluate("() => (document.getElementById('txtServiceName')||{}).value || ''");
+            lastItem = n == null ? "" : n.toString().trim();
+        }
+        System.out.println("LoanSupplierReturnNote: item " + code + " -> " + lastItem);
+        return lastItem;
+    }
+
+    /** Press Enter on the item name (the Batch List opens) and click the first real batch with stock; returns the batch code. */
+    public String chooseBatch() {
+        lastBatch = "";
+        page.locator("#txtServiceName").press("Enter");
+        try { page.waitForFunction("() => {" + JS + " const d=topDialog(); return d && /batch list/i.test(norm(d.textContent)) && d.querySelectorAll('tbody tr').length>1; }",
+                null, new Page.WaitForFunctionOptions().setTimeout(15000)); }
+        catch (Exception e) { return ""; }
+        Object row = page.evaluate("() => {" + JS + " const r=[...topDialog().querySelectorAll('tbody tr')].filter(vis).find(x=>!/new\\s*batch/i.test(norm(x.innerText)) && parseFloat(norm((x.children[5]||{}).textContent).replace(/,/g,''))>0);"
+                + " if(!r) return ''; r.id='__lsBatch'; return norm(r.innerText); }");
+        if (row == null || row.toString().isEmpty()) return "";
+        page.waitForTimeout(800);
+        try { page.locator("#__lsBatch td").first().click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(4000)); }
+        catch (Exception e) { page.evaluate("() => { const r=document.getElementById('__lsBatch'); if(r) (r.querySelector('td')||r).click(); }"); }
+        waitForAngular(1500);
+        Object b = page.evaluate("() => { const e=document.querySelector(\"[ng-model='GoodsReturnNote.batchcode']\"); return e? e.value : ''; }");
+        lastBatch = b == null ? "" : b.toString().trim();
+        System.out.println("LoanSupplierReturnNote: batch " + lastBatch + " from row " + row);
+        return lastBatch;
+    }
+
+    /** Type the quantity and press Enter; returns the row added to List of Items ("" when none was added). */
+    public String addQuantity(String qty) {
+        lastRow = "";
+        com.microsoft.playwright.Locator q = page.locator("#PSqty");
+        q.click(); q.fill(""); q.pressSequentially(qty); q.press("Enter");
+        waitForAngular(1500);
+        Object r = page.evaluate("() => { const e=document.getElementById('PSqty'); let s=e&&angular.element(e).scope(); while(s && !s.GoodsReturnNoteItemList) s=s.$parent; const l=s? s.GoodsReturnNoteItemList : [];"
+                + " const x=l[l.length-1]; return x? x.serviceitemcode+' '+x.serviceitemname+', batch '+x.batchcode+', expiry '+x.expirydate+', quantity '+x.ReturnQuantity+' '+(x.UOM||'') : ''; }");
+        lastRow = r == null ? "" : r.toString();
+        System.out.println("LoanSupplierReturnNote: row added -> " + lastRow);
+        return lastRow;
     }
 
     /** Click <b>Save</b> and check whether a report was generated (a new browser tab/window, or a

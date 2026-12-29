@@ -44,8 +44,10 @@ public class StoreIndentList extends BasePage {
     protected static final String JS =
             "const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
           + "const vis=e=>!!e && !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);"
+          // since 12-2026 the list says "Indent Number" and "Indent Date Time"; both spellings are read as the same column
+          + "const head=h=>norm(h.textContent).replace(/^Indent (No|Number)\\.?$/i,'Indent No.').replace(/^Indent Date[ -]Time$/i,'Indent Date-Time');"
           + "const hasHeads=(t,res)=>{ const h=norm([...t.querySelectorAll('th')].map(x=>x.textContent).join(' ')); return res.every(r=>new RegExp(r,'i').test(h)); };"
-          + "const listTable=()=>[...document.querySelectorAll('table')].filter(vis).find(t=>hasHeads(t,['Indent No','Indent Status','Requesting Store']));"
+          + "const listTable=()=>[...document.querySelectorAll('table')].filter(vis).find(t=>hasHeads(t,['Indent (No|Number)','Indent Status','Requesting Store']));"
           + "const detailTable=()=>[...document.querySelectorAll('table')].filter(vis).find(t=>hasHeads(t,['Item Code','Item Name']));";
 
     protected static final String STORE_NG = "StoreIndent.SearchStoreID", FROM_NG = "StoreIndent.FromDate", TO_NG = "StoreIndent.ToDate";
@@ -253,6 +255,13 @@ public class StoreIndentList extends BasePage {
         return lastRowCount;
     }
 
+    /** Enter the <b>Indent No.</b> filter; true when the box holds it. */
+    public boolean enterIndentNo(String no) {
+        Locator box = page.locator("input[ng-model='StoreIndent.IndentNo']").first();
+        try { box.fill(no, new Locator.FillOptions().setTimeout(6000)); return no.equals(box.inputValue()); }
+        catch (Exception e) { problems.add("the Indent No. could not be entered"); return false; }
+    }
+
     /** The indents listed in the Indent List: each row as its cell texts (checkboxes shown as "[x]" / "[ ]"). */
     public List<List<String>> indentRows() {
         Object r = page.evaluate("() => {" + JS + " const t=listTable(); if(!t) return [];"
@@ -265,7 +274,7 @@ public class StoreIndentList extends BasePage {
 
     /** The Indent List's column headers. */
     public List<String> headers() {
-        Object r = page.evaluate("() => {" + JS + " const t=listTable(); return t? [...t.querySelectorAll('th')].map(h=>norm(h.textContent)).filter(Boolean) : []; }");
+        Object r = page.evaluate("() => {" + JS + " const t=listTable(); return t? [...t.querySelectorAll('th')].map(head).filter(Boolean) : []; }");
         List<String> out = new ArrayList<>();
         if (r instanceof List) for (Object o : (List<?>) r) out.add(String.valueOf(o));
         return out;
@@ -307,7 +316,7 @@ public class StoreIndentList extends BasePage {
     public String selectFirstRecord() {
         problems.clear();
         Object t = page.evaluate("() => {" + JS + " const t=listTable(); const r=t&&[...t.querySelectorAll('tbody tr')].find(x=>norm(x.textContent)); if(!r) return '';"
-                + " const heads=[...t.querySelectorAll('th')].map(h=>norm(h.textContent)); const col=n=>heads.indexOf(n);"
+                + " const heads=[...t.querySelectorAll('th')].map(head); const col=n=>heads.indexOf(n);"
                 + " const tds=[...r.querySelectorAll('td')]; const c=tds[col('Indent No.')]; if(!c || !norm(c.textContent)) return '';"
                 + " c.scrollIntoView({block:'center'}); c.id='__siaRow';"
                 + " return norm(c.textContent) + '||' + ['Indent Category','Indent Date-Time','Indent No.','Indent Status','Location','Indent Type','Requesting Store']"

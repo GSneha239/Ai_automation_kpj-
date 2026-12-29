@@ -76,6 +76,14 @@ public class Transfer extends BasePage {
         try { page.waitForFunction("() => window.angular", null,
                 new Page.WaitForFunctionOptions().setTimeout(20000)); } catch (Exception ignore) { }
 
+        if (page.url().contains("add-IssueToStore")) {   // on the entry form: its Back button returns to the list (typing the address would raise "Reload page")
+            page.evaluate("() => { const b=[...document.querySelectorAll('button')].filter(e=>e.offsetParent!==null).find(x=>/^\\s*back\\s*$/i.test(x.textContent||'')); if(b) b.click(); }");
+            waitForAngular(3500);
+            Object b = page.evaluate("() => (document.body ? document.body.innerText : '').replace(/\\s+/g,' ').trim().slice(0,300)");
+            lastBodyText = b == null ? "" : b.toString();
+            if (onScreen() && !lastBodyText.isEmpty()) return true;
+        }
+
         Object href = null;
         for (int attempt = 1; attempt <= 3; attempt++) {
             clickMenu("^\\s*inventory\\s*$");
@@ -104,7 +112,7 @@ public class Transfer extends BasePage {
         }
         if (!onScreen() && !lastRoute.isEmpty()) {
             String hash = lastRoute.startsWith("#") ? lastRoute : "#" + lastRoute;
-            try { page.evaluate("(h) => { window.location.hash = h; }", hash.substring(1)); }
+            try { page.evaluate("(h) => { { const l = document.createElement('a'); l.href = '#' + String(h).replace(/^#/, ''); document.body.appendChild(l); l.click(); l.remove(); } }", hash.substring(1)); }
             catch (Exception ignore) { }
             waitForAngular(3500);
         }
@@ -637,6 +645,13 @@ public class Transfer extends BasePage {
 
     public boolean rowTickClicked() {
         return lastRowTick != null && lastRowTick.startsWith("clicked the row at the tick symbol");
+    }
+
+    /** Close the Item Search window when it is still open; it covers the menu. */
+    public void closeItemSearch() {
+        page.evaluate("() => { const vis=e=>!!(e.offsetWidth||e.offsetHeight||e.getClientRects().length); const m=[...document.querySelectorAll('.modal')].filter(vis).pop(); if(!m) return;"
+                + " const b=[...m.querySelectorAll('button')].filter(vis).find(x=>/^\\s*close\\s*$/i.test(x.textContent||'')) || m.querySelector('.close'); if(b) b.click(); }");
+        waitForAngular(1200);
     }
 
     /**

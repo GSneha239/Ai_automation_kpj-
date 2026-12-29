@@ -73,7 +73,7 @@ public class ReferralsCategory extends BasePage {
             catch (Exception e) { page.evaluate("() => { const a=document.getElementById('__rcMenu'); if(a) a.click(); }"); }
             page.evaluate("() => { const e=document.getElementById('__rcMenu'); if(e) e.removeAttribute('id'); }");
             try {
-                page.waitForFunction("() => { " + BY_LABEL + " return !!byLabel(/remark/i) || [...document.querySelectorAll('[ng-click],button,a')].some(e=>/^\\s*add\\s*$/i.test((e.textContent||'').trim()) && e.offsetParent!==null); }",
+                page.waitForFunction("() => { " + BY_LABEL + " return !!byLabel(/remark|description/i) || [...document.querySelectorAll('[ng-click],button,a')].some(e=>/^\\s*add\\s*$/i.test((e.textContent||'').trim()) && e.offsetParent!==null); }",
                         null, new Page.WaitForFunctionOptions().setTimeout(25000));
             } catch (Exception ignore) { System.out.println("ReferralsCategory.nav: screen not confirmed (attempt " + (attempt + 1) + ")"); }
             waitForAngular(1500);
@@ -97,7 +97,7 @@ public class ReferralsCategory extends BasePage {
     public boolean onScreen() {
         if (!page.url().toLowerCase().contains("referralscategory")) return false;
         return Boolean.TRUE.equals(page.evaluate("() => { " + BY_LABEL
-                + " return !!byLabel(/remark/i) || [...document.querySelectorAll('[ng-click],button,a')].some(e=>/^\\s*add\\s*$/i.test((e.textContent||'').trim()) && e.offsetParent!==null); }"));
+                + " return !!byLabel(/remark|description/i) || [...document.querySelectorAll('[ng-click],button,a')].some(e=>/^\\s*add\\s*$/i.test((e.textContent||'').trim()) && e.offsetParent!==null); }"));
     }
 
     /** Click <b>Add</b> if this screen has one (no-op on inline-add screens). */
@@ -117,7 +117,7 @@ public class ReferralsCategory extends BasePage {
 
     /** True once an entry form with a Remark field is up. */
     public boolean onEntryForm() {
-        return Boolean.TRUE.equals(page.evaluate("() => { " + BY_LABEL + " return !!byLabel(/remark/i); }"));
+        return Boolean.TRUE.equals(page.evaluate("() => { " + BY_LABEL + " return !!byLabel(/remark|description/i); }"));
     }
 
     /** Every visible field with its label + ng-model — so a fill failure shows what the screen offered. */
@@ -153,7 +153,7 @@ public class ReferralsCategory extends BasePage {
         lastRemark = base + " " + lastCode.substring(lastCode.length() - 4);
         Object r = page.evaluate("(a) => { const A=window.angular; " + BY_LABEL
                 + " const fill=(e,v)=>{ if(!e) return '(no field)'; const c=A.element(e).controller('ngModel'); e.value=v; if(c){c.$setViewValue(v);c.$render();} e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); return v+' [ng='+(e.getAttribute('ng-model')||'?')+']'; };"
-                + " const cd=fill(byLabel(/^code/i), a.code); const rm=fill(byLabel(/remark/i), a.remark);"
+                + " const cd=fill(byLabel(/^code/i), a.code); const rm=fill(byLabel(/remark|description/i), a.remark);"
                 + " return 'Code='+cd+' | Remark='+rm; }",
                 java.util.Map.of("code", lastCode, "remark", lastRemark));
         waitForAngular(600);

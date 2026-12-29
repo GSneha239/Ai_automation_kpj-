@@ -814,6 +814,9 @@ public class DebitNoteListPage extends ReadOnlyScreen {
 
     /** Type the MRN and click Find Patient. Returns "bills:N" (bill list request answered, N rows shown), "alert:text" or "nothing". */
     public String addFindPatient(String mrn) {
+        // the form opens with a 1-month range; a bill older than that is not listed, so the range is set to 1 year
+        page.evaluate("(v) => { const e=[...document.querySelectorAll(\"input[ng-model='DebitNote.FromDate']\")].find(x=>x.offsetParent!==null); if(!e) return; const c=angular.element(e).controller('ngModel'); e.value=v; if(c){ c.$setViewValue(v); c.$render(); } e.dispatchEvent(new Event('change',{bubbles:true})); }",
+                java.time.LocalDate.now().minusYears(1).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")));
         page.locator(A_MRN).fill(mrn);
         clearCaptured();
         Response r = null;
