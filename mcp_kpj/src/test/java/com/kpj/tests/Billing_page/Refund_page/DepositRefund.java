@@ -37,7 +37,8 @@ import static com.kpj.pages.Billing_page.Refund_page.DepositRefund.*;
  * <p>Options: {@code -Ddr.mrn=} (1100339138), {@code -Ddr.amount=} (10.00, cash refund), {@code -Ddr.cardAmount=} (5.00), {@code -Ddr.receipt=} / {@code -Ddr.cardReceipt=}
  * (deposits to use; default the first cash / card deposit with enough balance), {@code -Ddr.cardMode=} (KAWANKU DEBIT CARD (MAYBANK)), {@code -Ddr.bank=}
  * (MALAYAN BANKING BHD / MAYBANK ISLAMIC BERHAD), {@code -Ddr.approver1User=} / {@code -Ddr.approver1Pass=} and {@code -Ddr.approver2User=} / {@code -Ddr.approver2Pass=}
- * (users with the refund approval rights, NOT the user who makes the refund), {@code -Ddr.rejectInstead=true} (approver 2 rejects instead of approving), {@code -Dcounter=}.</p>
+ * (users with the refund approval rights, NOT the user who makes the refund), {@code -Ddr.rejectInstead=true} (approver 2 rejects instead of approving), {@code -Dcounter=} (login),
+ * {@code -Ddr.counter=} (CASHIER OP; the refund's Cash Counter, picked only when the app leaves it empty).</p>
  *
  * <p>&#9888; SAVES on every run: one cash refund (default RM 10.00) from a deposit of the patient — it stays "Pending" until approved; a card refund too when the payment
  * popup accepts it. With approver logins the refund is approved (or rejected). Pay Using Card (card terminal) is never clicked.</p>
@@ -59,6 +60,7 @@ public class DepositRefund extends DevHisBase {
     private final String cardReceipt = System.getProperty("dr.cardReceipt", "");
     private final String cardMode = System.getProperty("dr.cardMode", "KAWANKU DEBIT CARD (MAYBANK)");
     private final String bank = System.getProperty("dr.bank", "MALAYAN BANKING BHD / MAYBANK ISLAMIC BERHAD");
+    private final String cashCounter = System.getProperty("dr.counter", "CASHIER OP");
     private final String stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyMMddHHmm"));
 
     private com.kpj.pages.Billing_page.Refund_page.DepositRefund dr;
@@ -104,6 +106,15 @@ public class DepositRefund extends DevHisBase {
             if (isCash == cash && num(r.get("balance")) >= need) return r;
         }
         return null;
+    }
+
+    /** Seen on build v2026.12.29.785: the app leaves Cash Counter empty, so pick one then. Returns the counter shown. */
+    private String ensureCashCounter() {
+        if (dr.shown(CASH_COUNTER).contains("Select")) {
+            String why = dr.pickSelect2(CASH_COUNTER, cashCounter);
+            if (!why.isEmpty()) System.out.println("DepositRefund: Cash Counter - " + why);
+        }
+        return dr.shown(CASH_COUNTER);
     }
 
     private Map<String, Object> deposit(String receipt) {
@@ -244,6 +255,7 @@ public class DepositRefund extends DevHisBase {
         stepL("Save with Cash Counter empty", "Cash Counter --Select--; Save", "\"Please Select Cash Counter\" and nothing is saved", "\"" + m + "\"",
                 has(m, "Cash Counter") && dr.writeCount() == w0 ? "PASS" : "FAIL");
         if (!defaultCounter.isEmpty() && !defaultCounter.contains("Select")) dr.pickSelect2(CASH_COUNTER, defaultCounter);
+        else ensureCashCounter();
 
         dr.type(REFUND_AMOUNT, "0");
         dr.clearCaptured();
@@ -274,7 +286,12 @@ public class DepositRefund extends DevHisBase {
         loadPatient(dr);
         Map<String, Object> card = pickDeposit(cardReceipt, false, cardAmount);
         if (card == null) {
-            stepL("Card refund", "Find a deposit paid by card with at least RM " + money(cardAmount), "One is listed", "None listed for MRN " + mrn + " — card refund not tried", "SKIP");
+            // the grid shows the balance before pending refunds, so a card deposit can look refundable while nothing is available
+            StringBuilder cards = new StringBuilder();
+            for (Map<String, Object> r : dr.depositRows())
+                if (!"CASH".equalsIgnoreCase(String.valueOf(r.get("paymode")).trim()))
+                    cards.append(r.get("receipt")).append(" available ").append(money(num(r.get("balance")))).append(", pending refunds ").append(money(num(r.get("pending")))).append("; ");
+            stepL("Card refund", "Find a deposit paid by card with at least RM " + money(cardAmount), "One is listed", "None with enough available for MRN " + mrn + (cards.length() == 0 ? " (no card deposit)" : " (" + cards.toString().trim() + ")") + " — card refund not tried", "SKIP");
         } else {
             String cardNo = String.valueOf(card.get("receipt"));
             List<String> before6 = dr.refundReceipts();
@@ -282,6 +299,7 @@ public class DepositRefund extends DevHisBase {
             dr.type(REFUND_AMOUNT, money(cardAmount));
             dr.type(REMARK, "Bayaran balik ke kad debit pesakit RM " + money(cardAmount) + " (ruj " + stamp + ")");
             dr.setChecked(CASH_PAY, false);
+            ensureCashCounter();
             Object[] s = dr.saveRefund();
             String approval = (String) s[0];
             boolean popup = dr.paymentPopupOpen();
@@ -330,10 +348,11 @@ public class DepositRefund extends DevHisBase {
         String remark = "Bayaran balik deposit sebahagian RM " + money(amount) + " atas permintaan pesakit (ruj " + stamp + ")";
         dr.type(REMARK, remark);
         dr.setChecked(CASH_PAY, true);
-        stepL("Cash refund - fill the form", "Tick " + cashNo + "; amount " + money(amount) + "; remark; tick Cash Pay", "The form shows the refund",
+        String usedCounter = ensureCashCounter();
+        stepL("Cash refund - fill the form", "Tick " + cashNo + "; amount " + money(amount) + "; remark; tick Cash Pay; Cash Counter", "The form shows the refund",
                 "Refund Amount " + dr.shown(REFUND_AMOUNT) + ", Refund To \"" + dr.shown(REFUND_TO) + "\", Cash Counter \"" + dr.shown(CASH_COUNTER) + "\", Cash Pay " + dr.shown(CASH_PAY)
                         + ", Total Refund " + dr.shown("input[ng-model='advancerefund.TotalRefund']") + ", Available " + dr.shown("input[ng-model='advancerefund.AdvanceBalance']"),
-                dr.isChecked(CASH_PAY) && Math.abs(num(dr.shown(REFUND_AMOUNT)) - amount) < 0.005 ? "PASS" : "FAIL");
+                dr.isChecked(CASH_PAY) && Math.abs(num(dr.shown(REFUND_AMOUNT)) - amount) < 0.005 && !usedCounter.isEmpty() && !usedCounter.contains("Select") ? "PASS" : "FAIL");
 
         Object[] s7 = dr.saveRefund();
         String approval = (String) s7[0];

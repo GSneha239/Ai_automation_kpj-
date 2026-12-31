@@ -201,15 +201,28 @@ public class CreditNoteRefundTest extends ReadOnlyScenarioTestBase<CreditNoteRef
     @Test @Order(3) @DisplayName("Verify the Cash Counter list and its default")
     void cashCounter() {
         check("Verify the Cash Counter list and its default",
-                "1. Open the Cash Counter * list.",
-                "The list is filled and a cash counter is preselected.",
+                "1. Open the Cash Counter * list. 2. When nothing is preselected, choose the first counter (selection only).",
+                "The list is filled. The user's default login counter is preselected; a user without one starts on Select and can choose a counter.",
                 () -> {
                     String[] b = requireScreen(); if (b != null) return b;
                     List<String> o = screen.optionsOf(CASH_COUNTER);
                     String sel = screen.selectedText(CASH_COUNTER);
                     String detail = o.size() + " option(s), selected '" + sel + "'";
                     inspection.add("Cash Counter " + detail);
-                    return o.size() > 1 && !sel.isBlank() && !sel.toLowerCase().contains("select") ? passed(detail) : defect(detail);
+                    boolean preselected = !sel.isBlank() && !sel.toLowerCase().contains("select");
+                    // The controller copies localStorage LoginCashConuter, which the login page fills with the user's default counter (null = none).
+                    boolean hasDefault = Boolean.TRUE.equals(page.evaluate("() => { const v=localStorage.getItem('LoginCashConuter');"
+                            + " return !!v && !['null','undefined','0',''].includes(v); }"));
+                    if (hasDefault) {
+                        boolean same = Boolean.TRUE.equals(page.evaluate("ng => { const e=document.querySelector(\"select[ng-model='\"+ng+\"']\");"
+                                + " return !!e && String(angular.element(e).scope().$eval(ng))===String(JSON.parse(localStorage.getItem('LoginCashConuter'))); }", CASH_COUNTER));
+                        return o.size() > 1 && preselected && same ? passed(detail + " = the user's default login counter")
+                                : defect(detail + ", but the user has a default login counter");
+                    }
+                    if (o.size() < 2 || preselected) return defect(detail + "; the user has no default login counter");
+                    String picked = screen.choose(CASH_COUNTER, o.get(1));
+                    detail += "; the user has no default login counter, so none is preselected; chose '" + picked + "'";
+                    return o.get(1).equals(picked) ? passed(detail) : defect(detail);
                 });
     }
 
@@ -608,22 +621,39 @@ public class CreditNoteRefundTest extends ReadOnlyScenarioTestBase<CreditNoteRef
     @Test @Order(30) @DisplayName("Verify selecting a credit note fills the refund entry")
     void selectFills() {
         check("Verify selecting a credit note fills the refund entry",
-                "1. Search with Pending. 2. Click the first credit note row.",
-                "The row is highlighted; Credit Note No. shows its number; Refund Amount, Remark and Refund To are cleared; Refund To offers Patient (or Company for a payor's credit note).",
+                "1. Search with Pending. 2. Click the first self-pay credit note. 3. Click the first company-paid credit note.",
+                "The row is highlighted; Credit Note No. shows its number; Refund Amount, Remark and Refund To are cleared;"
+                        + " Refund To offers Patient for a self-pay credit note and Company for a company-paid one.",
                 () -> {
                     String[] b = requireScreen(); if (b != null) return b;
                     wide("0", "2");
-                    List<String> row = firstCreditNote(a -> a > 0);
-                    if (row == null) return dataMissing("no credit note with an open amount");
-                    Selection sel = screen.selectCreditNote(row.get(0));
-                    String cn = screen.inputValue(CN_NO), amt = screen.inputValue(REFUND_AMOUNT), rem = screen.inputValue(REMARK);
-                    List<String> to = screen.optionsOf(REFUND_TO);
-                    String detail = sel + ", Credit Note No. '" + cn + "', Refund Amount '" + amt + "', Remark '" + rem + "', Refund To " + to
-                            + " (selected '" + screen.selectedText(REFUND_TO) + "')";
-                    boolean ok = sel.highlighted && row.get(0).equals(cn) && (amt == null || amt.isEmpty()) && (rem == null || rem.isEmpty())
-                            && (to.contains("Patient") || to.contains("Company"));   // a payor's credit note is refunded to the company
-                    return ok ? passed(detail) : defect(detail);
+                    Map<String, String> byPayer = new LinkedHashMap<>();        // expected Refund To -> credit note
+                    for (List<String> r : screen.creditNoteTable())
+                        if (amount(r.get(1)) > 0) byPayer.putIfAbsent(expectedRefundTo(r.get(0)), r.get(0));
+                    if (byPayer.isEmpty()) return dataMissing("no credit note with an open amount");
+                    List<String> seen = new ArrayList<>(), bad = new ArrayList<>();
+                    for (Map.Entry<String, String> e : byPayer.entrySet()) {
+                        Selection sel = screen.selectCreditNote(e.getValue());
+                        String cn = screen.inputValue(CN_NO), amt = screen.inputValue(REFUND_AMOUNT), rem = screen.inputValue(REMARK);
+                        List<String> to = screen.optionsOf(REFUND_TO);
+                        String chosen = screen.selectedText(REFUND_TO);
+                        String line = sel + ", Credit Note No. '" + cn + "', Refund Amount '" + amt + "', Remark '" + rem + "', Refund To " + to
+                                + " (selected '" + chosen + "', expected option " + e.getKey() + ")";
+                        seen.add(line);
+                        if (!sel.highlighted || !e.getValue().equals(cn) || (amt != null && !amt.isEmpty()) || (rem != null && !rem.isEmpty())
+                                || !"Select".equals(chosen) || !to.equals(List.of("Select", e.getKey()))) bad.add(line);
+                    }
+                    String note = byPayer.size() < 2 ? " (only " + byPayer.keySet() + " credit notes were pending)" : "";
+                    return bad.isEmpty() ? passed(String.join(" ; ", seen) + note) : defect("mismatch: " + bad + note);
                 });
+    }
+
+    /** The Refund To option the controller offers: Patient when the credit note's payer is the patient's own (self) account, otherwise Company. */
+    private String expectedRefundTo(String creditNoteNo) {
+        Object self = page.evaluate("n => { for (const tr of document.querySelectorAll('tr')) { if (!tr.offsetParent || !tr.textContent.includes(n)) continue;"
+                + " const b=angular.element(tr).scope().bill; if (b && b.tranno===n) return b.selfreceivableid===b.receivableid; } return null; }", creditNoteNo);
+        if (self == null) throw new IllegalStateException("the payer of " + creditNoteNo + " could not be read from its row");
+        return Boolean.TRUE.equals(self) ? "Patient" : "Company";
     }
 
     @Test @Order(31) @DisplayName("Verify the totals of a selected credit note")
@@ -781,7 +811,7 @@ public class CreditNoteRefundTest extends ReadOnlyScenarioTestBase<CreditNoteRef
     @Test @Order(38) @DisplayName("Verify choosing Refund To keeps the totals and enables the amount")
     void refundToChoice() {
         check("Verify choosing Refund To keeps the totals and enables the amount",
-                "1. Select a pending credit note. 2. Choose Refund To = Patient (Company for a payor's credit note).",
+                "1. Select a pending credit note. 2. Choose Refund To (Patient for self-pay, Company for company-paid).",
                 "Refund To shows the choice; the totals stay those of the credit note; Refund Amount stays enabled.",
                 () -> {
                     String[] b = requireScreen(); if (b != null) return b;
@@ -790,13 +820,13 @@ public class CreditNoteRefundTest extends ReadOnlyScenarioTestBase<CreditNoteRef
                     if (row == null) return dataMissing("no credit note with an open amount");
                     screen.selectCreditNote(row.get(0));
                     Map<String, String> before = screen.totals();
-                    String wanted = screen.optionsOf(REFUND_TO).contains("Patient") ? "Patient" : "Company";
-                    String picked = screen.choose(REFUND_TO, wanted);
+                    String payer = expectedRefundTo(row.get(0));
+                    String picked = screen.choose(REFUND_TO, payer);
                     Map<String, String> after = screen.totals();
                     boolean enabled = !screen.isDisabled(REFUND_AMOUNT);
                     String detail = row.get(0) + ": Refund To '" + picked + "', totals before " + before.values() + ", after " + after.values()
                             + ", Refund Amount enabled " + enabled;
-                    return wanted.equals(picked) && before.equals(after) && enabled ? passed(detail) : defect(detail);
+                    return payer.equals(picked) && before.equals(after) && enabled ? passed(detail) : defect(detail);
                 });
     }
 
