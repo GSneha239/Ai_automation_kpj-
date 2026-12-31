@@ -20,6 +20,16 @@ public class NursingStationDefinition extends BasePage {
     // ---- navigation ------------------------------------------------------
 
     public boolean navigateTo(String baseUrl) {
+        // The side menu is built after login and can be slow: try again instead of staying on the dashboard.
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            if (openFromMenu()) return true;
+            System.out.println(getClass().getSimpleName() + ".nav: attempt " + attempt + " ended on " + page.url());
+            waitForAngular(3000);
+        }
+        return false;
+    }
+
+    private boolean openFromMenu() {
         try { page.waitForFunction("() => window.angular", null, new Page.WaitForFunctionOptions().setTimeout(15000)); } catch (Exception ignore) { }
         // Open the top-level "Nursing Station" entry only if it is closed (a second click on an open entry CLOSES it, and the sidebar is
         // built lazily) — "Nursing Station" also exists under Application Configuration, but the top-level one comes first.

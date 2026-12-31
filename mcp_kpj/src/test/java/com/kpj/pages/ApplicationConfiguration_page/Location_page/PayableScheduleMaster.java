@@ -397,8 +397,14 @@ public class PayableScheduleMaster extends BasePage {
         String p = normalizeName(payable);
         if (p.isEmpty()) return false;
         for (String s : scheduledPayables) if (normalizeName(s).equals(p)) return true;
-        return false;
+        return refusedPayables.contains(p);
     }
+
+    /** People the app refused in this run ("already scheduled" / overlapping time): the same person is refused under every department. */
+    private final java.util.Set<String> refusedPayables = new java.util.HashSet<>();
+
+    /** Never pick the payable of the last attempt again in this run. */
+    public void skipLastPayable() { refusedPayables.add(normalizeName(lastPayable)); }
 
     /**
      * Select a <b>Department</b> and then a <b>Payable</b> that has NO schedule yet.

@@ -664,6 +664,7 @@ public class ListOfBills extends DevHisBase {
             if (!API_URL.matcher(q.url()).find()) return;
             started.remove(q);
             boolean ours = blockedWrites.stream().anyMatch(b -> b[1].equalsIgnoreCase(path(q.url())));
+            ours = ours || path(q.url()).toLowerCase().endsWith("/columnsetting/syncscreencolumns");      // stopped by this script itself
             if (!ours) apiFailures.add(route() + " " + q.method() + " " + path(q.url()) + " → " + q.failure());
         });
         page.onDownload(d -> {

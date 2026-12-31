@@ -1198,6 +1198,7 @@ public class OutPatientQueueManagementPage extends ReadOnlyScreen {
      * and because a cascade (Country → State → City) can blank a dependent select after it was set.</p>
      */
     public String fillViewDetailsAll() {
+        if (registrationIsFullPage()) return fillRegistrationPage();
         StringBuilder log = new StringBuilder();
 
         // Patient Information (which also holds Correspondence Details + NOK/Guarantor) MUST be expanded before
@@ -1274,6 +1275,40 @@ public class OutPatientQueueManagementPage extends ReadOnlyScreen {
         return open;
     }
 
+    /** An emergency patient's registration opens as a full page (Patient + Visit Information) instead of the pop-up window. */
+    public boolean registrationIsFullPage() {
+        Object r = page.evaluate("() => ![...document.querySelectorAll('.modal,[role=dialog]')].some(x=>x.getBoundingClientRect().width>0 && x.querySelectorAll('input,select,textarea').length>10)"
+                + " && !/queuemanagement/i.test(location.hash) && [...document.querySelectorAll(\"[ng-model^='Visit.'],[ng-model^='Registration.']\")].some(e=>e.offsetParent!==null)");
+        return Boolean.TRUE.equals(r);
+    }
+
+    /** Visible, usable, starred fields of the full-page registration that are still empty; the label is the one of the field's own column. */
+    private static final String PAGE_STARRED_JS = "const norm=s=>(s||'').replace(/\\s+/g,' ').trim(); const blank=v=>!v||/^-*\\s*select\\s*-*$/i.test(v);"
+            + " const labelOf=e=>{ let n=e.parentElement; for(let i=0;i<5&&n;i++){ let l=n.querySelector('label'); if(!l && n.previousElementSibling) l=n.previousElementSibling.matches('label')?n.previousElementSibling:n.previousElementSibling.querySelector('label');"
+            + "   if(l && norm(l.textContent)) return norm(l.textContent); n=n.parentElement; } return ''; };"
+            + " const val=e=>e.tagName==='SELECT'?norm((e.options[e.selectedIndex]||{}).textContent):norm(e.value);"
+            + " const starred=()=>[...document.querySelectorAll('input[ng-model],select[ng-model],textarea[ng-model]')].filter(e=>!e.disabled && !e.readOnly && !/^(hidden|checkbox|radio|button)$/.test(e.type)"
+            + "   && (e.offsetParent!==null || (e.nextElementSibling && e.nextElementSibling.offsetParent!==null)) && (/\\*/.test(labelOf(e)) || e.required) && blank(val(e)));";
+
+    private String emptyStarredOnPage() {
+        return String.valueOf(page.evaluate("() => { " + PAGE_STARRED_JS + " return starred().map(e=>labelOf(e).replace(/\\*/g,'').trim()).join(', '); }"));
+    }
+
+    /** Give every empty starred dropdown of the full-page registration its first real choice. */
+    private String fillRegistrationPage() {
+        StringBuilder log = new StringBuilder("Registration opened as a full page");
+        for (int i = 0; i < 8; i++) {
+            Object r = page.evaluate("() => { " + PAGE_STARRED_JS + " const e=starred().find(x=>x.tagName==='SELECT' && !x.dataset.tried); if(!e) return ''; e.dataset.tried='1';"
+                    + " const k=[...e.options].findIndex(o=>o.value && !blank(norm(o.textContent))); if(k<0) return labelOf(e).replace(/\\*/g,'').trim()+' has no choices';"
+                    + " e.selectedIndex=k; if(window.jQuery) window.jQuery(e).trigger('change'); else e.dispatchEvent(new Event('change',{bubbles:true}));"
+                    + " return labelOf(e).replace(/\\*/g,'').trim()+' = '+norm(e.options[k].textContent); }");
+            if (r == null || r.toString().isEmpty()) break;
+            log.append("; ").append(r);
+            waitForAngular(700);
+        }
+        return log.toString();
+    }
+
     /** True when the section owning {@code markerNg} is currently expanded (that field is on screen). */
     public boolean sectionOpen(String markerNg) {
         Object r = page.evaluate("(ng) => { const e=[...document.querySelectorAll(\"[ng-model='\"+ng+\"']\")].find(x=>x.offsetParent!==null); return !!e; }", markerNg);
@@ -1292,6 +1327,7 @@ public class OutPatientQueueManagementPage extends ReadOnlyScreen {
      * collapsed (invisible) section cannot masquerade as "nothing empty". Returns "" when everything is filled.
      */
     public String remainingMandatoryAllSections() {
+        if (registrationIsFullPage()) return emptyStarredOnPage();
         java.util.List<String> all = new java.util.ArrayList<>();
         for (String sec : new String[]{"^Patient Information$", "^Payor Information$", "^Visit Information$"}) {
             String name = sec.replaceAll("[\\^$]", "");

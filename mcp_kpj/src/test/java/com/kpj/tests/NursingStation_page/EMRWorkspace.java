@@ -93,12 +93,21 @@ public class EMRWorkspace extends DevHisBase {
         section(p, "Allergy", null, e -> {
             String type = e.pick("*", "select[ng-model='DrugandNonDrugAllergy']", 0, "Drug");
             String drug = e.autocomplete("*", "input[ng-model='EMRAllergyDrug.DrugName']", 0, "para");
+            for (String q : new String[]{"para", "amox"}) if (drug.isEmpty()) drug = e.autocomplete("*", "input[ng-model='EMRAllergyDrug.DrugName']", 0, q);   // the drug search can be slow
+            if (!drug.isEmpty()) e.lastProblem = "";
             if (drug.isEmpty()) return "";
             String reaction = e.type("*", "input[ng-model='EMRAllergyDrug.Reaction']", 0, "Rash " + stamp);
             String sev = e.pick("*", "select[ng-model='EMRAllergyDrug.SeverityID']", 0, null);
             String remark = e.type("*", "textarea[ng-model='EMRAllergyDrug.remark']", 0, "Allergy test " + stamp);
             return "Type " + type + ", drug " + drug + ", reaction " + reaction + ", severity " + sev + ", remark " + remark;
         });
+        if (wants("allergy") && results.stream().anyMatch(r -> r.startsWith("Allergy: saved"))) {
+            String count = p.allergyCount();
+            boolean stored = count.matches("(?i)[1-9].*");
+            step(page, "Verify the allergy is stored", "Look at the Allergy section of the patient record after the success message", "The saved allergy is listed",
+                    stored ? "The Allergy section shows " + count : "FAILS: the screen said the allergy was saved, but the Allergy section shows " + (count.isEmpty() ? "no entry" : "\"" + count + "\"") + ". The allergy is not kept", stored ? "PASS" : "FAIL");
+            if (!stored) results.add("Allergy: NOT STORED although the screen said it was saved");
+        }
         section(p, "Vitals", null, e -> {
             String[][] v = {{"Systolic BP", "120"}, {"Diastolic BP", "80"}, {"Pulse (Heart Rate)", "72"}, {"Body Temperature", "36.8"}};
             StringBuilder sb = new StringBuilder();
@@ -116,6 +125,10 @@ public class EMRWorkspace extends DevHisBase {
             String[] codes = {"BA00", "CA07", "DA22", "EA80", "FA20", "GA34", "MD11", "ME05", "5A11", "8A80", "9B10", "CA40"};
             int from = (int) (Long.parseLong(stamp) % codes.length);
             String dx = e.autocomplete("*", "input[ng-model='HealthIssues.ICDCode']", 0, codes[from]);
+            if (dx.isEmpty()) return "";
+            // the form can redraw and empty the code again: pick it once more
+            e.emr.waitForTimeout(3000);
+            if (e.value("input[ng-model='HealthIssues.ICDCode']").isEmpty()) dx = e.autocomplete("*", "input[ng-model='HealthIssues.ICDCode']", 0, codes[(from + 1) % codes.length]);
             if (dx.isEmpty()) return "";
             return "Version " + ver + ", issue " + dx + ", remark \"" + rem + "\"";
         });

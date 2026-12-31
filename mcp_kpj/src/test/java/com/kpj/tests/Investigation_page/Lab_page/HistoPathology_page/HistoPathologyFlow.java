@@ -9,7 +9,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
-/** What the two Histo Pathology tests share: login, the search over one year, and preparing a new order or specimen when none is open any more. */
+/** What the Histo Pathology tests share: login, the search over one year, and preparing a new order or specimen when none is open any more. */
 abstract class HistoPathologyFlow extends DevHisBase {
 
     protected static final DateTimeFormatter DMY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -54,9 +54,11 @@ abstract class HistoPathologyFlow extends DevHisBase {
     }
 
     /** From / To date and time, then Patient Type All. */
-    protected boolean filter(HistoPathologyScreen s) {
+    protected boolean filter(HistoPathologyScreen s) { return filter(s, from, "1 year"); }
+
+    protected boolean filter(HistoPathologyScreen s, String from, String range) {
         String want = from + " " + fromTime + " - " + to + " " + toTime, got = s.enterRange(from, fromTime, to, toTime);
-        step("Select From Date, To Date and time (1 year)", "From " + from + " " + fromTime + ", To " + to + " " + toTime, "The dates and times are entered",
+        step("Select From Date, To Date and time (" + range + ")", "From " + from + " " + fromTime + ", To " + to + " " + toTime, "The dates and times are entered",
                 want.equalsIgnoreCase(got) ? "Entered: " + got : "The screen shows " + got + " instead of " + want, passFail(want.equalsIgnoreCase(got)));
         boolean all = s.choosePatientType("All");
         step("Select Patient Type All", "Select All (OPD and IPD)", "All is selected", all ? "All is selected" : "All could not be selected", passFail(all));

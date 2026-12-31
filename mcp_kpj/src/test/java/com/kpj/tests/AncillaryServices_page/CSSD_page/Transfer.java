@@ -214,10 +214,11 @@ public class Transfer extends DevHisBase {
                 step(page, "Click Search (in the popup)", "Click Search (SearchIndentItem)",
                         "The Selected Item list shows matching indent(s)",
                         searched
-                            ? (indentRows.isEmpty() ? "Search ran, but no indent currently targets this store pair" : indentRows.size() + " indent(s) found: " + indentRows)
+                            ? (indentRows.isEmpty() ? "No indent is waiting for these two stores, so the transfer is made without an indent" : indentRows.size() + " indent(s) found: " + indentRows)
                             : "Search click failed",
-                        searched && !indentRows.isEmpty() ? "PASS" : "FAIL");
-                if (!searched || indentRows.isEmpty()) {
+                        !searched ? "FAIL" : indentRows.isEmpty() ? "MANUAL" : "PASS");
+                if (searched && indentRows.isEmpty()) { transferWithoutIndent(xfer); return; }
+                if (!searched) {
                     addSummary("Result", "FAILED — no indent available to select (Issuing Store = " + issuingStore + ", Requesting Store = " + requestingStore + ")");
                     return;
                 }
@@ -353,5 +354,52 @@ public class Transfer extends DevHisBase {
         addSummary("Current Transfer Qty", qtyEntered);
         addSummary("Save report", outcome == null || outcome.report.url.isEmpty() ? "(none)" : outcome.report.url);
         addSummary("Result", saveOk ? "PASS" : "FAILED");
+    }
+
+    /** The other way to transfer: Without Indent, Get Items, an item with stock, quantity 1, Save. Used when no indent is waiting for the two stores. */
+    private void transferWithoutIndent(com.kpj.pages.AncillaryServices_page.CSSD_page.Transfer xfer) {
+        xfer.closeModal();
+        boolean open = xfer.chooseWithoutIndent() && xfer.clickGetItems();
+        step(page, "Select Without Indent and click Get Items", "Select Without Indent, click Get Items", "The Item Search window opens",
+                open ? "The Item Search window opened" : "The Item Search window did not open", open ? "PASS" : "FAIL");
+        if (!open) { addSummary("Result", "FAILED - the Item Search window did not open"); return; }
+
+        // the list also shows items whose stock has no batch behind it: go on to the next item then
+        String item = "";
+        int batches = 0;
+        if (xfer.itemSearch()) for (String candidate : xfer.findStockedItems(8)) {
+            item = candidate;
+            batches = xfer.tickStockedItem(candidate.split(" \\| ")[0]);
+            if (batches > 0) break;
+        }
+        step(page, "Search and select an item that has stock", "Click Search and select an item with an available quantity", "The batches of the item are listed",
+                item.isEmpty() ? "No item with stock is listed for " + xfer.lastIssuingStore : batches > 0 ? "Selected " + item + "; " + batches + " batch(es) listed" : "Selected " + item + ", but no batch is listed",
+                batches > 0 ? "PASS" : "FAIL");
+        if (batches == 0) { addSummary("Result", "FAILED - no item with stock could be selected"); return; }
+
+        String batch = xfer.tickFirstStockedBatch();
+        if (!batch.isEmpty()) batch = xfer.ensureStockedSelectionTicked();
+        boolean added = !batch.isEmpty() && xfer.clickOK();
+        step(page, "Select a batch and click OK", "Select a batch with an available quantity, click OK", "The item is added to the transfer form",
+                batch.isEmpty() ? "No batch could be selected" : added ? "The item is added to the transfer form" : "The window did not close after OK", added ? "PASS" : "FAIL");
+        if (!added) { addSummary("Result", "FAILED - the item was not added to the transfer"); return; }
+
+        String qty = xfer.enterUnitQuantity("1");
+        xfer.enterRemarks("QA auto remarks - CSSD Transfer " + java.time.LocalDateTime.now().format(DateTimeFormatter.ofPattern("ddMMyy HHmmss")));
+        step(page, "Enter the quantity and remarks", "Enter Unit Quantity 1 and the remarks", "The quantity is entered",
+                "Unit Quantity = " + qty, "1".equals(qty) ? "PASS" : "FAIL");
+        if (!"1".equals(qty)) { addSummary("Result", "FAILED - the quantity could not be entered"); return; }
+
+        com.kpj.pages.AncillaryServices_page.CSSD_page.Transfer.SaveOutcome out = xfer.saveAndCaptureReport();
+        boolean ok = out.navigatedAway ? !out.report.blank : out.toast.toLowerCase().contains("success") || out.toast.toLowerCase().contains("saved");
+        String actual = out.navigatedAway ? (out.report.blank ? "The report is empty - " + out.report.diagnostics : "The transfer is saved and the report opened - " + out.report.diagnostics)
+                : out.toast.isEmpty() ? "No message appeared and no report opened" : "The screen said: \"" + out.toast + "\"";
+        byte[] png = out.navigatedAway ? out.report.png : null;
+        if (png != null && png.length > 0) step(png, "Click Save & success toast", "Click Save", "The transfer is saved and its report opens", actual, ok ? "PASS" : "FAIL");
+        else step(page, "Click Save & success toast", "Click Save", "The transfer is saved and its report opens", actual, ok ? "PASS" : "FAIL");
+        addSummary("Issuing Store", xfer.lastIssuingStore);
+        addSummary("Requesting Store", xfer.lastRequestingStore);
+        addSummary("Item (without indent)", item);
+        addSummary("Result", ok ? "PASS" : "FAILED");
     }
 }

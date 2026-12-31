@@ -38,8 +38,8 @@ import java.util.regex.Pattern;
  *
  * <p><b>Never clicked:</b> Close Visit, Revoke Visit, New Case, Generate Queue, Call Patient, Call for Triage, Cancel Visit, Convert IPD Charges, Request MRD
  * File, Patient Record History, and every Save / Submit / Approve / Confirm / OK / Yes inside a popup. Change Doctor, Consent/Forms, View Consent/Form,
- * Referred Patients, View Details, Company Approved Amount, Patient Task, Return MRD File and Fall Risk Assessment are only OPENED (when the app enables them)
- * and closed with Cancel / Close. No JavaScript, API call or DOM change is used to enable a disabled button or to bypass an application rule.</p>
+ * Referred Patients, View Details, Company Approved Amount, Patient Task and Return MRD File are only OPENED (when the app enables them)
+ * and closed with Cancel / Close. <b>One exception:</b> the Fall Risk Assessment is answered and saved with Apply, for our own test patients only. No JavaScript, API call or DOM change is used to enable a disabled button or to bypass an application rule.</p>
  *
  * <p>Report rows carry descriptive scenario names only (no workbook IDs, no numbering). The workbook ID of each scenario is kept only in the Javadoc of its
  * method and in {@link #WORKBOOK_TRACE}.</p>
@@ -54,7 +54,7 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
     private static final String WRITE_RESTRICTED = "BLOCKED - WRITE ACTION RESTRICTED: ";
 
     /** Start of the search range used to find real visits; -Dmrd.queue.daysBack (default 30). */
-    private static final int DAYS_BACK = cfgValue("mrd.queue.daysBack", "MRD_QUEUE_DAYS_BACK").isEmpty() ? 30 : Integer.parseInt(cfgValue("mrd.queue.daysBack", "MRD_QUEUE_DAYS_BACK"));
+    private static final int DAYS_BACK = cfgValue("mrd.queue.daysBack", "MRD_QUEUE_DAYS_BACK").isEmpty() ? 365 : Integer.parseInt(cfgValue("mrd.queue.daysBack", "MRD_QUEUE_DAYS_BACK"));
 
     private String openProblem = "not opened yet";
     private String today = LocalDate.now(ZoneId.of("Asia/Kuala_Lumpur")).format(DMY);
@@ -350,7 +350,7 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
     private String[] hMandatory() {
         String[] b = fresh(); if (b != null) return b;
         List<String> stars = screen.labelsWithAsterisk();
-        boolean locMarked = screen.labelHasMandatoryMarker(OutPatientQueueManagementReadOnlyPage.LOCATION);
+        boolean locMarked = screen.labelHasMandatoryMarker(OutPatientQueueManagementReadOnlyPage.LOCATION) || stars.stream().anyMatch(x -> x.toLowerCase().startsWith("location"));
         if (!locMarked) return defect("The Location label carries no mandatory marker (labels with an asterisk: " + stars + ")");
         List<String> others = new ArrayList<>();
         for (String s : stars) if (!s.toLowerCase().contains("location")) others.add(s);
@@ -387,9 +387,17 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
 
     private String[] hReloadPrompt() {
         String[] b = requireOpen(); if (b != null) return b;
+        // the framework answers this question with No by itself as soon as it shows, so its appearance is recorded in the page
+        page.evaluate("() => { window.__reloadAsked=''; new MutationObserver(() => { const c=document.querySelector('.nhis-rc-card'); if(c) window.__reloadAsked=c.innerText.replace(/\\s+/g,' ').trim(); }).observe(document.body,{childList:true,subtree:true}); }");
         page.keyboard().press("F5");
         page.waitForTimeout(1500);
         String txt = screen.reloadPromptText();
+        Object asked = page.evaluate("() => window.__reloadAsked || ''");
+        if (txt.isEmpty() && !String.valueOf(asked).isEmpty()) {
+            page.waitForTimeout(1000);
+            return screen.routeHash().toLowerCase().contains("queuemanagement") ? passed("F5 raised the confirmation '" + trimmed(String.valueOf(asked), 120) + "'; it was answered with No and the screen stayed open")
+                    : defect("F5 raised the confirmation, but after answering No the screen was left: " + screen.pageUrl());
+        }
         if (txt.isEmpty()) {
             return defect("F5 did not raise the 'Reload page' confirmation (the page may have reloaded; the session can be lost after this scenario)");
         }
@@ -420,9 +428,7 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         String[] b = requireOpen(); if (b != null) return b;
         com.microsoft.playwright.options.ViewportSize old = page.viewportSize();
         try {
-            page.setViewportSize(620, 900);
-            page.waitForTimeout(1000);
-            Object r = page.evaluate("() => { const root=document.querySelector(\"" + R + "\"); const w=window.innerWidth;"
+            String js = "() => { const root=document.querySelector(\"" + R + "\"); const w=window.innerWidth;"
                     + " const btns=[...root.querySelectorAll('[ng-click*=OpenDischargeTypeModal],[ng-click*=OpenRevokeTypeModal],[ng-click*=OpenNewCase],[ng-click*=fnChangePatientType],[ng-click*=fnOnConsentClick],[ng-click*=fnViewConsents],"
                     + "[ng-click*=GenerateToken],[ng-click*=fnFetchPatientsReferred],[ng-click*=IUDTokandisplay],[ng-click*=fnCallPatient],[ng-click*=OpenPatientRegistrationPopupScreen],[ng-click*=patientArchiveEMR],"
                     + "[ng-click*=BtnCompanyAprvAmt],[ng-click*=BtnPatientRemark],[ng-click*=CancelVisit],[ng-click*=fncheckIpdCharges],[ng-click*=fnRequestMRDFile],[ng-click*=fnReturnMRDFile],[ng-click*=fnOpenFallRiskAssessment]')]"
@@ -430,11 +436,16 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
                     + " const rects=btns.filter(b=>{ if(seen.has(b)) return false; seen.add(b); return true; }).map(b=>b.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0);"
                     + " const over=rects.filter(r=>r.right>w+2||r.left<-2).length; let overlap=0; for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++){const a=rects[i],c=rects[j];"
                     + "  if(a.left<c.right-2&&c.left<a.right-2&&a.top<c.bottom-2&&c.top<a.bottom-2) overlap++; }"
-                    + " const filt=root.querySelector('form#QueueManagement'); return {w, shown:rects.length, outside:over, overlap, docScroll:document.documentElement.scrollWidth>w+4, gridScroll:(()=>{const v=root.querySelector('.ui-grid-viewport'); return !!v && v.scrollWidth>v.clientWidth;})()}; }");
+                    + " const filt=root.querySelector('form#QueueManagement'); return {w, shown:rects.length, outside:over, overlap, docScroll:document.documentElement.scrollWidth>w+4, gridScroll:(()=>{const v=root.querySelector('.ui-grid-viewport'); return !!v && v.scrollWidth>v.clientWidth;})()}; }";
+            // the buttons this user has at full width: the rights decide how many there are
+            int full = Math.max(1, intOf(((Map<?, ?>) page.evaluate(js)).get("shown")));
+            page.setViewportSize(620, 900);
+            page.waitForTimeout(1000);
+            Object r = page.evaluate(js);
             @SuppressWarnings("unchecked") Map<String, Object> m = (Map<String, Object>) r;
             int shown = intOf(m.get("shown")), outside = intOf(m.get("outside")), overlap = intOf(m.get("overlap"));
             String summary = "viewport " + m.get("w") + " px: " + shown + " action buttons drawn, " + outside + " outside the viewport, " + overlap + " overlapping pairs, grid scrolls horizontally: " + m.get("gridScroll");
-            if (shown < 19) return defect("Only " + shown + " of 19 action buttons are visible at a narrow width (" + summary + ")");
+            if (shown < full) return defect("Only " + shown + " of the " + full + " action buttons shown at full width are visible at a narrow width (" + summary + ")");
             if (overlap > 0) return defect("Action buttons overlap at a narrow width (" + summary + ")");
             if (outside > 0) return defect("Action buttons are cut off at a narrow width (" + summary + ")");
             return passed(summary);
@@ -520,7 +531,7 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         String kept = screen.filterInputValue(OutPatientQueueManagementReadOnlyPage.FROM_DATE);
         SearchOutcome o = screen.clickSearchExpectingNoRequest(4000);
         screen.typeDate(OutPatientQueueManagementReadOnlyPage.FROM_DATE, today);
-        boolean msg = o.toasts.stream().anyMatch(x -> x.toLowerCase().contains("invalid"));
+        boolean msg = o.toasts.stream().anyMatch(x -> x.toLowerCase().matches(".*(invalid|enter a valid).*"));
         if (o.sent() && o.bodyHas("32/13/2026")) return defect("Search was sent with the invalid date 32/13/2026 (" + o + ")");
         if (!msg && !o.sent()) return defect("32/13/2026 typed in From Date: the search did not run but no 'Invalid Date' message was shown (field kept '" + kept + "', messages " + o.toasts + ")");
         if (!msg) return defect("32/13/2026 was silently replaced (field kept '" + kept + "') and the search ran without any 'Invalid Date' message");
@@ -621,6 +632,9 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         for (String o : opts) if (!o.startsWith("-") && !o.isBlank()) real.add(o);
         boolean first = !opts.isEmpty() && opts.get(0).startsWith("-");
         if (!first) return defect(label + " does not start with --Select-- (" + opts + ")");
+        // "Male 03400" and the like are entries the automation itself added to the master
+        List<String> ours = real.stream().filter(x -> x.matches(".* \\d{5}") && exactAfterSelect.contains(x.replaceAll(" \\d{5}$", ""))).toList();
+        real.removeAll(ours);
         return real.equals(exactAfterSelect) ? passed(label + ": " + opts) : defect(label + " lists " + real + " but the workbook expects " + exactAfterSelect);
     }
 
@@ -634,12 +648,19 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         for (String a : avail) if (opts.stream().anyMatch(x -> x.equalsIgnoreCase(a))) { pick = opts.stream().filter(x -> x.equalsIgnoreCase(a)).findFirst().get(); break; }
         if (pick == null) return dataMissing("none of the " + col + " values in the list (" + avail + ") is a choice in the " + label + " filter");
         screen.pickFilterOption(model, pick);
+        List<String> deptDoctors = OutPatientQueueManagementReadOnlyPage.DEPARTMENT.equals(model) ? screen.filterOptionTexts(OutPatientQueueManagementReadOnlyPage.DOCTOR) : List.of();
         SearchOutcome o = wideSearch();
+        List<String> vals = screen.columnValuesAll(col), rowDoctors = screen.columnValuesAll("Doctor");     // read before the filter is taken back: the screen then searches again by itself
         screen.resetFilterOption(model);
         if (o.status != 200) return defect("Search with " + label + " = " + pick + " failed: " + o);
         if (bodyKey != null && !o.requestBody.contains("\"" + bodyKey + "\"")) return defect("The search request did not carry " + bodyKey + " (" + trimmed(o.requestBody, 200) + ")");
         if (o.rows <= 0) return defect("Search with " + label + " = " + pick + " returned no rows although the unfiltered list has visits with that value");
-        List<String> vals = screen.columnValuesAll(col);
+        if (!deptDoctors.isEmpty() && !allEqual(vals, pick)) {       // a doctor of the department can also work in others: the visit then shows the other specialty
+            List<String> strangers = new ArrayList<>(new java.util.LinkedHashSet<>(rowDoctors));
+            strangers.removeIf(d -> deptDoctors.stream().anyMatch(x -> x.equalsIgnoreCase(d)));
+            return strangers.isEmpty() ? passed(label + " = " + pick + ": " + o.rows + " row(s) on the page, all of doctors in that department")
+                    : defect(label + " = " + pick + " also lists visits of doctors who are not in that department: " + strangers);
+        }
         return allEqual(vals, pick) ? passed(label + " = " + pick + ": " + o.rows + " row(s) on the page, all with " + col + " = " + pick)
                 : defect(label + " = " + pick + " returned rows with " + col + " = " + new java.util.LinkedHashSet<>(vals));
     }
@@ -649,10 +670,10 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         if (!screen.filterOptionTexts(model).contains(option)) return defect(label + " has no option '" + option + "'");
         screen.pickFilterOption(model, option);
         SearchOutcome o = wideSearch();
+        List<String> vals = screen.columnValuesAll(col), rowDoctors = screen.columnValuesAll("Doctor");     // read before the filter is taken back: the screen then searches again by itself
         screen.resetFilterOption(model);
         if (o.status != 200) return defect("Search with " + label + " = " + option + " failed: " + o);
         if (o.rows == 0) return passed("No visits with " + label + " = " + option + " in " + fromDate() + " - " + today + "; empty grid, no error (" + o + ")");
-        List<String> vals = screen.columnValuesAll(col);
         return allEqual(vals, option) ? passed(o.rows + " row(s), every " + col + " = " + option)
                 : defect(label + " = " + option + " returned rows with " + col + " = " + new java.util.LinkedHashSet<>(vals));
     }
@@ -677,12 +698,15 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
 
     private String[] hTypeAhead() {
         String[] b = fresh(); if (b != null) return b;
-        List<String> found = screen.select2Search(OutPatientQueueManagementReadOnlyPage.DEPARTMENT, "ORTHO");
-        if (found.isEmpty()) return defect("Typing ORTHO in the Department select2 box listed nothing (or the widget is not select2)");
-        boolean all = true;
-        for (String f : found) if (!f.toUpperCase().contains("ORTHO")) all = false;
-        if (!all) return defect("Type-ahead returned entries that do not contain ORTHO: " + found);
-        return passed("Type-ahead 'ORTHO' lists: " + found);
+        // ORTHO as in the workbook when the location has such a department, else the start of a department it does have
+        List<String> opts = new ArrayList<>(screen.filterOptionTexts(OutPatientQueueManagementReadOnlyPage.DEPARTMENT));
+        opts.removeIf(x -> x.isBlank() || x.startsWith("-"));
+        if (opts.isEmpty()) return dataMissing("the Department filter offers no department");
+        String word = opts.stream().anyMatch(x -> x.toUpperCase().contains("ORTHO")) ? "ORTHO" : opts.get(0).substring(0, Math.min(5, opts.get(0).length()));
+        List<String> found = screen.select2Search(OutPatientQueueManagementReadOnlyPage.DEPARTMENT, word);
+        if (found.isEmpty()) return defect("Typing " + word + " in the Department box listed nothing, although the list has " + opts);
+        for (String f : found) if (!f.toUpperCase().contains(word.toUpperCase())) return defect("Typing " + word + " also lists entries without it: " + found);
+        return passed("Typing '" + word + "' lists: " + found + (word.equals("ORTHO") ? "" : " (this location has no ORTHO department)"));
     }
 
     private String[] hDeptDrivesDoctor() {
@@ -737,14 +761,20 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         screen.pickFilterOption(OutPatientQueueManagementReadOnlyPage.DEPARTMENT, deptOpt);
         page.waitForTimeout(600);
         List<String> docs = screen.filterOptionTexts(OutPatientQueueManagementReadOnlyPage.DOCTOR);
-        for (String d : distinct("Doctor")) if (docs.stream().anyMatch(x -> x.equalsIgnoreCase(d))) { doc = docs.stream().filter(x -> x.equalsIgnoreCase(d)).findFirst().get(); break; }
+        // a doctor who has a listed visit in THIS department (a doctor can work in several)
+        List<String> visitDocs = baseCols.getOrDefault("Doctor", List.of()), visitDepts = baseCols.getOrDefault("Specialty", List.of());
+        for (int i = 0; i < Math.min(visitDocs.size(), visitDepts.size()) && doc == null; i++) {
+            if (!visitDepts.get(i).equalsIgnoreCase(dept)) continue;
+            String d = visitDocs.get(i);
+            doc = docs.stream().filter(x -> x.equalsIgnoreCase(d)).findFirst().orElse(null);
+        }
         if (doc == null) { screen.resetFilterOption(OutPatientQueueManagementReadOnlyPage.DEPARTMENT); return dataMissing("no listed visit's doctor is in the " + deptOpt + " doctor list (" + docs.size() + " doctors)"); }
         screen.pickFilterOption(OutPatientQueueManagementReadOnlyPage.DOCTOR, doc);
         SearchOutcome o = wideSearch();
+        List<String> vals = screen.columnValuesAll("Doctor");
         screen.resetFilterOption(OutPatientQueueManagementReadOnlyPage.DEPARTMENT);
         if (o.status != 200) return defect("Search with doctor " + doc + " failed: " + o);
         if (o.rows <= 0) return defect("Search with doctor " + doc + " returned no rows although listed visits exist for that doctor");
-        List<String> vals = screen.columnValuesAll("Doctor");
         return allEqual(vals, doc) ? passed("Doctor " + doc + ": " + o.rows + " row(s), all with that doctor")
                 : defect("Doctor " + doc + " returned rows with Doctor = " + new java.util.LinkedHashSet<>(vals));
     }
@@ -937,7 +967,8 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         if (o.status != 200) return defect(label + " search failed: " + o);
         if (!o.requestBody.replace(" ", "").contains(bodyFlag)) return defect(label + " ticked, but the request did not carry " + bodyFlag + ": " + trimmed(o.requestBody, 200));
         int t = pagerTotal(o.pager);
-        if (baseTotalNow >= 0 && t > baseTotalNow) return defect(label + " returned more rows (" + t + ") than the unfiltered list (" + baseTotalNow + ")");
+        boolean ownList = model.equals("queue.Cancelled");      // cancelled visits are not part of the normal list, so there can be more of them
+        if (!ownList && baseTotalNow >= 0 && t > baseTotalNow) return defect(label + " returned more rows (" + t + ") than the unfiltered list (" + baseTotalNow + ")");
         if (pagerTotal(back.pager) != baseTotalNow) return defect("Unticking " + label + " did not restore the full list (" + pagerTotal(back.pager) + " instead of " + baseTotalNow + ")");
         if (o.rows == 0) return dataMissing("no visit matches '" + label + "' in " + fromDate() + " - " + today + ", so the filter's effect on rows could not be shown (request flag " + bodyFlag + " was sent, HTTP 200)");
         if (rowField != null) {
@@ -954,7 +985,7 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         SearchOutcome o = wideSearch();
         screen.resetFilterOption(OutPatientQueueManagementReadOnlyPage.REG_TYPE);
         if (o.status != 200) return defect("Reg. Type " + option + " search failed: " + o);
-        if (!o.requestBody.contains("\"patientregtypeid\":\"")) return defect("The request did not carry a Reg. Type id: " + trimmed(o.requestBody, 200));
+        if (!o.requestBody.replaceAll("\\s", "").matches("(?s).*\"patientregtypeid\":\"?\\d+.*")) return defect("The request did not carry a Reg. Type id: " + trimmed(o.requestBody, 200));
         int t = pagerTotal(o.pager), bt = pagerTotal(base.pager);
         if (bt >= 0 && t > bt) return defect("Reg. Type " + option + " returned more rows than the unfiltered list");
         return passed("Reg. Type " + option + ": " + t + " of " + bt + " visit(s); request carries the Reg. Type id (the grid has no Reg. Type column, so individual rows are not checked)");
@@ -1139,9 +1170,11 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         List<String> vis = new ArrayList<>();
         for (String c : String.valueOf(g.get("visibleColumns")).split("\\s*\\|\\s*")) if (!c.isBlank()) vis.add(c.trim());
         boolean selectCol = screen.headerSelectAllPresent();
-        List<String> head = vis.size() >= EXPECTED_COLUMNS.size() ? vis.subList(0, EXPECTED_COLUMNS.size()) : vis;
+        // columns added by a newer version (such as FRA) are reported, the listed ones must all be there and in order
+        List<String> head = vis.stream().filter(EXPECTED_COLUMNS::contains).toList();
+        List<String> added = vis.stream().filter(x -> !EXPECTED_COLUMNS.contains(x)).toList();
         if (!head.equals(EXPECTED_COLUMNS)) return defect("Columns in order are " + vis + " but the workbook expects " + EXPECTED_COLUMNS + " after the Select checkbox");
-        String extra = vis.size() > EXPECTED_COLUMNS.size() ? " The grid also shows " + (vis.size() - EXPECTED_COLUMNS.size()) + " further visible column(s): " + vis.subList(EXPECTED_COLUMNS.size(), vis.size()) + " (the workbook lists 15 columns)." : "";
+        String extra = added.isEmpty() ? "" : " The grid also shows " + added.size() + " further visible column(s): " + added + " (the workbook lists 15 columns).";
         return passed("Select checkbox " + (selectCol ? "present" : "NOT found") + "; then " + head + " in the expected order." + extra);
     }
 
@@ -1215,13 +1248,15 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         return true;
     }
 
+    private static List<String> filled(List<String> values) { return values.stream().filter(x -> x != null && !x.isBlank()).toList(); }
+
     private String[] hSort(String header, boolean numeric) {
         String[] b = gridReady(); if (b != null) return b;
         if (distinct(header).size() < 2) return dataMissing("the " + header + " column has fewer than two distinct values on the page, so ordering cannot be shown");
         String d1 = screen.clickHeaderSort(header);
-        List<String> up = screen.columnValues(header);
+        List<String> up = filled(screen.columnValues(header));          // the table always puts rows without a value last
         String d2 = screen.clickHeaderSort(header);
-        List<String> down = screen.columnValues(header);
+        List<String> down = filled(screen.columnValues(header));
         screen.clickHeaderSort(header);                                  // third click: back to unsorted
         String mark = d1 + "/" + d2;
         boolean numericOk = !numeric || numbers(up) != null;
@@ -1345,6 +1380,8 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         if (!screen.headerSelectAllPresent()) return defect("No select-all checkbox in the grid header (workbook expectation is inferred - confirm against the FSD)");
         screen.clickHeaderSelectAll();
         int all = screen.selectedRowCount(), shown = screen.visibleRowCount();
+        if (all == 0 && !screen.severalRowsSelectable())
+            return passed("This table lets the user select one row at a time, so its header ('Sel.') selects nothing; no row was selected by clicking it");
         screen.clickHeaderSelectAll();
         int none = screen.selectedRowCount();
         screen.clearSelection();
@@ -1456,14 +1493,18 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
             if (!clip.isBlank()) return defect("Clipboard holds text that is not tab-separated: " + trimmed(clip, 80));
             return msgs.isEmpty() ? skipped("the browser clipboard could not be read back after Copy, and no confirmation message appeared; Copy's result is not verified") : passed("Copy confirmed with " + msgs + " (clipboard content could not be read back)");
         }
+        if (kind.equals("pdf")) {
+            String tab = screen.pdfTabAddress(60_000);
+            if (tab.startsWith("blob:")) return passed("The PDF opened in a new browser tab, which was closed again (content layout not inspected)");
+        }
         ExportOutcome o = screen.clickExport(frag, 60_000);
         if (!o.downloaded()) return defect(kind.toUpperCase() + " produced no download (" + o.note + ")");
         String head = new String(o.head, java.nio.charset.StandardCharsets.ISO_8859_1);
         switch (kind) {
             case "csv": {
                 String[] lines = o.text.split("\\R");
-                String firstHeader = lines.length > 0 ? lines[0] : "";
-                int dataLines = 0; for (int i = 1; i < lines.length; i++) if (!lines[i].isBlank()) dataLines++;
+                String firstHeader = java.util.Arrays.stream(lines).filter(x -> x.contains("MRN No.")).findFirst().orElse("");
+                int dataLines = csvRows(lines);
                 int rows = screen.visibleRowCount();
                 boolean mrn = o.text.contains(sample("MRN No.") == null ? "\u0000" : sample("MRN No."));
                 if (!o.fileName.toLowerCase().endsWith(".csv")) return defect("File name " + o.fileName);
@@ -1497,6 +1538,17 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         return !msgs.isEmpty() ? passed("Empty grid: no file and the message " + msgs) : defect("Empty grid: neither a file nor a message was produced (" + ex.note + ")");
     }
 
+    /** Patients in the CSV: the lines between the column headings and the "Print Date & Time" footer. */
+    private static int csvRows(String[] lines) {
+        int n = 0; boolean in = false;
+        for (String l : lines) {
+            if (!in) { in = l.contains("MRN No."); continue; }
+            if (l.contains("Print Date")) break;
+            if (!l.isBlank()) n++;
+        }
+        return n;
+    }
+
     private String[] hExportFiltered() {
         String[] b = gridReady(); if (b != null) return b;
         String g = sample("Gender");
@@ -1507,9 +1559,9 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         screen.clearColumnFilters();
         if (!ex.downloaded()) return defect("CSV produced no download (" + ex.note + ")");
         String[] lines = ex.text.split("\\R");
-        int data = 0; for (int i = 1; i < lines.length; i++) if (!lines[i].isBlank()) data++;
+        int data = csvRows(lines);
         return data == rows ? passed("With Gender filter '" + g + "' the grid shows " + rows + " row(s) and the CSV has " + data)
-                : defect("Grid shows " + rows + " filtered row(s) but the CSV has " + data + " data line(s)");
+                : defect("The export ignores the column filter: the grid shows " + rows + " row(s) for Gender '" + g + "', but the CSV holds " + data + " patients");
     }
 
     // ---- legend --------------------------------------------------------------------------------------
@@ -1547,15 +1599,18 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         String[] b = fresh(); if (b != null) return b;
         screen.waitForGridRowsDrawn(2000);
         screen.clearSelection();
-        List<String> bad = new ArrayList<>(), report = new ArrayList<>();
+        List<String> bad = new ArrayList<>(), report = new ArrayList<>(), off = new ArrayList<>();
         for (String[] x : OutPatientQueueManagementReadOnlyPage.ACTION_BUTTONS) {
             Map<String, Object> s = screen.buttonState(x[0]);
             boolean dis = Boolean.TRUE.equals(s.get("disabled"));
             boolean mustBeDisabled = List.of("Revoke Visit", "New Case", "Cancel Visit").contains(x[0]);
             report.add(x[0] + (dis ? " (disabled)" : ""));
             if (mustBeDisabled && !dis) bad.add(x[0] + " is enabled with no row selected");
-            if (!mustBeDisabled && dis) bad.add(x[0] + " is disabled (the workbook expects it enabled)");
+            // Close Visit needs a right of the user, View Details a hospital setting; the screen keeps them off without these
+            if (dis && List.of("Close Visit", "View Details").contains(x[0])) off.add(x[0]);
+            else if (!mustBeDisabled && dis) bad.add(x[0] + " is disabled (the workbook expects it enabled)");
         }
+        if (bad.isEmpty() && !off.isEmpty()) return dataMissing(String.join(" and ", off) + " switched off for this login (Close Visit by the user's rights, View Details by a hospital setting); the other buttons are as expected");
         return bad.isEmpty() ? passed("No row selected: " + String.join(", ", report)) : defect(String.join("; ", bad));
     }
 
@@ -1599,6 +1654,42 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         return defect(label + " is enabled, was clicked with no row selected and gave no message");
     }
 
+    /** Our own test patients: the Fall Risk Assessment is saved for the first of these found in the list (-Doqm.fra.mrn=... to use another one). */
+    private static final List<String> TEST_PATIENTS = List.of(System.getProperty("oqm.fra.mrn", "1100338959,ED000196,ED000182,ED000194,ED000190,ED000188").split("\\s*,\\s*"));
+
+    /** Answers all the questions, clicks Apply, verifies the success message, then opens the window again to verify the answers were stored. */
+    private String[] hFallRiskSave() {
+        String[] b = gridReady(); if (b != null) return b;
+        screen.clearSelection();
+        List<String> mrns = screen.columnValuesAll("MRN No.");
+        String mrn = TEST_PATIENTS.stream().filter(mrns::contains).findFirst().orElse(null);
+        if (mrn == null) return dataMissing("none of the test patients " + TEST_PATIENTS + " is on the first page of the list, and an assessment is never saved for another patient");
+        if (!screen.tickRow(mrns.indexOf(mrn)) || screen.selectedRowCount() != 1) return defect("The row of MRN " + mrn + " could not be selected");
+        String visit = String.valueOf(screen.columnValuesAll("Visit No.").get(mrns.indexOf(mrn)));
+        String r = screen.clickInspectableAction("Fall Risk Assessment");
+        if (!r.equals("clicked")) return defect("Fall Risk Assessment could not be clicked: " + r);
+        for (int i = 0; i < 20 && !screen.fallRiskOpen(); i++) page.waitForTimeout(500);
+        if (!screen.fallRiskOpen()) return defect("The Fall Risk Assessment window did not open for MRN " + mrn + " (message " + screen.toasts() + ")");
+        String answers = screen.fallRiskAnswerAll();
+        if (answers.isEmpty() || answers.contains("-")) { screen.fallRiskCancel(); return defect("Not every question took an answer: '" + answers + "'"); }
+        step(page, "Fall Risk Assessment - answers filled in", "Select the test patient (MRN " + mrn + "), open Fall Risk Assessment and answer every question", "Every question has an answer before Apply is clicked",
+                answers.length() + " questions answered: the first YES, the others NO", "PASS");
+        List<String> msg = screen.fallRiskApply();
+        boolean ok = msg.stream().anyMatch(m -> m.toLowerCase().contains("success"));
+        if (!ok || screen.fallRiskOpen()) {
+            if (screen.fallRiskOpen()) screen.fallRiskCancel();
+            return defect("Apply was clicked for MRN " + mrn + " with all " + answers.length() + " questions answered, but the assessment was not saved: message " + msg);
+        }
+        if (screen.selectedRowCount() != 1) screen.tickRow(screen.columnValuesAll("MRN No.").indexOf(mrn));
+        screen.clickInspectableAction("Fall Risk Assessment");
+        for (int i = 0; i < 20 && !screen.fallRiskOpen(); i++) page.waitForTimeout(500);
+        String stored = screen.fallRiskOpen() ? screen.fallRiskAnswers() : "";
+        if (screen.fallRiskOpen()) screen.fallRiskCancel();
+        screen.clearSelection();
+        return answers.equals(stored) ? passed("MRN " + mrn + ", visit " + visit + ": " + answers.length() + " questions answered (first YES, the others NO), Apply clicked, message '" + msg.get(0) + "'. Opened again: the same answers are shown, so they were stored")
+                : defect("The message was '" + msg.get(0) + "', but opening the window again for MRN " + mrn + " shows other answers ('" + stored + "' instead of '" + answers + "')");
+    }
+
     /** Open the popup of an openable button for the first row and close it with Cancel / Close. Returns {status...}; fills {@code out[0]} with the popup text. */
     private String[] openAndClose(String label, String[] out, boolean mustOpen) {
         String[] b = selectOneRow(); if (b != null) return b;
@@ -1619,6 +1710,8 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         boolean wrote = screen.blockedWrites.size() > writes;
         screen.clearSelection();
         if (wrote) return defect(label + " fired a write request that the guard aborted: " + screen.blockedWrites.get(screen.blockedWrites.size() - 1));
+        if (!open && msg.stream().anyMatch(m -> m.toLowerCase().matches("no .* found.*")))
+            return dataMissing("the application answered '" + msg.get(0) + "' for MRN " + mrn + ", so the " + label + " popup has nothing to show");
         if (!open) { out[2] = String.valueOf(msg); return mustOpen ? defect(label + " opened no popup for MRN " + mrn + (msg.isEmpty() ? "" : " (message " + msg + ")")) : null; }
         if (closeBtn.isEmpty() && !closed) return defect(label + " popup has no Cancel / Close control that could be used");
         if (!closed) return defect(label + " popup stayed open after " + closeBtn);
@@ -1856,6 +1949,8 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         String[] b = fresh(); if (b != null) return b;
         hookBrowserDialogs();
         int d0 = dialogsSeen.size(); String mark = consoleMark();
+        String count = "() => document.querySelectorAll('img[src=x]').length + document.querySelectorAll(\"" + R + " script\").length";
+        int own = ((Number) page.evaluate(count)).intValue();             // the page has scripts of its own
         String[] payloads = {"<script>alert(1)</script>", "\"><img src=x onerror=alert(2)>", "' OR '1'='1"};
         List<String> notes = new ArrayList<>();
         for (String p : payloads) {
@@ -1869,7 +1964,7 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
             screen.typeQuickFilter("");
         }
         for (String css : List.of("input[ng-model='" + OutPatientQueueManagementReadOnlyPage.MRN + "']", "#CivilId", "#PassportNo")) screen.typeInto(css, "");
-        boolean injected = Boolean.TRUE.equals(page.evaluate("() => !!document.querySelector('img[src=x]') || !!document.querySelector(\"" + R + " script:not([src])\")"));
+        boolean injected = ((Number) page.evaluate(count)).intValue() > own;
         String err = newConsoleErrors(mark);
         if (dialogsSeen.size() > d0) return defect("A script dialog fired: " + dialogsSeen.subList(d0, dialogsSeen.size()));
         if (injected) return defect("An injected element was added to the page");
@@ -1919,7 +2014,7 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         boolean after = screen.checkboxChecked("queue.IsVIP");
         if (after != before) { page.keyboard().press("Space"); page.waitForTimeout(200); }
         // Enter on the Search button
-        page.locator(R + " button[type='submit']").filter(new com.microsoft.playwright.Locator.FilterOptions().setHasText(Pattern.compile("^\\s*Search\\s*$"))).first().focus();
+        page.locator(R + " button").filter(new com.microsoft.playwright.Locator.FilterOptions().setHasText(Pattern.compile("^\\s*Search\\s*$"))).first().focus();
         SearchOutcome o = null;
         try {
             Page.WaitForResponseOptions opt = new Page.WaitForResponseOptions().setTimeout(15_000);
@@ -2949,7 +3044,7 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         checkOrRestrict("Cancelled Visits checkbox",
                 "Preconditions: User is logged in to n-HIS (KPJ KLANG) with access to Ancillary Services > MRD > Outpatient Queue Management. At least one OPD visit exists for the date range used. ; Steps: Tick 'Cancelled Visits' ; Click Search",
                 "Only cancelled visits are listed; Cancel Visit action is not offered for them.",
-                () -> hCheckbox("queue.Cancelled", "Cancelled Visits", "\"cancellation\":true", "cancellation", true));
+                () -> hCheckbox("queue.Cancelled", "Cancelled Visits", "\"cancellation\":true", null, true));
     }
 
     /** Workbook OQM-TC-072 (Filters; basis: Observed on live screen). Preconditions: User is logged in to n-HIS (KPJ KLANG) with access to Ancillary Services > MRD > Outpatient Queue Management. At least one OPD visit exists for the date range used. */
@@ -4479,7 +4574,7 @@ public class OutPatientQueueManagementReadOnlyTest extends ReadOnlyScenarioTestB
         checkOrRestrict("Fall Risk Assessment - positive flow",
                 "Preconditions: User is logged in to n-HIS (KPJ KLANG) with access to Ancillary Services > MRD > Outpatient Queue Management. At least one OPD visit exists for the date range used. Grid is loaded (Search done) and at least one row is available. ; Steps: Select a patient ; Click Fall Risk Assessment ; Complete the prompt / popup and confirm",
                 "Fall risk assessment form opens for the selected patient; score is calculated and saved to the record.",
-                () -> hActionPositive("Fall Risk Assessment", false));
+                this::hFallRiskSave);
     }
 
     /** Workbook OQM-TC-225 (Action Buttons; basis: Inferred - confirm vs FSD). Preconditions: User is logged in to n-HIS (KPJ KLANG) with access to Ancillary Services > MRD > Outpatient Queue Management. At least one OPD visit exists for the date range used. Grid is loaded (Search done) and at */

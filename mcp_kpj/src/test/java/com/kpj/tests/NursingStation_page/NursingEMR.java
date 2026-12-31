@@ -286,6 +286,7 @@ public class NursingEMR extends DevHisBase {
         else {
             emr.searchMrn("", from);                 // the MRN box emptied again: the whole period is listed
             mrn = emr.otherPatient(wantMrn);
+            if (mrn.isEmpty()) mrn = emr.testPatient(from);
             choice = "the recorded patient " + wantMrn + " is not in the queue, so another listed patient is used";
         }
         boolean picked = !mrn.isEmpty() && emr.selectPatient(mrn);
@@ -578,6 +579,7 @@ public class NursingEMR extends DevHisBase {
         else {
             emr.searchMrn("", from);                 // the MRN box emptied again: the whole period is listed
             mrn = emr.otherPatient(wantMrn);
+            if (mrn.isEmpty()) mrn = emr.testPatient(from);
             choice = "the recorded patient " + wantMrn + " is not in the queue, so another listed patient is used";
         }
         boolean picked = !mrn.isEmpty() && emr.selectPatient(mrn);

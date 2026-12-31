@@ -70,9 +70,10 @@ public class StockAdjustment extends BasePage {
     public static final String DETAIL_FLAG = "GetPhysicalStockdetails";
     public static final String REPORT_PAGE = "frmStockAdjustment.aspx";
 
-    public static final List<String> MASTER_HEADERS = Arrays.asList("Stock Adjustment No", "Date", "Store Name", "Approved", "Level", "Remark");
-    public static final List<String> DETAIL_HEADERS = Arrays.asList("Item Code", "Item Name", "Batch Code", "Available Quantity", "Adjustment Quantity",
-            "Adjustment Type", "Reason", "Balance After Adjustment", "WAC", "Tax Percent", "Tax Amount", "Net Amount");
+    public static final List<String> MASTER_HEADERS = Arrays.asList("Stock Adjustment Number", "Date Time", "Store Name", "Level", "Approved", "Approved By",
+            "Approved Date Time", "Cancel", "Cancelled By", "Cancelled Date Time", "Cancellation Remark", "Remark");
+    public static final List<String> DETAIL_HEADERS = Arrays.asList("Item Code", "Item Name", "Batch Code", "Expiry Date", "Available Stock",
+            "Adjustment Quantity", "Balance After Adjustment", "WAC", "Total Amount", "Adjustment Type", "Reason");
 
     private static final DateTimeFormatter DMY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final String NORM = "const norm=s=>(s||'').replace(/\\s+/g,' ').trim();";
@@ -269,6 +270,14 @@ public class StockAdjustment extends BasePage {
         return model("status");
     }
 
+    /** Click the Cancelled status radio. @return false when the screen has none */
+    public boolean setStatusCancelled() {
+        Object id = page.evaluate("() => { const r=[...document.querySelectorAll(\"input[ng-model='StockAdjustment.status']\")].find(x=>/cancel/i.test((x.closest('label')||{}).textContent||(x.nextSibling||{}).textContent||(x.nextElementSibling||{}).textContent||'')); if(!r) return false; r.setAttribute('data-auto-cancelled','1'); return true; }");
+        if (!Boolean.TRUE.equals(id)) return false;
+        setStatus("[data-auto-cancelled='1']");
+        return true;
+    }
+
     /** {checked radio value or "", list of "value:label"}. */
     public String checkedStatus() {
         Object r = page.evaluate("() => { const c=[...document.querySelectorAll(\"input[ng-model='StockAdjustment.status']\")].find(x=>x.checked); return c? c.value : ''; }");
@@ -303,7 +312,7 @@ public class StockAdjustment extends BasePage {
     /** "Month YYYY" shown by the open calendar ("" when none is open). */
     public String calendarHeader() {
         if (!calendarOpen()) return "";
-        return page.locator(OPEN_CAL).first().locator("._720kb-datepicker-calendar-header-middle").first().innerText().replaceAll("\\s+", " ").trim();
+        return page.locator(OPEN_CAL).first().locator("._720kb-datepicker-calendar-header-middle").first().innerText().replaceAll("[\\s\\u00a0]+", " ").trim();      // month and year are separated by a non-breaking space
     }
 
     /** Click the date box so its calendar opens. @return true when a calendar opened */
@@ -329,7 +338,12 @@ public class StockAdjustment extends BasePage {
         String want = date.getMonth().getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH) + " " + date.getYear();
         try {
             if (!calendarHeader().endsWith(String.valueOf(date.getYear()))) {
-                cal.locator("a[ng-click='showYearsPagination = !showYearsPagination']").click(new Locator.ClickOptions().setTimeout(4000));
+                // the year list stays open when a calendar was closed with it showing; a second click on the header would close it
+                Locator years = cal.locator("a[ng-click='setNewYear(y)']:visible");
+                for (int i = 0; i < 3 && years.count() == 0; i++) {
+                    cal.locator("a[ng-click='showYearsPagination = !showYearsPagination']").first().click(new Locator.ClickOptions().setTimeout(4000));
+                    waitForAngular(400);
+                }
                 Locator year = cal.locator("a[ng-click='setNewYear(y)']").filter(new Locator.FilterOptions()
                         .setHasText(java.util.regex.Pattern.compile("^\\s*" + date.getYear() + "\\s*$")));
                 for (int i = 0; i < 6 && year.count() == 0; i++) {
@@ -338,13 +352,16 @@ public class StockAdjustment extends BasePage {
                     waitForAngular(200);
                 }
                 if (year.count() == 0) { closeCalendar(); return "year " + date.getYear() + " is not offered by the calendar"; }
+                String before = calendarHeader();
                 year.first().click(new Locator.ClickOptions().setTimeout(4000));
+                waitForHeaderChange(before);
             }
-            for (int i = 0; i < 13 && !calendarHeader().equalsIgnoreCase(want); i++) {
-                LocalDate shown = headerDate(calendarHeader());
+            for (int i = 0; i < 40 && !calendarHeader().equalsIgnoreCase(want); i++) {
+                String before = calendarHeader();
+                LocalDate shown = headerDate(before);
                 String arrow = shown != null && shown.isAfter(date.withDayOfMonth(1)) ? "prevMonth()" : "nextMonth()";
                 cal.locator("a[ng-click='" + arrow + "']").first().click(new Locator.ClickOptions().setTimeout(3000));
-                waitForAngular(150);
+                waitForHeaderChange(before);
             }
             if (!calendarHeader().equalsIgnoreCase(want)) { String h = calendarHeader(); closeCalendar(); return "the calendar shows " + h + " instead of " + want; }
             Locator day = cal.locator("a[ng-click='setDatepickerDay(item)']:not(._720kb-datepicker-disabled)")
@@ -359,6 +376,11 @@ public class StockAdjustment extends BasePage {
         if (calendarOpen()) closeCalendar();
         String exp = date.format(DMY), box = fieldValue(selector), held = model(FROM_DATE.equals(selector) ? "FromDate" : "ToDate");
         return exp.equals(box) && exp.equals(held) ? "" : "after picking " + exp + " the box shows \"" + box + "\" and the screen holds \"" + held + "\"";
+    }
+
+    /** Waits until the calendar shows another month than {@code before} (a slow page redraws it late, and the next click then went the wrong way). */
+    private void waitForHeaderChange(String before) {
+        for (int i = 0; i < 25 && calendarHeader().equals(before); i++) page.waitForTimeout(100);
     }
 
     private int firstListedYear(Locator cal) {
@@ -579,8 +601,8 @@ public class StockAdjustment extends BasePage {
         try {
             Response r = page.waitForResponse(x -> x.url().toLowerCase().contains(FETCH_API) && String.valueOf(x.request().postData()).contains(DETAIL_FLAG),
                     new Page.WaitForResponseOptions().setTimeout(20000),
-                    () -> page.locator(MASTER_GRID + " .ui-grid-render-container-left .ui-grid-viewport .ui-grid-row").nth(index)
-                            .locator(".ui-grid-selection-row-header-buttons").click(new Locator.ClickOptions().setTimeout(6000)));
+                    () -> page.locator(MASTER_GRID + " .ui-grid-render-container-body .ui-grid-viewport .ui-grid-row").nth(index)
+                            .locator("input[type=radio]").first().click(new Locator.ClickOptions().setTimeout(6000)));
             waitForAngular(800);
             return new String[]{String.valueOf(r.status()), String.valueOf(r.request().postData())};
         } catch (Exception e) {
@@ -590,7 +612,8 @@ public class StockAdjustment extends BasePage {
 
     /** Stock Adjustment Nos the master grid reports as selected. */
     public List<String> selectedRows() {
-        return strings(page.evaluate("(g) => { const el=document.querySelector(g); return angular.element(el).isolateScope().grid.api.selection.getSelectedRows().map(r=>String(r.stockadjustmentno)); }", MASTER_GRID));
+        return strings(page.evaluate("(g) => { const el=document.querySelector(g); const sel=angular.element(el).isolateScope().grid.api.selection; const a=sel?sel.getSelectedRows().map(r=>String(r.stockadjustmentno)):[]; if(a.length) return a;"
+                + " return [...el.querySelectorAll('.ui-grid-row')].filter(r=>{ const x=r.querySelector('input[type=radio]'); return x && x.checked; }).map(r=>String(angular.element(r).scope().row.entity.stockadjustmentno)); }", MASTER_GRID));
     }
 
     /** {stockadjid, locationid} the screen holds for Print ("" when none). */

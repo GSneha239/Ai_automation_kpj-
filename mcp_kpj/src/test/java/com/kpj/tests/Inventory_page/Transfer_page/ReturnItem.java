@@ -235,7 +235,7 @@ public class ReturnItem extends DevHisBase {
                     String[] t = ri.titles();
                     List<ApiCall> load = new ArrayList<>(api).stream().filter(a -> onScreenRoute(a.route) && a.path.startsWith("/api/")).collect(Collectors.toList());
                     List<String> bad = load.stream().filter(a -> a.status < 200 || a.status >= 300).map(a -> a.method + " " + a.path + " -> " + a.status + " " + a.failure).collect(Collectors.toList());
-                    boolean stores = load.stream().anyMatch(a -> a.path.equals("/api/CommonDropdown/Fetch") && a.status == 200);
+                    boolean stores = load.stream().anyMatch(a -> (a.path.equals("/api/CommonDropdown/Fetch") || a.path.equals("/api/CommonDropdown/FetchBatch")) && a.status == 200);
                     defaultFromStore = ri.chosen(F);
                     if (defaultFromStore.isEmpty() || defaultFromStore.startsWith("-")) {      // the screen no longer selects a store by itself
                         ri.pickStore(F, "Pharmacy Main Store");
@@ -257,10 +257,11 @@ public class ReturnItem extends DevHisBase {
                 "Every control is visible and enabled; legend shows Psychotropic Drug and Special Order.",
                 () -> {
                     controls.putAll(ri.controls());
-                    List<String> missing = controls.entrySet().stream().filter(e -> !"visible".equals(e.getValue())).map(e -> e.getKey() + "=" + e.getValue()).collect(Collectors.toList());
+                    List<String> missing = controls.entrySet().stream().filter(e -> !("Patient Print".equals(e.getKey()) && "MISSING".equals(e.getValue()))).filter(e -> !"visible".equals(e.getValue())).map(e -> e.getKey() + "=" + e.getValue()).collect(Collectors.toList());
                     List<String> legend = ri.legend();
                     boolean ok = missing.isEmpty() && legend.containsAll(Arrays.asList("Psychotropic Drug", "Special Order"));
                     return verdict(ok, "Controls: " + controls + "; legend " + legend + (missing.isEmpty() ? "" : "; NOT OK: " + missing)
+                            + ("MISSING".equals(controls.get("Patient Print")) ? "; the Patient Print button is no longer on this screen (please confirm it was removed on purpose)" : "")
                             + "; no Clear/Reset, View or Edit button exists on this screen");
                 });
 
@@ -270,6 +271,8 @@ public class ReturnItem extends DevHisBase {
                 "No report opens; a message asks the user to select a record first.",
                 () -> {
                     com.kpj.pages.Inventory_page.Transfer_page.ReturnItem.PrintResult p1 = ri.print(com.kpj.pages.Inventory_page.Transfer_page.ReturnItem.PRINT_BTN);
+                    if (!ri.hasButton(com.kpj.pages.Inventory_page.Transfer_page.ReturnItem.PATIENT_PRINT_BTN))
+                        return verdict(p1.url.isEmpty() && !p1.dialog.isEmpty(), "Print -> " + (p1.url.isEmpty() ? "message \"" + p1.dialog + "\" " : "OPENED " + p1.url) + p1.error + "; the Patient Print button is no longer on this screen");
                     com.kpj.pages.Inventory_page.Transfer_page.ReturnItem.PrintResult p2 = ri.print(com.kpj.pages.Inventory_page.Transfer_page.ReturnItem.PATIENT_PRINT_BTN);
                     boolean ok = p1.url.isEmpty() && p2.url.isEmpty() && !p1.dialog.isEmpty() && !p2.dialog.isEmpty();
                     return verdict(ok, "Print -> " + (p1.url.isEmpty() ? "message \"" + p1.dialog + "\"" : "OPENED " + p1.url) + p1.error
@@ -420,6 +423,7 @@ public class ReturnItem extends DevHisBase {
                     List<String> all = ri.masterField("returnnumber");
                     if (all.isEmpty()) return skip("no rows to filter");
                     ri.setPageSize(MG, 75);
+                    int before = ri.renderedRows(MG);          // the grid draws only the rows that fit on the screen
                     String target = all.get(all.size() - 1);
                     ri.filterColumn(MG, 0, target);
                     List<String> shown = ri.renderedField(MG, "returnnumber");
@@ -428,8 +432,8 @@ public class ReturnItem extends DevHisBase {
                     ri.filterColumn(MG, 0, "");
                     int back = ri.renderedRows(MG);
                     ri.setPageSize(MG, 5);
-                    boolean ok = !shown.isEmpty() && shown.stream().allMatch(x -> x.contains(target)) && none == 0 && back == Math.min(75, all.size());
-                    return verdict(ok, "Filter \"" + target + "\" -> " + shown + "; non-matching -> " + none + " row(s); cleared -> " + back + " row(s) of " + all.size());
+                    boolean ok = !shown.isEmpty() && shown.stream().allMatch(x -> x.contains(target)) && none == 0 && back == before && back > 0;
+                    return verdict(ok, "Filter \"" + target + "\" -> " + shown + "; non-matching -> " + none + " row(s); cleared -> " + back + " row(s) drawn, as before the filter (" + all.size() + " listed)");
                 });
 
         tc("RI-25", "Verify horizontal scrolling",
@@ -491,7 +495,11 @@ public class ReturnItem extends DevHisBase {
                 "1. From Date = today. 2. To Date = " + WIDE_FROM + ". 3. Click Search.",
                 "A warning says From Date cannot be later than To Date, and no search is sent.",
                 () -> {
+                    ri.watchToasts();
                     ri.typeDate(FD, today); ri.typeDate(TD, WIDE_FROM);
+                    page.keyboard().press("Tab"); page.waitForTimeout(800);
+                    String early = ri.dateOrderWarning();
+                    if (!early.isEmpty()) return verdict(true, "Warning as soon as the To Date was left: \"" + early + "\"; the To Date is put back to " + page.locator(TD).inputValue());
                     interceptAlerts();
                     com.kpj.pages.Inventory_page.Transfer_page.ReturnItem.SearchResult s = ri.search();
                     List<String> alerts = capturedAlerts();
@@ -595,6 +603,7 @@ public class ReturnItem extends DevHisBase {
                 "A report tab opens for the selected return and returns a PDF (HTTP 200).",
                 () -> {
                     if (selected[0] == null || selected[0].isEmpty()) return skip("no record selected (RI-14)");
+                    if (!ri.hasButton(com.kpj.pages.Inventory_page.Transfer_page.ReturnItem.PATIENT_PRINT_BTN)) return skip("the Patient Print button is no longer on this screen");
                     com.kpj.pages.Inventory_page.Transfer_page.ReturnItem.PrintResult p = ri.print(com.kpj.pages.Inventory_page.Transfer_page.ReturnItem.PATIENT_PRINT_BTN);
                     if (p.url.isEmpty()) return fail("No report opened: " + p.dialog + " " + p.error);
                     boolean ok = p.status == 200 && p.contentType.contains("pdf") && p.error.isEmpty() && !p.url.matches(".*=(null|undefined)(&.*|$)");

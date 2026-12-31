@@ -26,6 +26,28 @@ public abstract class BasePage {
 
     protected void waitForAngular(int millis) {
         page.waitForTimeout(millis);
+        waitUntilDashboardLeft();
+    }
+
+    private String stuckOnDashboard = "";
+
+    /**
+     * After a menu click the address changes at once, but on a slow moment the Patient Dashboard stays on the screen until the new page has loaded. The scripts then looked for
+     * their buttons on the dashboard. Waits (up to 45 s, once per address) while the address is another screen's and the dashboard is still shown.
+     */
+    private void waitUntilDashboardLeft() {
+        try {
+            String url = page.url();
+            if (!url.contains("#/") || url.toLowerCase().contains("dashboard") || url.equals(stuckOnDashboard)) return;
+            String shown = "() => { const h=(location.hash||'').toLowerCase(); if(h.length<3 || h.includes('dashboard') || h.includes('landingpage') || h.includes('login')) return false;"
+                    + " return [...document.querySelectorAll('.page_title,h1,h2,h3,h4,h5,span')].some(e=>/^\\s*patient journey\\s*$/i.test(e.textContent||'') && (e.offsetWidth||e.offsetHeight)); }";
+            if (!Boolean.TRUE.equals(page.evaluate(shown))) return;
+            System.out.println("the Patient Dashboard is still shown for " + url + " - waiting for the screen to load");
+            try {
+                page.waitForFunction("() => !(" + shown + ")()", null, new Page.WaitForFunctionOptions().setTimeout(45000));
+                page.waitForTimeout(1500);
+            } catch (Exception never) { stuckOnDashboard = url; System.out.println("the screen " + url + " did not load within 45 s"); }
+        } catch (Exception navigating) { /* the page is changing: the caller's own checks go on */ }
     }
 
     /** Start remembering every message (toast) the screen shows from now on, also those that come up while a field is being left. */

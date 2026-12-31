@@ -211,7 +211,8 @@ public class ReceiveReturnItem extends BasePage {
         problems.clear();
         // A direct Playwright locator click (no id-tagging) — confirmed live that tagging the button with a temporary id before clicking
         // it did not register as a real selection (Print then found no row selected and never navigated), while a plain click does.
-        Locator btn = page.locator("#grid1 .ui-grid-render-container-body .ui-grid-canvas .ui-grid-row button[title='Select']").nth(index);
+        Locator btn = page.locator("#grid1 .ui-grid-render-container-body .ui-grid-canvas .ui-grid-row").nth(index)
+                .locator("button[title='Select'], input[type=radio]").first();      // a round button since the 30 December 2026 build
         if (btn.count() == 0) { problems.add("row " + (index + 1) + " is not on screen"); return List.of(); }
         try {
             btn.scrollIntoViewIfNeeded(new Locator.ScrollIntoViewIfNeededOptions().setTimeout(5000));

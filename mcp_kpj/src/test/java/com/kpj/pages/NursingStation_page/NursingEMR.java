@@ -125,6 +125,15 @@ public class NursingEMR extends BasePage {
         return r == null ? "" : r.toString();
     }
 
+    /** Test patients with an outpatient visit, searched by MRN when the listed visits hold nobody usable. */
+    private static final String[] TEST_PATIENTS = {"ED000196", "1100338959", "1100339278", "ED000197"};
+
+    /** The first of {@link #TEST_PATIENTS} the queue finds by MRN, "" when none is found. */
+    public String testPatient(String from) {
+        for (String m : TEST_PATIENTS) if (searchMrn(m, from) > 0 && listed(m)) return m;
+        return "";
+    }
+
     /** Whether the server already holds a Fall Risk Assessment for the row's visit (the same question {@code ShowEMR} asks). */
     public String fallRiskOnFile(String mrnWanted) {
         Object r = page.evaluate("async (m) => { " + JS + " const g=gridScope(); const x=g && g.grid.options.data.find(r=>String(r.MRNo)===m); if(!x) return 'no row';"
@@ -472,7 +481,7 @@ public class NursingEMR extends BasePage {
                 + " document.querySelectorAll('[data-emrsec]').forEach(e=>e.removeAttribute('data-emrsec'));"
                 + " const heading=[...document.querySelectorAll('h3,h4')].find(x=>norm(x.textContent).toLowerCase().includes(h.toLowerCase()));"
                 + " if(!heading) return false; const ph=heading.closest('.panel-heading'); const body=ph&&ph.nextElementSibling; if(!body) return false;"
-                + " if(ph){ const toggle=ph.querySelector('[data-toggle=collapse]')||heading; if(!body.classList.contains('in')){ toggle.click(); } }"
+                + " if(ph){ const toggle=ph.querySelector(\"[ng-click*='SetFlagToExecuteSectionCode']\")||ph.querySelector('[data-toggle=collapse]')||heading; if(!body.classList.contains('in')){ toggle.click(); } }"
                 + " body.setAttribute('data-emrsec','1'); return true; }", headingContains);
         if (!Boolean.TRUE.equals(ok)) return null;
         // the collapse animation + the panel's own ng-if/digest content (a ui-grid in several of these) renders
@@ -480,7 +489,7 @@ public class NursingEMR extends BasePage {
         try { emr.waitForFunction("() => { const b=document.querySelector(\"[data-emrsec='1']\"); return !!b && b.offsetHeight > 20; }",
                 null, new Page.WaitForFunctionOptions().setTimeout(8000)); }
         catch (Exception e) { lastProblem = "the \"" + headingContains + "\" panel did not finish expanding"; }
-        emr.waitForTimeout(400);
+        emr.waitForTimeout(2500);      // the title click also loads the section's saved rows; a row added before they arrive is lost
         return emr.locator("[data-emrsec='1']").first();
     }
 
@@ -490,7 +499,10 @@ public class NursingEMR extends BasePage {
      * <p>Targets the LAST matching row, not the first: a grid that already holds an earlier run's row (committed, or left behind mid-entry) means the first row's own
      * field is no longer the blank one to type into - the editable row a fresh "+" adds is the one at the bottom.</p>
      */
-    private boolean pickFromTypeahead(Locator sectionBody, String fieldNgModel, String text) {
+    private boolean pickFromTypeahead(Locator sectionBody, String fieldNgModel, String text) { return pickFromTypeahead(sectionBody, fieldNgModel, text, 0); }
+
+    /** Same, picking the suggestion at {@code index} (0 = the first). */
+    private boolean pickFromTypeahead(Locator sectionBody, String fieldNgModel, String text, int index) {
         // a ui-grid row can keep a hidden duplicate of this same field (confirmed live on Investigation: 2 matches,
         // the DOM-last one invisible with 0x0 size) - ":visible" + last() finds the real, currently-editable one.
         Locator box = sectionBody.locator("input[ng-model='" + fieldNgModel + "']:visible").last();
@@ -506,7 +518,7 @@ public class NursingEMR extends BasePage {
         try { emr.waitForFunction("() => [...document.querySelectorAll('ul.auto-complete-results li.auto-complete-item')].some(li => li.offsetWidth > 0)",
                 null, new Page.WaitForFunctionOptions().setTimeout(10000)); }
         catch (Exception e) { lastProblem = "no suggestion appeared for \"" + text + "\""; return false; }
-        try { emr.locator("ul.auto-complete-results li.auto-complete-item").first().click(new Locator.ClickOptions().setTimeout(5000)); }
+        try { emr.locator("ul.auto-complete-results li.auto-complete-item:visible").nth(index).click(new Locator.ClickOptions().setTimeout(5000)); }
         catch (Exception e) { lastProblem = "the suggestion could not be clicked: " + first(e); return false; }
         emr.waitForTimeout(500);
         return true;
@@ -540,8 +552,23 @@ public class NursingEMR extends BasePage {
         // intended icon on this grid; a direct DOM click on the resolved element, confirmed live, avoids that.
         try { body.locator("[ng-click*='saveHealthIssuesRow']:visible").first().evaluate("el => el.click()"); }
         catch (Exception e) { lastProblem = "the Health Issues row could not be added: " + first(e); }
-        waitForRowAdded("HealthIssues.ICDCode");
+        waitForRowAdded("HealthIssues.ICDCode", () -> body.locator("[ng-click*='saveHealthIssuesRow']:visible").first().evaluate("el => el.click()"));
+        // the patient may have this health issue already: the next suggestions are tried then
+        for (int next = 1; next <= 6 && healthIssueOnFile(); next++) {
+            emr.evaluate("() => document.querySelectorAll('.toast').forEach(t => t.click())");
+            waitForAngular(700);
+            selectByText(body, "HealthIssues.icdversionid", "ICD-10");
+            waitForAngular(400);
+            if (!pickFromTypeahead(body, "HealthIssues.ICDCode", searchText, next)) break;
+            try { body.locator("[ng-click*='saveHealthIssuesRow']:visible").first().evaluate("el => el.click()"); } catch (Exception ignore) { }
+            waitForAngular(1200);
+        }
         return actAndReadToast(emr, "Health Issues Save", () -> clickIcon("fnIUDHealthIssues"));
+    }
+
+    /** True while the message "Health Issues already exist!" is showing. */
+    private boolean healthIssueOnFile() {
+        return Boolean.TRUE.equals(emr.evaluate("() => [...document.querySelectorAll('.toast')].some(t => t.offsetHeight > 0 && /health issues already exist/i.test(t.textContent || ''))"));
     }
 
     // ---- History --------------------------------------------------------------------------------------------------
@@ -592,11 +619,26 @@ public class NursingEMR extends BasePage {
      * Polls for the typed value to disappear from {@code fieldNgModel} - the row-add handler clears it once the row is genuinely committed. Confirmed live that a fixed sleep
      * after the "+" click is not reliable here (the add can still be settling when a Save click fires right after); this waits for the actual, observable effect instead.
      */
-    private void waitForRowAdded(String fieldNgModel) {
-        try { emr.waitForFunction("(m) => { const e=[...document.querySelectorAll(\"[ng-model='\"+m+\"']\")].find(x=>x.offsetWidth>0); return !e || !e.value; }",
-                fieldNgModel, new Page.WaitForFunctionOptions().setTimeout(6000)); }
-        catch (Exception e) { lastProblem = "the row did not clear after being added"; }
+    private void waitForRowAdded(String fieldNgModel, Runnable clickAddAgain) {
+        if (rowCleared(fieldNgModel, 20)) return;
+        // "MIMS Service Unavailable" ends the first try without adding the row: the user clicks + again
+        System.out.println("NursingEMR: the row was not added on the first click, clicking + again");
+        try { clickAddAgain.run(); } catch (Exception ignore) { }
+        if (!rowCleared(fieldNgModel, 30)) lastProblem = "the row did not clear after being added";      // the MIMS safety check itself waits 10 seconds when MIMS does not answer
         waitForAngular(400);
+    }
+
+    /** Waits until the entry field is empty again; answers Yes when the app asks whether to add a service or diagnosis that is already in the list. */
+    private boolean rowCleared(String fieldNgModel, int seconds) {
+        for (int i = 0; i < seconds * 2; i++) {
+            Object state = emr.evaluate("(m) => { const box=[...document.querySelectorAll('.jconfirm-box,.ng-confirm-box')].find(b=>b.offsetWidth>0 && /already (exist|included)/i.test(b.textContent||''));"
+                    + " if(box){ const yes=[...box.querySelectorAll('button')].find(b=>/^\\s*yes\\s*$/i.test(b.textContent||'')); if(yes){ yes.click(); return 'asked'; } }"
+                    + " const e=[...document.querySelectorAll(\"[ng-model='\"+m+\"']\")].find(x=>x.offsetWidth>0); return !e || !e.value ? 'gone' : 'wait'; }", fieldNgModel);
+            if ("gone".equals(state)) { waitForAngular(400); return true; }
+            if ("asked".equals(state)) System.out.println("NursingEMR: the app asked whether to add an entry that is already in the list - answered Yes");
+            emr.waitForTimeout(500);
+        }
+        return false;
     }
 
     private void selectFirstRealOption(String ngModel) {
@@ -621,7 +663,7 @@ public class NursingEMR extends BasePage {
         waitForAngular(600);
         try { body.locator("[ng-click*='fnCheckAndInvestigationSaveRow']:visible").first().evaluate("el => el.click()"); }
         catch (Exception e) { lastProblem = "the Investigation row could not be added: " + first(e); }
-        waitForRowAdded("row.entity.serviceitemname");
+        waitForRowAdded("row.entity.serviceitemname", () -> body.locator("[ng-click*='fnCheckAndInvestigationSaveRow']:visible").first().evaluate("el => el.click()"));
         return actAndReadToast(emr, "Investigation Save", () -> clickIcon("SaveInvestigation"));
     }
 
@@ -653,7 +695,7 @@ public class NursingEMR extends BasePage {
         selectByTextLastRow(body, "row.entity.IsPrimary", "Primary");
         try { body.locator("[ng-click*='saveDiagnosisRow']:visible").first().evaluate("el => el.click()"); }
         catch (Exception e) { lastProblem = "the Diagnosis row could not be added: " + first(e); }
-        waitForRowAdded("row.entity.ICDCode");
+        waitForRowAdded("row.entity.ICDCode", () -> body.locator("[ng-click*='saveDiagnosisRow']:visible").first().evaluate("el => el.click()"));
         return actAndReadToast(emr, "Diagnosis Save", () -> clickIcon("fnIUDDiagnosis"));
     }
 
@@ -678,14 +720,29 @@ public class NursingEMR extends BasePage {
 
     /** Clicks the footer <b>Save</b> ({@code IUDEmrDoctorAndDept()}), which re-validates every mandatory section server-side and can take several seconds. Returns the message ("EMR Detail Update Successfully." on success). */
     public String clickGlobalSave() {
-        return actAndReadToast(emr, "Global EMR Save", () -> clickIcon("IUDEmrDoctorAndDept"));
+        lastProblem = "";
+        // this Save goes back to the queue list with a page load, so the message is also kept across the load
+        emr.addInitScript("(() => { try { if(sessionStorage.getItem('__emrWatch')!=='1') return; window.__emrT=JSON.parse(sessionStorage.getItem('__emrKeep')||'[]');"
+                + " const go=()=>{ const grab=()=>document.querySelectorAll('.toast-message,.toast').forEach(el=>{ const t=(el.textContent||'').replace(/\\s+/g,' ').trim(); if(t && !window.__emrT.includes(t)) window.__emrT.push(t); });"
+                + " new MutationObserver(grab).observe(document.body,{childList:true,subtree:true}); grab(); }; if(document.body) go(); else document.addEventListener('DOMContentLoaded', go); } catch(e) {} })();");
+        java.util.function.Consumer<com.microsoft.playwright.Response> log = r -> {
+            try { if (r.url().contains("/api/") && r.request().method().equals("POST") && r.url().toUpperCase().contains("IUD")) System.out.println("NursingEMR: save call " + r.url().replaceAll(".*?/api/", "") + " -> " + r.status() + " " + r.text().replaceAll("\\s+", " ").substring(0, Math.min(200, r.text().replaceAll("\\s+", " ").length()))); }
+            catch (Exception ignore) { }
+        };
+        emr.onResponse(log);
+        emr.evaluate("() => { try { sessionStorage.setItem('__emrWatch','1'); sessionStorage.removeItem('__emrKeep'); setInterval(()=>{ try { sessionStorage.setItem('__emrKeep', JSON.stringify(window.__emrT||[])); } catch(e) {} }, 50); } catch(e) {} }");
+        try { return actAndReadToast(emr, "Global EMR Save", () -> clickIcon("IUDEmrDoctorAndDept")); }
+        finally {
+            emr.offResponse(log);
+            try { emr.evaluate("() => sessionStorage.removeItem('__emrWatch')"); } catch (Exception ignore) { }
+        }
     }
 
     public void clickIcon(String fn) {
-        emr.evaluate("(f) => { const i=[...document.querySelectorAll('i[ng-click]')].find(x=>(x.getAttribute('ng-click')||'').indexOf(f)===0 && x.offsetWidth>0); if(i){ i.scrollIntoView({block:'center'}); i.setAttribute('data-emri','1'); } }", fn);
+        emr.evaluate("(f) => { const i=['i[ng-click]','button[ng-click],a[ng-click]'].map(q=>[...document.querySelectorAll(q)].find(x=>(x.getAttribute('ng-click')||'').trim().indexOf(f)===0 && x.offsetWidth>0)).find(Boolean); if(i){ i.scrollIntoView({block:'center'}); i.setAttribute('data-emri','1'); } }", fn);
         emr.waitForTimeout(300);
-        try { emr.locator("i[data-emri='1']").first().click(new Locator.ClickOptions().setTimeout(5000)); }
-        catch (Exception e) { emr.evaluate("() => { const i=document.querySelector(\"i[data-emri='1']\"); if(i) i.click(); }"); }
+        try { emr.locator("[data-emri='1']").first().click(new Locator.ClickOptions().setTimeout(5000)); }
+        catch (Exception e) { emr.evaluate("() => { const i=document.querySelector(\"[data-emri='1']\"); if(i) i.click(); }"); }
         emr.evaluate("() => document.querySelectorAll('[data-emri]').forEach(e=>e.removeAttribute('data-emri'))");
     }
 
@@ -711,7 +768,7 @@ public class NursingEMR extends BasePage {
      * Runs {@code action} and returns the message the screen answers with. Messages already showing are only marked as old; new ones are collected with a MutationObserver (they
      * fade) and {@link #toastShot} is taken while the message is painted. A confirmation ("Do you want ...?") is answered Yes and noted in {@link #lastConfirm}.
      */
-    private String actAndReadToast(Page p, String name, Runnable action) {
+    protected String actAndReadToast(Page p, String name, Runnable action) {
         watchToasts(p);
         toastShot = null;
         toastOnScreen = false;
@@ -1111,7 +1168,12 @@ public class NursingEMR extends BasePage {
         if (!mark(code, sel, nth)) { lastProblem = sel + " is not showing in " + code; return ""; }
         try {
             Locator box = emr.locator("[data-emrg='1']").first();
-            box.click(new Locator.ClickOptions().setTimeout(5000));
+            try { box.click(new Locator.ClickOptions().setTimeout(5000)); }
+            catch (Exception redrawn) {          // the form redraws itself while the MIMS check runs: find the box again
+                emr.waitForTimeout(3000);
+                if (!mark(code, sel, nth)) throw redrawn;
+                box.click(new Locator.ClickOptions().setTimeout(15000));
+            }
             box.fill(text);
             box.press("Tab");
         } catch (Exception e) { lastProblem = sel + " could not be typed: " + first(e); return ""; }

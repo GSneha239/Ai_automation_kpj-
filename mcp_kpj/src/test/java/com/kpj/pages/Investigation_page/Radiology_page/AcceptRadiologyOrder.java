@@ -329,6 +329,33 @@ public class AcceptRadiologyOrder extends BasePage {
         return s;
     }
 
+    private static final String TEST_PANEL = " const p=[...document.querySelectorAll('.panel')].filter(x=>{ const h=x.querySelector('.panel-heading'); return h && norm(h.textContent)==='Test'; }).pop();"
+            + " const boxes=p ? [...p.querySelectorAll(\".ui-grid-row input[type='checkbox']\")].filter(vis) : [];";
+
+    /** Tests of the selected order that can still be accepted or rejected (rows of the Test table with a tick box). */
+    public int testCount() {
+        Object n = page.evaluate("() => {" + JS + TEST_PANEL + " return boxes.length; }");
+        return n instanceof Number ? ((Number) n).intValue() : 0;
+    }
+
+    public String describeTests() {
+        Object r = page.evaluate("() => {" + JS + TEST_PANEL + " if(!p) return ''; const t=[...p.querySelectorAll('.ui-grid-row')].filter(vis).map(x=>norm(x.textContent)).filter(x=>x);"
+                + " return boxes.length+' test(s)'+(t.length ? ': '+t.slice(0,2).map(x=>x.slice(0,110)).join(' ; ') : ''); }");
+        return r == null ? "" : r.toString();
+    }
+
+    /** Selects the first listed order that still has a test to handle: an order whose tests are all done stays in the list with an empty Test table. */
+    public String selectOrderWithTests() {
+        int n = Math.min(15, listOfOrdersRowCount());
+        String s = "";
+        for (int i = 0; i < n; i++) {
+            s = selectListOfOrdersRow(i);
+            for (int w = 0; w < 5 && testCount() == 0; w++) page.waitForTimeout(700);
+            if (testCount() > 0) return s + (i == 0 ? "" : " (the " + i + " order(s) above it have no test left)");
+        }
+        return s + " - none of the first " + n + " orders has a test left";
+    }
+
     public int rowCount() {
         Object n = page.evaluate("() => {" + JS
                 + " return [...document.querySelectorAll('.ui-grid-row')].filter(vis)"

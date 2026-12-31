@@ -163,6 +163,14 @@ public class PaymentSettlementPayor extends ReadOnlyScreen {
         return u.isEmpty() ? "" : u.get(0);
     }
 
+    /** Puts Cash Counter back to its empty choice (the login's own counter is filled in when the screen opens). @return the text the box then shows */
+    public String clearCashCounter() {
+        Object r = page.evaluate("(m) => { const s=document.querySelector(\"select[ng-model='\"+m+\"']\"); if(!s) return 'no Cash Counter box'; const i=[...s.options].findIndex(o=>!o.value || /^-*\\s*select/i.test(o.text));"
+                + " if(i<0) return 'no empty choice'; s.selectedIndex=i; if(window.jQuery) window.jQuery(s).trigger('change'); s.dispatchEvent(new Event('change',{bubbles:true})); return (s.options[s.selectedIndex]||{}).text||''; }", CASH_COUNTER);
+        waitForAngular(500);
+        return String.valueOf(r).trim();
+    }
+
     public void clickSettleBill() { clearCaptured(); clickNg("fnIUDBill()"); waitForAngular(2000); }
 
     public void searchMrn(String mrn) {

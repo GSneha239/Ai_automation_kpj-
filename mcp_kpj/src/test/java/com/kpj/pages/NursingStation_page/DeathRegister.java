@@ -66,9 +66,6 @@ public class DeathRegister extends BasePage {
                     + " const link=[...document.querySelectorAll('a[href]')].filter(vis)"
                     + "   .find(x=>/^#\\/deathregister$/i.test(x.getAttribute('href')||''));"
                     + " if(link){ link.id='__drLink'; return 'link:'+link.getAttribute('href'); }"
-                    + " const ns=[...document.querySelectorAll('a')].filter(vis)"
-                    + "   .find(x=>/^\\s*nursing\\s*station\\s*$/i.test(norm(x.textContent)));"
-                    + " if(ns){ ns.click(); return 'opened'; }"
                     + " return ''; }");
             String s = r == null ? "" : r.toString();
             if (s.startsWith("link:")) {
@@ -78,6 +75,8 @@ public class DeathRegister extends BasePage {
                 page.evaluate("() => { const e=document.getElementById('__drLink'); if(e) e.removeAttribute('id'); }");
                 waitForAngular(2500);
             } else {
+                // opens the group only while it is closed, and waits for the menu when it is not built yet
+                expandMenuEntry(null, "^\\s*nursing\\s*station\\s*$");
                 waitForAngular(1300);
             }
         }

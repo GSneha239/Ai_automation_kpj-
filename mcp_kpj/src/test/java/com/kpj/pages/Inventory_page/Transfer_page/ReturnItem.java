@@ -53,10 +53,10 @@ public class ReturnItem extends BasePage {
     public static final String DETAIL_GRID = ".ui-grid[ui-grid='gridOptions1']";
     public static final String FETCH_API = "/api/ReturnItem/Fetch";
 
-    public static final List<String> MASTER_HEADERS = Arrays.asList("Return Number", "Return Date", "From Store Name", "To Store Name",
-            "Total Items", "Total Selling Price", "Total Amount", "Return By");
-    public static final List<String> DETAIL_HEADERS = Arrays.asList("Item Code", "Item Name", "Batch Code", "Expiry Date",
-            "Transfer Quantity", "Return Quantity", "Unit Purchase Rate", "Total Amount", "Unit Selling Price", "Total Selling Price");
+    public static final List<String> MASTER_HEADERS = Arrays.asList("Return Number", "Return Date Time", "From Store Name", "To Store Name",
+            "Total Items", "Total Amount", "Returned By", "Remarks");
+    public static final List<String> DETAIL_HEADERS = Arrays.asList("Transfer Number", "Item Code", "Item Name", "Batch Code", "Expiry Date", "UOM",
+            "Transfer Qty", "Received Qty", "Previously Returned Qty", "Current Return Qty", "Pending Return Qty", "Conversion Factor", "WAC", "Total Amount", "Available Stock");
 
     private static final String NORM = "const norm=s=>(s||'').replace(/\\s+/g,' ').trim();";
     /** The screen's controller scope (the Search button sits directly in it). */
@@ -408,9 +408,12 @@ public class ReturnItem extends BasePage {
      * session's cookies to read the HTTP status / content type, and the tab is closed. Without a selection the app shows a confirm
      * box — its text is captured and it is dismissed with Cancel (both of its buttons only close it).
      */
+    public boolean hasButton(String buttonSelector) { return page.locator(buttonSelector).count() > 0; }
+
     public PrintResult print(String buttonSelector) {
         PrintResult pr = new PrintResult();
         Page popup = null;
+        watchToasts();
         try {
             popup = page.context().waitForPage(new com.microsoft.playwright.BrowserContext.WaitForPageOptions().setTimeout(8000),
                     () -> page.locator(buttonSelector).click(new Locator.ClickOptions().setTimeout(6000)));
@@ -418,6 +421,7 @@ public class ReturnItem extends BasePage {
             // no new tab: expect the "please select" confirm box
             waitForAngular(800);
             pr.dialog = confirmText();
+            if (pr.dialog.isEmpty()) pr.dialog = String.join(" / ", shownToasts());      // the message can also come as a toast
             if (pr.dialog.isEmpty()) pr.error = "no report tab and no message appeared";
             dismissConfirm();
             return pr;
@@ -426,15 +430,16 @@ public class ReturnItem extends BasePage {
             try { popup.waitForLoadState(com.microsoft.playwright.options.LoadState.DOMCONTENTLOADED, new Page.WaitForLoadStateOptions().setTimeout(15000)); } catch (Exception ignore) { }
             pr.url = popup.url();
             if (pr.url.startsWith("about:blank")) { popup.waitForTimeout(2000); pr.url = popup.url(); }
-            APIResponse a = page.request().get(pr.url, com.microsoft.playwright.options.RequestOptions.create().setTimeout(60000));
-            pr.status = a.status();
-            pr.contentType = String.valueOf(a.headers().get("content-type"));
+            // read from inside the browser: a request made outside it does not accept the site's certificate
+            List<?> a = (List<?>) page.evaluate("async (u) => { const r = await fetch(u, {credentials:'include'}); const b = await r.arrayBuffer(); const t = new TextDecoder('latin1').decode(b.slice(0, 200000));"
+                    + " return [String(r.status), t.startsWith('%PDF') ? 'application/pdf' : (r.headers.get('content-type') || ''), t]; }", pr.url);
+            pr.status = Integer.parseInt(String.valueOf(a.get(0)));
+            pr.contentType = String.valueOf(a.get(1));
             if (!pr.contentType.contains("pdf")) {
-                String body = a.text();
+                String body = String.valueOf(a.get(2));
                 java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)(server error in[^<]{0,120}|logon failed[^<]{0,120}|exception[^<]{0,160})").matcher(body);
                 if (m.find()) pr.error = m.group(1).trim();
             }
-            a.dispose();
         } catch (Exception e) {
             pr.error = firstLine(e);
         } finally {

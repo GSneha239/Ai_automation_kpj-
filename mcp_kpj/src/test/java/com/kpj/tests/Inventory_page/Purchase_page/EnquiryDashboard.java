@@ -286,8 +286,10 @@ public class EnquiryDashboard extends DevHisBase {
         Map<Grid, List<String>> exp = expectedHeaders();
         for (Grid x : Grid.values()) {
             Object h = ed.gridInfo(x).get("headers");
+            if (h == null) { ed.clickTile(x); h = ed.gridInfo(x).get("headers"); }          // a Pending list is built only when its tile is clicked
             if (!exp.get(x).equals(h)) hdrBad.add(x.title + " " + h);
         }
+        for (Grid x : new Grid[]{Grid.ENQUIRY_COMPLETE, Grid.QUOTATION_COMPLETE, Grid.PURCHASE_COMPLETE}) ed.clickTile(x);     // back to the Complete lists
         check("ED-14 Verify column headers of all six grids", "Read the column definitions of each grid",
                 "Enquiry: Enquiry No./Enquiry Date/Supplier Name/Store Name; Quotation: Quotation No./Quotation Date/Total Amount; Purchase: PO Number/PO Date/Supplier Name/Total Amount",
                 hdrBad.isEmpty() ? "All six grids have the expected headers" : "Different: " + String.join("; ", hdrBad), hdrBad.isEmpty());
@@ -617,6 +619,7 @@ public class EnquiryDashboard extends DevHisBase {
         page.onConsoleMessage(m -> {
             if (!"error".equals(m.type()) || String.valueOf(m.location()).contains("favicon.ico")) return;
             String txt = m.text();
+            if (txt.contains("net::ERR_FAILED") && String.valueOf(m.location()).toLowerCase().contains("syncscreencolumns")) return;
             if (txt.contains("net::ERR_FAILED") && blockedWrites.stream().anyMatch(b -> txt.contains(b.split(" ")[1]))) return;   // the guard's own abort
             consoleErrors.add(route() + " " + trim(txt, 200));
         });
@@ -631,6 +634,7 @@ public class EnquiryDashboard extends DevHisBase {
             if (!API.matcher(q.url()).find()) return;
             String f = String.valueOf(q.failure());
             boolean ours = blockedWrites.stream().anyMatch(b -> b.contains(path(q.url())));
+            ours = ours || path(q.url()).toLowerCase().endsWith("/columnsetting/syncscreencolumns");      // stopped by this script itself
             if (!ours) apiFailures.add(route() + " " + q.method() + " " + path(q.url()) + " → " + f);
         });
     }
@@ -640,6 +644,8 @@ public class EnquiryDashboard extends DevHisBase {
         page.route(API_ROUTE, route -> {
             String m = route.request().method(), u = route.request().url();
             if (!"GET".equalsIgnoreCase(m) && !"OPTIONS".equalsIgnoreCase(m) && !READ_CALL.matcher(path(u)).find()) {
+                // the grids store their own column lists in the background: stopped too, but it is not an action of this screen
+                if (path(u).toLowerCase().endsWith("/columnsetting/syncscreencolumns")) { route.abort(); return; }
                 blockedWrites.add(m + " " + path(u));
                 System.out.println("[EnquiryDashboard] read-only guard blocked " + m + " " + path(u));
                 route.abort();

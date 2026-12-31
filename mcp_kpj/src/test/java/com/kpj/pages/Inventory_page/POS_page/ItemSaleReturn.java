@@ -234,6 +234,16 @@ public class ItemSaleReturn extends BasePage {
         return r == null ? "" : r.toString();
     }
 
+    /** Today on the server ("Login : dd/MM/yyyy" in the header): its clock runs ahead of this computer, so late in the evening a new sale carries the next day's date. */
+    public LocalDate siteDate() {
+        LocalDate here = LocalDate.now();
+        try {
+            Object t = page.evaluate("() => { const m=(document.body.innerText||'').match(/Login\\s*:\\s*(\\d{2}\\/\\d{2}\\/\\d{4})/); return m ? m[1] : ''; }");
+            LocalDate site = LocalDate.parse(String.valueOf(t), java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+            return site.isAfter(here) ? site : here;
+        } catch (Exception e) { return here; }
+    }
+
     /** Just the patient's name out of the banner read by {@link #clickGetSales()} ("Name : … MRN.No : …"). */
     public String patientName() {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("Name\\s*:\\s*(.*?)\\s*MRN\\.No").matcher(lastPatient);
@@ -526,7 +536,7 @@ public class ItemSaleReturn extends BasePage {
             page.waitForFunction("() => /#\\/itemsalereturn$/i.test(location.hash)", null, new Page.WaitForFunctionOptions().setTimeout(10000));
         } catch (Exception ignore) { }
         waitForAngular(1200);
-        if (!clickButton("GetSaleReturn\\(\\)", "^\\s*search\\s*$", false)) return "";
+        if (!clickButton("GetSaleReturn\\((true)?\\)", "^\\s*search\\s*$", false)) return "";
         waitForAngular(2500);
         Object r = page.evaluate("(n) => {" + JS
                 + " const row=[...document.querySelectorAll(\"tr[ng-repeat^='item in drpitemreturnlist']\")].find(x=>norm(x.textContent).indexOf(n)>=0);"

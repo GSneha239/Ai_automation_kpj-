@@ -108,6 +108,18 @@ public class EMRWorkspace extends NursingEMR {
         return n instanceof Number ? ((Number) n).intValue() : 0;
     }
 
+    /** What the patient record shows beside Allergy ("none", "2 records"), waiting up to 12 s for an entry; "" when the heading is not found. */
+    public String allergyCount() {
+        String seen = "";
+        for (int i = 0; i < 12; i++) {
+            Object t = page.evaluate("() => { const m=(document.body.innerText||'').match(/(?:^|\\n)\\s*allergy\\s+(none|\\d+\\s+records?)/i); return m ? m[1] : ''; }");
+            seen = t == null ? "" : t.toString();
+            if (seen.matches("(?i)[1-9].*")) break;
+            page.waitForTimeout(1000);
+        }
+        return seen;
+    }
+
     /** The first of the searches that offers a suggestion, picked; "" when none does. */
     public String firstSuggestion(String selector, String... searches) {
         for (String q : searches) {
@@ -138,7 +150,34 @@ public class EMRWorkspace extends NursingEMR {
 
     /** The pane's <b>Save to ...</b> button (or the given selector for the forms with their own Save), returning the message. */
     public String savePane(String name, String ownSave) {
-        return pressForMessage("*", name, ownSave == null ? ".emrws-right button[data-a='fsave']" : ownSave, 0);
+        if (ownSave != null) return pressForMessage("*", name, ownSave, 0);
+        return clickInPane(name, ".emrws-right button[data-a='fsave']:visible");
+    }
+
+    /** What the box holds now, "" when it is empty or not on the screen. */
+    public String value(String selector) {
+        Object v = emr.evaluate("(s) => { const e=[...document.querySelectorAll(s)].find(x=>x.offsetWidth>0); return e ? (e.value||'').trim() : ''; }", selector);
+        return v == null ? "" : v.toString();
+    }
+
+    /** A date box that keeps the focus leaves its calendar open over the form's Save button. */
+    private void closeOpenCalendar() {
+        try { emr.evaluate("() => { if(document.activeElement && document.activeElement.blur) document.activeElement.blur(); document.querySelectorAll('._720kb-datepicker-open').forEach(c=>c.classList.remove('_720kb-datepicker-open')); }"); }
+        catch (Exception ignore) { }
+    }
+
+    /** Clicks a button of the right-hand form and returns the message. The form redraws itself while the MIMS check runs, so the button is looked up again for every try. */
+    private String clickInPane(String name, String selector) {
+        return actAndReadToast(emr, name, () -> {
+            RuntimeException last = null;
+            for (int i = 0; i < 5; i++) {
+                closeBanner();
+                closeOpenCalendar();
+                try { emr.locator(selector).first().click(new Locator.ClickOptions().setTimeout(8000)); return; }
+                catch (RuntimeException e) { last = e; emr.waitForTimeout(1500); }
+            }
+            throw last;
+        });
     }
 
     /** The top <b>✓ Save</b>: opens the "Sign &amp; Complete" panel on the right (checks before the EMR is saved). False with {@code lastProblem} set. */
@@ -161,7 +200,6 @@ public class EMRWorkspace extends NursingEMR {
 
     /** The panel's own <b>Save</b>, which saves the EMR (the case's "Finalized" box is not ticked). Returns the message. */
     public String finalSave() {
-        page.evaluate("() => { const b=[...document.querySelectorAll('.emrws-right button')].find(x=>x.offsetWidth>0 && /^\\s*Save\\s*$/i.test(x.textContent||'')); if(b) b.setAttribute('data-emrfinal','1'); }");
-        return pressForMessage("*", "Final Save", "button[data-emrfinal='1']", 0);
+        return clickInPane("Final Save", ".emrws-right button:text-is(\"Save\"):visible");
     }
 }

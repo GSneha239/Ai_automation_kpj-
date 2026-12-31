@@ -198,7 +198,7 @@ public class AppointmentListTest extends DevHisBase {
             res = listPage.selectRowAndRequestMRD(idx);
             appt = res.label == null ? "(unknown)" : res.label;
             triedPatientIds.add(res.patientId);
-            triedLabels.add(appt);
+            triedLabels.add(res.error.isEmpty() ? appt : appt + " (" + res.error + ", no message on the screen)");
             if (res.fileExists || res.needsCreate) break; // got a response — proceed with this row
             System.out.println("sectionRequestMRD: no response for patient " + res.patientId + " (" + appt + ") — trying a different patient ("
                     + attempt + "/" + MRD_MAX_PATIENTS + ")");

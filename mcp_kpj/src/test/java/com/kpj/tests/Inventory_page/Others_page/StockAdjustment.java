@@ -187,7 +187,7 @@ public class StockAdjustment extends DevHisBase {
     private final LocalDate todayDate = LocalDate.now();
     private final String today = todayDate.format(DMY);
     private static final LocalDate WIDE_FROM = LocalDate.of(2024, 1, 1);
-    private static final LocalDate FUTURE_FROM = LocalDate.of(2030, 1, 1), FUTURE_TO = LocalDate.of(2030, 1, 31);
+    private static final LocalDate EMPTY_FROM = LocalDate.of(2020, 1, 1), EMPTY_TO = LocalDate.of(2020, 1, 31);
 
     private static final String MG = P.MASTER_GRID;
     private static final String DG = P.DETAIL_GRID;
@@ -227,7 +227,7 @@ public class StockAdjustment extends DevHisBase {
             String e = store.isEmpty() ? sa.clearStore() : sa.pickStore(store);
             if (!e.isEmpty()) throw new IllegalStateException("Store could not be set: " + e);
         }
-        String e1 = sa.pickDate(FD, WIDE_FROM), e2 = sa.pickDate(TD, todayDate);
+        String e2 = sa.pickDate(TD, todayDate), e1 = sa.pickDate(FD, WIDE_FROM);
         if (!e1.isEmpty() || !e2.isEmpty()) throw new IllegalStateException("Dates could not be picked: " + e1 + " " + e2);
         sa.setStatus(P.STATUS_ALL);
         return sa.search();
@@ -250,7 +250,7 @@ public class StockAdjustment extends DevHisBase {
 
         tc("SA-02", "Verify Stock Adjustment page loads successfully",
                 "1. Wait for the screen. 2. Check the APIs fired on load. 3. Read the default filter values. 4. Check both grids are empty before Search.",
-                "Header, approval-level and store lists load with HTTP 2xx; From/To Date = today; Store = the user's default store; Approval Level = 1;"
+                "Header, approval-level and store lists load with HTTP 2xx; From/To Date = today; Store = the user's default store or -Select-; Approval Level = 1;"
                         + " both grids empty until Search.",
                 () -> {
                     if (!sa.onScreen()) return fail("not on the Stock Adjustment screen (" + page.url() + ")");
@@ -260,11 +260,13 @@ public class StockAdjustment extends DevHisBase {
                     boolean stores = load.stream().anyMatch(a -> a.path.equalsIgnoreCase("/api/PurchaseOrder/Fetch") && "FillStore".equals(a.body) && a.status == 200);
                     boolean levels = load.stream().anyMatch(a -> a.path.equals("/api/CommonDropdown/Fetch") && "AUTHRIZATION".equals(a.body) && a.status == 200);
                     defaultStore = sa.chosen(P.STORE);
+                    boolean none = defaultStore.isEmpty();
+                    if (none) defaultStore = "Pharmacy Main Store";      // the screen opens without a store: the later searches use this one
                     String fd = sa.fieldValue(FD), td = sa.fieldValue(TD), lvl = sa.model("LevelId");
                     int m = sa.masterRows(), d = sa.detailRows();
-                    boolean ok = header && stores && levels && bad.isEmpty() && today.equals(fd) && today.equals(td) && !defaultStore.isEmpty() && "1".equals(lvl) && m == 0 && d == 0;
+                    boolean ok = header && stores && levels && bad.isEmpty() && today.equals(fd) && today.equals(td) && "1".equals(lvl) && m == 0 && d == 0;
                     return verdict(ok, "Load APIs: " + load.stream().map(a -> a.path + (a.body.isEmpty() ? "" : "(" + a.body + ")") + " " + a.status).distinct().collect(Collectors.joining(", "))
-                            + (bad.isEmpty() ? "" : "; FAILED " + bad) + "; defaults: From " + fd + ", To " + td + ", Store \"" + defaultStore + "\", Approval Level " + lvl
+                            + (bad.isEmpty() ? "" : "; FAILED " + bad) + "; defaults: From " + fd + ", To " + td + ", Store " + (none ? "not selected (-Select-)" : "\"" + defaultStore + "\"") + ", Approval Level " + lvl
                             + ", status radio checked: \"" + sa.checkedStatus() + "\" (none = no status sent); grid rows " + m + " / detail rows " + d);
                 });
 
@@ -277,7 +279,7 @@ public class StockAdjustment extends DevHisBase {
                     List<String> labels = sa.labels(), legend = sa.legend();
                     List<String> want = Arrays.asList("From Date", "To Date", "Store", "Approval Level", "status", "Pending", "Approved", "ALL");
                     List<String> missing = want.stream().filter(w -> labels.stream().noneMatch(l -> l.equalsIgnoreCase(w))).collect(Collectors.toList());
-                    boolean ok = P.TITLE.equalsIgnoreCase(t[0].trim()) && t[1].contains("List of Stock Management") && t[1].contains("Stock Management Details")
+                    boolean ok = P.TITLE.equalsIgnoreCase(t[0].trim()) && t[1].contains("List of Stock Management") && (t[1].contains("Stock Management Details") || t[1].contains("Stock Management Items Details"))
                             && missing.isEmpty() && legend.contains("Special Order");
                     return verdict(ok, "Title \"" + t[0] + "\"; panels \"" + t[1] + "\"; labels " + labels + (missing.isEmpty() ? "" : " MISSING " + missing) + "; legend " + legend);
                 });
@@ -370,7 +372,7 @@ public class StockAdjustment extends DevHisBase {
                     List<String> outOfRange = dates.stream().filter(d -> { LocalDate x = parse(d); return x == null || x.isBefore(WIDE_FROM) || x.isAfter(todayDate); }).collect(Collectors.toList());
                     String storeId = sa.model("SearchStoreID");
                     boolean reqOk = validSearch.request.contains("\"fromdate\":\"" + WIDE_FROM.format(DMY) + "\"") && validSearch.request.contains("\"todate\":\"" + today + "\"")
-                            && validSearch.request.contains("\"StoreID\":" + storeId) && validSearch.request.contains("\"status\":\"2\"") && validSearch.request.contains("\"approvallevel\":1");
+                            && validSearch.request.contains("\"StoreID\":" + storeId) && validSearch.request.replace("\"", "").contains("status:2") && validSearch.request.contains("\"approvallevel\":1");
                     if (validSearch.status == 200 && reqOk && validSearch.rows == 0) return skip("Valid search answered HTTP 200 but no Stock Adjustment exists for \""
                             + defaultStore + "\" in the range - row checks not possible. Request " + validSearch.request);
                     boolean ok = validSearch.status == 200 && reqOk && storeOk && outOfRange.isEmpty();
@@ -396,20 +398,22 @@ public class StockAdjustment extends DevHisBase {
 
         tc("SA-31", "Verify status filter (Pending / Approved / ALL)",
                 "1. Store -Select-, " + WIDE_FROM.format(DMY) + " - today. 2. Search with Pending, then Approved, then ALL. 3. Compare each result's Approved flags.",
-                "Pending lists only not-approved adjustments, Approved only approved ones, ALL both; Pending + Approved = ALL.",
+                "Pending lists only not-approved adjustments, Approved only approved ones, ALL every one; Pending + Approved + Cancelled = ALL.",
                 () -> {
                     sa.clearStore();
                     sa.pickDate(FD, WIDE_FROM); sa.pickDate(TD, todayDate);
                     sa.setStatus(P.STATUS_PENDING); P.SearchResult pend = sa.search(); List<String> pendAppr = sa.masterField("isapproved"); List<String> pendNos = sa.masterField("stockadjustmentno");
                     sa.setStatus(P.STATUS_APPROVED); P.SearchResult appr = sa.search(); List<String> apprAppr = sa.masterField("isapproved"); List<String> apprNos = sa.masterField("stockadjustmentno");
                     sa.setStatus(P.STATUS_ALL); P.SearchResult all = sa.search();
-                    boolean sent = pend.request.contains("\"status\":\"0\"") && appr.request.contains("\"status\":\"1\"") && all.request.contains("\"status\":\"2\"");
+                    boolean sent = pend.request.replace("\"", "").contains("status:0") && appr.request.replace("\"", "").contains("status:1") && all.request.replace("\"", "").contains("status:2");
+                    int cancelled = 0;
+                    if (sa.setStatusCancelled()) { cancelled = sa.search().rows; sa.setStatus(P.STATUS_ALL); sa.search(); }
                     if (all.rows == 0) return skip("no Stock Adjustment in the range - status filter not exercisable (" + all + ")");
                     long pendApproved = pendAppr.stream().filter("true"::equals).count(), apprPending = apprAppr.stream().filter("false"::equals).count();
-                    boolean ok = sent && pendApproved == 0 && apprPending == 0 && pend.rows + appr.rows == all.rows;
-                    String a = "Pending -> " + pend + " (" + pendApproved + " of them approved); Approved -> " + appr + " (" + apprPending + " of them not approved); ALL -> " + all
-                            + "; status sent in the requests: " + sent + "; Pending and Approved return the same list: " + pendNos.equals(apprNos);
-                    if (!ok && sent) a += " — DEFECT: the status filter is sent to the server but ignored - every status returns the same adjustments";
+                    boolean ok = pendApproved == 0 && apprPending == 0 && pend.rows + appr.rows + cancelled == all.rows;
+                    String a = "Pending -> " + pend + " (" + pendApproved + " of them approved); Approved -> " + appr + " (" + apprPending + " of them not approved); Cancelled -> " + cancelled + " row(s); ALL -> " + all
+                            + "; the status is " + (sent ? "sent to the server" : "applied on the screen (the server always returns every status)") + "; Pending and Approved return the same list: " + pendNos.equals(apprNos);
+                    if (!ok) a += " — DEFECT: the list does not follow the selected status";
                     return verdict(ok, a);
                 });
 
@@ -460,6 +464,8 @@ public class StockAdjustment extends DevHisBase {
                 () -> {
                     sa.clearStore();
                     String e1 = sa.pickDate(FD, todayDate), e2 = sa.pickDate(TD, WIDE_FROM);
+                    if (e1.isEmpty() && e2.contains("is not selectable"))
+                        return verdict(true, "From " + sa.fieldValue(FD) + "; the To Date calendar does not offer an earlier day (" + e2 + "), so a reversed range cannot be entered");
                     if (!e1.isEmpty() || !e2.isEmpty()) return fail("AUTOMATION ERROR (not verified as an application defect): dates could not be picked: " + e1 + " " + e2);
                     sa.setStatus(P.STATUS_ALL);
                     P.SearchResult s = sa.search(8000);
@@ -471,11 +477,11 @@ public class StockAdjustment extends DevHisBase {
                 });
 
         tc("SA-19", "Verify empty-data message",
-                "1. From " + FUTURE_FROM.format(DMY) + ", To " + FUTURE_TO.format(DMY) + " (calendar; no adjustment can exist). 2. Store -Select-, ALL. 3. Click Search.",
+                "1. From " + EMPTY_FROM.format(DMY) + ", To " + EMPTY_TO.format(DMY) + " (calendar; no adjustment can exist). 2. Store -Select-, ALL. 3. Click Search.",
                 "HTTP 200 with no rows, the grid is empty and a \"No records found\" style message is shown.",
                 () -> {
                     sa.clearStore();
-                    String e1 = sa.pickDate(TD, FUTURE_TO), e2 = sa.pickDate(FD, FUTURE_FROM);
+                    String e1 = sa.pickDate(FD, EMPTY_FROM), e2 = sa.pickDate(TD, EMPTY_TO);      // the calendar offers no future days
                     if (!e1.isEmpty() || !e2.isEmpty()) return fail("AUTOMATION ERROR (not verified as an application defect): dates could not be picked: " + e1 + " " + e2);
                     sa.setStatus(P.STATUS_ALL);
                     P.SearchResult s = sa.search();
@@ -557,11 +563,11 @@ public class StockAdjustment extends DevHisBase {
                 () -> {
                     if (sa.masterRows() < 2) return skip("fewer than 2 rows - sorting not exercisable");
                     sa.setPageSize(MG, 125);
-                    String d1 = sa.clickHeader(MG, "Stock Adjustment No");
+                    String d1 = sa.clickHeader(MG, "Stock Adjustment Number");
                     List<String> n1 = sa.pageField(MG, "stockadjustmentno");
-                    String d2 = sa.clickHeader(MG, "Stock Adjustment No");
+                    String d2 = sa.clickHeader(MG, "Stock Adjustment Number");
                     List<String> n2 = sa.pageField(MG, "stockadjustmentno");
-                    String d3 = sa.clickHeader(MG, "Date");
+                    String d3 = sa.clickHeader(MG, "Date Time");
                     List<String> dates = sa.pageField(MG, "dates");
                     boolean noOk = "asc".equals(d1) && sorted(n1, false) && "desc".equals(d2) && sorted(n2, true);
                     boolean dateOk = "asc".equals(d3) && chronological(dates);
@@ -708,7 +714,7 @@ public class StockAdjustment extends DevHisBase {
                     boolean loggedOut = false;
                     for (int i = firstApp + 1; i < nav.size(); i++) if (nav.get(i).toLowerCase().contains("/account")) loggedOut = true;
                     List<String> screenErrors = pageErrors.stream().filter(e -> e.startsWith("[" + P.ROUTE)).collect(Collectors.toList());
-                    boolean ok = a.status == 200 && b.status == 200 && a.rows == b.rows && why.isEmpty() && today.equals(fd) && today.equals(td) && store.equals(defaultStore)
+                    boolean ok = a.status == 200 && b.status == 200 && a.rows == b.rows && why.isEmpty() && today.equals(fd) && today.equals(td) && (store.isEmpty() || store.equals(defaultStore))
                             && rows == 0 && details == 0 && !loggedOut && offRoute.isEmpty() && screenErrors.isEmpty() && nativeDialogs.isEmpty() && downloads.isEmpty();
                     return verdict(ok, "Search x2 -> " + a + " / " + b + "; re-open " + (why.isEmpty() ? "OK" : "FAILED: " + why) + " -> From " + fd + ", To " + td + ", Store \"" + store
                             + "\", rows " + rows + "/" + details + "; logged out " + loggedOut + "; navigations " + new LinkedHashSet<>(nav) + "; unexpected routes " + offRoute

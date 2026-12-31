@@ -42,6 +42,16 @@ public class CurrentBloodBagStock extends BasePage {
 
     /** Ancillary Services &rarr; Blood Bank &rarr; Current BloodBag Stock (a typed hash bounces to the dashboard, so the menu link is the way in). */
     public boolean navigateViaMenu() {
+        // The side menu is built after login and can be slow: try again instead of staying on the dashboard.
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            if (openFromMenu()) return true;
+            System.out.println(getClass().getSimpleName() + ".nav: attempt " + attempt + " ended on " + page.url());
+            waitForAngular(3000);
+        }
+        return false;
+    }
+
+    private boolean openFromMenu() {
         try { page.waitForFunction("() => window.angular", null, new Page.WaitForFunctionOptions().setTimeout(20000)); } catch (Exception ignore) { }
         expandMenuEntry(null, "^\\s*ancillary\\s*services?\\s*$");
         expandMenuEntry("^\\s*ancillary\\s*services?\\s*$", "^\\s*blood\\s*bank\\s*$");

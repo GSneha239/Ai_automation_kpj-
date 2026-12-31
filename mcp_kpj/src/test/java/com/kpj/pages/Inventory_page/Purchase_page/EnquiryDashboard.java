@@ -289,6 +289,8 @@ public class EnquiryDashboard extends BasePage {
     }
 
     public void pager(Grid g, String action) {   // pageNextPageClick / pagePreviousPageClick / pageFirstPageClick / pageLastPageClick
+        // first / previous are switched off on page 1 and next / last on the last page: nothing to click then
+        if (page.locator("#" + g.id + " button[ng-click='" + action + "()']").first().isDisabled()) return;
         page.locator("#" + g.id + " button[ng-click='" + action + "()']").click(new Locator.ClickOptions().setTimeout(6000));
         waitForAngular(400);
     }

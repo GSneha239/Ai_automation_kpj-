@@ -765,6 +765,14 @@ public class Transfer extends BasePage {
         return lastStockedItem;
     }
 
+    /** Up to {@code max} items of the Item Search result that have stock, each as {@code "code | name | AvailableQty"}. */
+    public List<String> findStockedItems(int max) {
+        Object r = page.evaluate("(max) => { const m=[...document.querySelectorAll('.modal.in')].find(x=>x.offsetWidth||x.offsetHeight); const row=m&&m.querySelector('.ui-grid-row'); if(!row) return [];"
+                + " const s=window.angular.element(row).scope(); const d=(s.grid&&s.grid.options&&s.grid.options.data)||[];"
+                + " return d.filter(x=>+x.AvailableQty>0).slice(0,max).map(x=>x.serviceitemcode+' | '+x.serviceitemname+' | '+x.AvailableQty); }", max);
+        return toList(r);
+    }
+
     /**
      * Narrow the modal to one item by its code (Item Code box + Search), click that item's row — any cell, {@code getItemBatchdetails(row)} — and wait for <b>Items Batch List</b> to fill.
      *
@@ -785,7 +793,7 @@ public class Transfer extends BasePage {
         catch (Exception e) { System.out.println("CSSD.Transfer.tickStockedItem: click failed - " + e.getMessage()); }
         page.evaluate("() => { const e=document.getElementById('__xferItemCell'); if(e) e.removeAttribute('id'); }");
         try {
-            page.waitForFunction("() => {" + JS + MODAL_TABLES + " const t=tblWith(['Batch Code','Available Quantity']); return !!t && rowsOf(t).length > 0; }", null, new Page.WaitForFunctionOptions().setTimeout(10000));
+            page.waitForFunction("() => {" + JS + MODAL_TABLES + " const t=batchTbl(); return !!t && rowsOf(t).length > 0; }", null, new Page.WaitForFunctionOptions().setTimeout(10000));
         } catch (Exception ignore) { }
         waitForAngular(400);
         return stockedBatchRows().size();
@@ -798,23 +806,27 @@ public class Transfer extends BasePage {
     private static final String MODAL_TABLES =
             "const mod=()=>[...document.querySelectorAll('.modal.in')].find(x=>x.offsetWidth||x.offsetHeight);"
           + "const tblWith=(parts)=>{ const m=mod(); if(!m) return null; return [...m.querySelectorAll('table')].find(t=>{"
-          + "  const h=norm([...t.querySelectorAll('th')].map(x=>x.textContent).join(' ')); return parts.every(p=>h.indexOf(p)>=0); }) || null; };";
+          + "  const h=norm([...t.querySelectorAll('th')].map(x=>x.textContent).join(' ')); return parts.every(p=>h.indexOf(p)>=0); }) || null; };"
+            // both tables carry the same headings since the column was renamed to "Available Stock": the upper one lists the batches, the lower one what is selected
+          + "const stockTbls=()=>{ const m=mod(); return m?[...m.querySelectorAll('table')].filter(t=>{ const h=norm([...t.querySelectorAll('th')].map(x=>x.textContent).join(' ')); return h.indexOf('Batch Code')>=0 && h.indexOf('Available Stock')>=0; }):[]; };"
+          + "const batchTbl=()=>tblWith(['Batch Code','Available Quantity']) || (stockTbls().length>1 ? stockTbls()[0] : null);"
+          + "const selectedTbl=()=>{ const l=stockTbls(); return l.length ? l[l.length-1] : null; };";
 
     /** The rows of the Get Items modal's <b>Items Batch List</b> (the table with Batch Code + Available Quantity). */
     public List<String> stockedBatchRows() {
-        Object r = page.evaluate("() => {" + JS + MODAL_TABLES + " const t=tblWith(['Batch Code','Available Quantity']); return t? rowsOf(t) : []; }");
+        Object r = page.evaluate("() => {" + JS + MODAL_TABLES + " const t=batchTbl(); return t? rowsOf(t) : []; }");
         return toList(r);
     }
 
     /** The rows of the Get Items modal's bottom <b>Selected Item</b> grid (the table with Batch Code + Available Stock). */
     public List<String> stockedSelectedRows() {
-        Object r = page.evaluate("() => {" + JS + MODAL_TABLES + " const t=tblWith(['Batch Code','Available Stock']); return t? rowsOf(t) : []; }");
+        Object r = page.evaluate("() => {" + JS + MODAL_TABLES + " const t=selectedTbl(); return t? rowsOf(t) : []; }");
         return toList(r);
     }
 
     /** Make sure the first row of the Get Items modal's Selected Item grid is ticked (OK only takes ticked rows). Returns the row's text with its state, "" when there is no row. */
     public String ensureStockedSelectionTicked() {
-        Object r = page.evaluate("() => {" + JS + MODAL_TABLES + " const t=tblWith(['Batch Code','Available Stock']); const row=t&&t.querySelector('tbody tr'); if(!row) return '';"
+        Object r = page.evaluate("() => {" + JS + MODAL_TABLES + " const t=selectedTbl(); const row=t&&t.querySelector('tbody tr'); if(!row) return '';"
                 + " const cb=row.querySelector('input[type=checkbox]'); if(!cb) return norm(row.textContent)+' [no checkbox]'; if(!cb.checked) cb.click(); return norm(row.textContent)+' [checked='+cb.checked+']'; }");
         waitForAngular(400);
         return r == null ? "" : r.toString();
@@ -822,7 +834,7 @@ public class Transfer extends BasePage {
 
     /** Tick the first batch that has available quantity and wait for it to be queued in the bottom <b>Selected Item</b> grid. Returns that grid's first row ("" if nothing was queued). */
     public String tickFirstStockedBatch() {
-        Object tagged = page.evaluate("() => {" + JS + MODAL_TABLES + " const t=tblWith(['Batch Code','Available Quantity']); const rows=t?[...t.querySelectorAll('tbody tr')]:[];"
+        Object tagged = page.evaluate("() => {" + JS + MODAL_TABLES + " const t=batchTbl(); const rows=t?[...t.querySelectorAll('tbody tr')]:[];"
                 + " const row=rows.find(r=>r.querySelector('input[type=checkbox]') && [...r.querySelectorAll('td')].some(td=>/^\\d+(\\.\\d+)?$/.test(norm(td.textContent)) && +norm(td.textContent)>0)) || rows[0];"
                 + " if(!row) return false; const cb=row.querySelector('input[type=checkbox]'); if(!cb) return false; cb.scrollIntoView({block:'center'}); cb.id='__xferBatchCb'; return true; }");
         if (!Boolean.TRUE.equals(tagged)) return "";
@@ -830,7 +842,7 @@ public class Transfer extends BasePage {
         catch (Exception e) { System.out.println("CSSD.Transfer.tickFirstStockedBatch: click failed - " + e.getMessage()); }
         page.evaluate("() => { const e=document.getElementById('__xferBatchCb'); if(e) e.removeAttribute('id'); }");
         try {
-            page.waitForFunction("() => {" + JS + MODAL_TABLES + " const t=tblWith(['Batch Code','Available Stock']); return !!t && rowsOf(t).length > 0; }", null, new Page.WaitForFunctionOptions().setTimeout(10000));
+            page.waitForFunction("() => {" + JS + MODAL_TABLES + " const t=selectedTbl(); return !!t && rowsOf(t).length > 0; }", null, new Page.WaitForFunctionOptions().setTimeout(10000));
         } catch (Exception ignore) { }
         waitForAngular(400);
         List<String> bottom = stockedSelectedRows();

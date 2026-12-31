@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 
 /**
  * Investigation &gt; Lab &gt; Histo Pathology &gt; <b>Specimen Collection</b> ({@code #/SpecimenCollection}), <b>Grossing</b> ({@code #/Grossing}),
- * <b>Sliding</b> ({@code #/Slideing}) and <b>Issue Block And Slide</b> ({@code #/IssueBlockOnSlid}).
+ * <b>Sliding</b> ({@code #/Slideing}), <b>Issue Block And Slide</b> ({@code #/IssueBlockOnSlid}) and <b>Histo Report Delivery</b> ({@code #/HistoReportDelivery}).
  *
  * <p>The screens are built the same way: a filter (date range with times, Patient Type, Search), the <b>List of Orders</b> and the <b>Test Details</b>.
  * Clicking an order fills Test Details with that order's tests only; the test itself is then selected with the tick in its Select column. The action
@@ -25,15 +25,20 @@ import java.util.regex.Pattern;
  *   <li><b>Transfer</b> (Issue Block And Slide; no time boxes in its filter): tick the blocks under Gross and the slides under Slide, Issue BY, OK. A specimen
  *       can be issued only once: OK is then switched off. The slides are read only the first time the window is opened, so for another specimen the
  *       screen has to be opened again (application fault, seen 29/12/2026).</li>
+ *   <li><b>Delivered</b> (Histo Report Delivery; its filter also needs a Sub Group, and List of Orders has to be opened first): Delivered By, which is the
+ *       signed-in user and cannot be changed, then Save.</li>
  * </ul>
  */
 public class HistoPathologyScreen extends BasePage {
 
-    public static final String SPECIMEN_COLLECTION = "Specimen Collection", GROSSING = "Grossing", SLIDING = "Sliding", ISSUE = "Issue Block And Slide";
+    public static final String SPECIMEN_COLLECTION = "Specimen Collection", GROSSING = "Grossing", SLIDING = "Sliding", ISSUE = "Issue Block And Slide",
+            REPORT_DELIVERY = "Histo Report Delivery";
 
     private static final String TESTS = "#grid2";
-    /** The list of orders: #grid1 on Issue Block And Slide, #tokengenerationgrid on the other screens. */
+    /** The list of orders: #grid1 on Issue Block And Slide and Histo Report Delivery, #tokengenerationgrid on the other screens. */
     private final String ordersGrid;
+    /** What the filter's fields are called: ReportDelivery on Histo Report Delivery, SampleCollection on the other screens. */
+    private final String filter;
     private static final String JS = "const norm=s=>(s||'').replace(/\\s+/g,' ').trim(); const vis=e=>!!e && !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);"
             + " const ents=id=>{ const r=document.querySelector(id+' .ui-grid-row'); return r? angular.element(r).scope().grid.rows.filter(x=>x.visible!==false).map(x=>x.entity) : []; };";
 
@@ -44,8 +49,10 @@ public class HistoPathologyScreen extends BasePage {
     public HistoPathologyScreen(Page page, String screen) {
         super(page);
         this.screen = screen;
-        this.route = GROSSING.equals(screen) ? "#/Grossing" : SLIDING.equals(screen) ? "#/Slideing" : ISSUE.equals(screen) ? "#/IssueBlockOnSlid" : "#/SpecimenCollection";
-        this.ordersGrid = ISSUE.equals(screen) ? "#grid1" : "#tokengenerationgrid";
+        this.route = GROSSING.equals(screen) ? "#/Grossing" : SLIDING.equals(screen) ? "#/Slideing" : ISSUE.equals(screen) ? "#/IssueBlockOnSlid"
+                : REPORT_DELIVERY.equals(screen) ? "#/HistoReportDelivery" : "#/SpecimenCollection";
+        this.ordersGrid = ISSUE.equals(screen) || REPORT_DELIVERY.equals(screen) ? "#grid1" : "#tokengenerationgrid";
+        this.filter = REPORT_DELIVERY.equals(screen) ? "ReportDelivery" : "SampleCollection";
     }
 
     /** One test of the Test Details list. */
@@ -68,8 +75,8 @@ public class HistoPathologyScreen extends BasePage {
             try { link.click(new Locator.ClickOptions().setTimeout(8000)); }
             catch (Exception e) { problem = "the menu entry " + screen + " was not shown"; continue; }
             try {
-                page.waitForFunction("(r) => location.hash.toLowerCase()===r.toLowerCase() && !!document.querySelector(\"input[ng-model='SampleCollection.FromDate']\") && !!document.querySelector('#grid2')",
-                        route, new Page.WaitForFunctionOptions().setTimeout(20000));
+                page.waitForFunction("([r, f]) => location.hash.toLowerCase()===r.toLowerCase() && !!document.querySelector(\"input[ng-model='\"+f+\".FromDate']\") && !!document.querySelector('#grid2')",
+                        Arrays.asList(route, filter), new Page.WaitForFunctionOptions().setTimeout(20000));
                 waitForAngular(2000);
                 problem = "";
                 return true;
@@ -82,16 +89,16 @@ public class HistoPathologyScreen extends BasePage {
 
     /** Enters the date range and times. Returns what the boxes then show, "from - to". */
     public String enterRange(String from, String fromTime, String to, String toTime) {
-        Object on = page.evaluate("() => { const e=document.querySelector(\"input[ng-model='SampleCollection.IsDateRange']\"); if(e && !e.checked) e.click(); return !e || e.checked; }");
+        Object on = page.evaluate("(f) => { const e=document.querySelector(\"input[ng-model='\"+f+\".IsDateRange']\"); if(e && !e.checked) e.click(); return !e || e.checked; }", filter);
         if (!Boolean.TRUE.equals(on)) problem = "Date Range could not be switched on";
         waitForAngular(300);
-        setBox("SampleCollection.ToDate", 0, to);         // To first: a From Date after the To Date is refused
-        setBox("SampleCollection.FromDate", 0, from);
+        setBox(filter + ".ToDate", 0, to);         // To first: a From Date after the To Date is refused
+        setBox(filter + ".FromDate", 0, from);
         setBox("inputTime", 0, fromTime);
         setBox("inputTime", 1, toTime);
         waitForAngular(500);
         page.evaluate("() => document.body.click()");
-        return box("SampleCollection.FromDate", 0) + " " + box("inputTime", 0) + " - " + box("SampleCollection.ToDate", 0) + " " + box("inputTime", 1);
+        return box(filter + ".FromDate", 0) + " " + box("inputTime", 0) + " - " + box(filter + ".ToDate", 0) + " " + box("inputTime", 1);
     }
 
     private void setBox(String model, int index, String value) {
@@ -115,7 +122,7 @@ public class HistoPathologyScreen extends BasePage {
     }
 
     /** Selects Patient Type (OPD / IPD / All). */
-    public boolean choosePatientType(String text) { return radio("SampleCollection.OPDIPD", text); }
+    public boolean choosePatientType(String text) { return radio(filter + ".OPDIPD", text); }
 
     /** Specimen Collection only: Non Collected / Collected / All. */
     public boolean chooseStatus(String text) { return radio("SampleCollection.SampleCollected", text); }
@@ -130,7 +137,7 @@ public class HistoPathologyScreen extends BasePage {
     /** Clicks Search and returns the orders listed, "date, order no, patient (MRN)". */
     public List<String> search() {
         watchToasts();
-        try { page.locator("button[ng-click^='GetOrderTestDetails']:visible, button[ng-click^='fnSearchorderbooking']:visible").first().click(new Locator.ClickOptions().setTimeout(8000)); }
+        try { page.locator("button[ng-click^='GetOrderTestDetails']:visible, button[ng-click^='fnSearchorderbooking']:visible, button[ng-click^='fnGetAllReportDelivery']:visible").first().click(new Locator.ClickOptions().setTimeout(8000)); }
         catch (Exception e) { problem = "Search could not be clicked"; return new ArrayList<>(); }
         waitForAngular(2500);
         for (int i = 0; i < 20 && orders().isEmpty() && shownToasts().isEmpty(); i++) waitForAngular(500);
@@ -392,6 +399,67 @@ public class HistoPathologyScreen extends BasePage {
         } catch (Exception e) { return false; }
     }
 
+    // ---- Histo Report Delivery -------------------------------------------------------------------------------------
+
+    private static final String DELIVERED = "#CashModal";
+
+    /** Delivered / Not Delivered of the filter. */
+    public boolean chooseDelivered(boolean delivered) { return radio("ReportDelivery.ReportUploaded", delivered ? "Delivered" : "Not Delivered"); }
+
+    /** Selects the Sub Group (required for the search). Returns what the box then shows, "" when it is not offered. */
+    public String chooseSubGroup(String name) {
+        Object r = page.evaluate("(n) => { const s=document.querySelector('#subgroupid'); const o=s && [...s.options].find(x=>x.text.trim()===n); if(!o) return '';"
+                + " s.value=o.value; s.dispatchEvent(new Event('change',{bubbles:true})); if(window.jQuery) jQuery(s).trigger('change'); return s.options[s.selectedIndex].text.trim(); }", name);
+        waitForAngular(500);
+        return r == null ? "" : r.toString();
+    }
+
+    /** Opens the List of Orders panel, which is closed at first. The Search fills the list only while the panel is open. */
+    public boolean openOrdersPanel() {
+        try {
+            if (!page.locator("#grid1").isVisible()) page.locator("#lstOrder").click(new Locator.ClickOptions().setTimeout(6000));
+            page.waitForFunction("() => { const g=document.querySelector('#grid1'); return !!g && g.offsetHeight>50; }", null, new Page.WaitForFunctionOptions().setTimeout(8000));
+            waitForAngular(1500);
+            return true;
+        } catch (Exception e) { problem = "the List of Orders could not be opened"; return false; }
+    }
+
+    /** Clicks Delivered and waits for its window. */
+    public boolean openDeliveredDialog() {
+        watchToasts();
+        try {
+            page.locator("button[ng-click^='opendeliveredpopup']:visible").first().click(new Locator.ClickOptions().setTimeout(8000));
+            page.waitForFunction("(s) => { const m=document.querySelector(s); return !!m && m.offsetHeight>0; }", DELIVERED, new Page.WaitForFunctionOptions().setTimeout(10000));
+            waitForAngular(1000);
+            return true;
+        } catch (Exception e) { problem = "the window did not open" + (shownToasts().isEmpty() ? "" : "; message " + shownToasts()); return false; }
+    }
+
+    /** Fills Delivered By. The application enters the signed-in user and locks the box; a person is selected only when the box is empty and can be used. Returns the name shown. */
+    public String fillDeliveredBy() {
+        Object r = page.evaluate("() => { const s=document.querySelector('#CashModal #deliveredby'); if(!s) return ''; const blank=o=>!o||!o.value||/^select$/i.test(o.text.trim());"
+                + " if(blank(s.options[s.selectedIndex]) && !s.disabled){ const o=[...s.options].find(x=>!blank(x)); if(o){ s.value=o.value; s.dispatchEvent(new Event('change',{bubbles:true})); if(window.jQuery) jQuery(s).trigger('change'); } }"
+                + " const o=s.options[s.selectedIndex]; return blank(o)? '' : o.text.trim(); }");
+        waitForAngular(400);
+        return r == null ? "" : r.toString();
+    }
+
+    public boolean closeDeliveredDialog() {
+        try { page.locator(DELIVERED + " button[ng-click^='resetForm']").click(new Locator.ClickOptions().setTimeout(6000)); return hidden(DELIVERED); }
+        catch (Exception e) { return false; }
+    }
+
+    /** True once the application tried to e-mail the patient after the delivery (see {@link #blockPatientEmail}). */
+    public boolean emailBlocked;
+
+    /** After a delivery the application may e-mail the report to the patient; a test must not do that, so this one request is answered here and never leaves the browser. */
+    public void blockPatientEmail() {
+        page.route(Pattern.compile("SendSMsandEmail", Pattern.CASE_INSENSITIVE), r -> {
+            emailBlocked = true;
+            r.fulfill(new com.microsoft.playwright.Route.FulfillOptions().setStatus(200).setContentType("application/json").setBody("[]"));
+        });
+    }
+
     // ---- dialogs and saving ----------------------------------------------------------------------------------------
 
     private boolean openDialog(String id) {
@@ -415,7 +483,8 @@ public class HistoPathologyScreen extends BasePage {
     /** Clicks OK in the open dialog and returns the message shown, "" when none came. */
     public String clickOk() {
         toastShot = null;
-        String fn = GROSSING.equals(screen) ? "IUDGrossing" : SLIDING.equals(screen) ? "IUDSliding" : ISSUE.equals(screen) ? "IUDEssueAndBlock" : "IUDspecimanCollection";
+        String fn = GROSSING.equals(screen) ? "IUDGrossing" : SLIDING.equals(screen) ? "IUDSliding" : ISSUE.equals(screen) ? "IUDEssueAndBlock"
+                : REPORT_DELIVERY.equals(screen) ? "IUDReportDelivery" : "IUDspecimanCollection";
         watchToasts();
         try { page.locator("button[ng-click^='" + fn + "']:visible").first().click(new Locator.ClickOptions().setTimeout(6000)); }
         catch (Exception e) { problem = "OK could not be clicked"; return ""; }

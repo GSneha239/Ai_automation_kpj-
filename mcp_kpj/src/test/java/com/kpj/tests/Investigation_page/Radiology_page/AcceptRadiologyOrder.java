@@ -143,13 +143,13 @@ public class AcceptRadiologyOrder extends DevHisBase {
         if (acceptRows == 0) {
             addSummary("Result (Accept)", "FAILED — no radiology order to accept");
         } else {
-            String picked = ar.selectListOfOrdersRow(0);
-            int testRowsAfterPick = ar.rowCount();
+            String picked = ar.selectOrderWithTests();
+            int testRowsAfterPick = ar.testCount();
             step(page, "[Accept] Select a record from List of Orders",
                     "Click a row in List of Orders to load it into Test",
                     "The Test grid fills with that order's item(s)",
                     (testRowsAfterPick > 0
-                        ? "PASSES: " + picked + "; Test now lists " + ar.describeRows()
+                        ? "PASSES: " + picked + "; Test now lists " + ar.describeTests()
                         : "FAILS: " + picked + "; Test is still empty after the click"),
                     testRowsAfterPick > 0 ? "PASS" : "FAIL");
 
@@ -268,13 +268,13 @@ public class AcceptRadiologyOrder extends DevHisBase {
         if (rejectRows == 0) {
             addSummary("Result (Reject)", "FAILED — nothing to reject");
         } else {
-            String rejectPicked = ar.selectListOfOrdersRow(0);
-            int rejectTestRows = ar.rowCount();
+            String rejectPicked = ar.selectOrderWithTests();
+            int rejectTestRows = ar.testCount();
             step(page, "[Reject] Select a record from List of Orders",
                     "Click a row in List of Orders to load it into Test",
                     "The Test grid fills with that order's item(s)",
                     (rejectTestRows > 0
-                        ? "PASSES: " + rejectPicked + "; Test now lists " + ar.describeRows()
+                        ? "PASSES: " + rejectPicked + "; Test now lists " + ar.describeTests()
                         : "FAILS: " + rejectPicked + "; Test is still empty after the click"),
                     rejectTestRows > 0 ? "PASS" : "FAIL");
 

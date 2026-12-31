@@ -187,7 +187,7 @@ public class DialysisRecord extends BasePage {
     /** The rows the list shows as {MRN, Patient Name, Dialysis Date}. */
     public List<String[]> rows() {
         Object r = page.evaluate("() => {" + JS + " return [...document.querySelectorAll('#grid1 .ui-grid-canvas .ui-grid-row')].filter(r=>r.textContent.trim().length>0)"
-                + ".map(r=>{ const c=[...r.querySelectorAll('.ui-grid-cell')].map(x=>norm(x.textContent)); return [c[1]||'', c[2]||'', c[3]||'']; }); }");
+                + ".map(r=>{ const c=[...r.querySelectorAll('.ui-grid-cell')].map(x=>norm(x.textContent)); const d=c.findIndex(t=>/^\\d{2}\\/\\d{2}\\/\\d{4}/.test(t)); const i=d>=2?d-2:0; return [c[i]||'', c[i+1]||'', c[i+2]||'']; }); }");
         List<String[]> out = new ArrayList<>();
         if (r instanceof List) for (Object row : (List<?>) r) { List<?> c = (List<?>) row; out.add(new String[]{String.valueOf(c.get(0)), String.valueOf(c.get(1)), String.valueOf(c.get(2))}); }
         return out;

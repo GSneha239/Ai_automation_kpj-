@@ -279,11 +279,15 @@ public class PaymentSettlementPayor extends DevHisBase {
                     if (!why.isEmpty()) return new String[]{"BLOCKED", why};
                     pay.toggleSelectAll("SelectAllPharmacy");
                     int before = pay.blockedWrites.size();
+                    String counter = pay.clearCashCounter();
                     pay.clickSettleBill();
-                    List<String> a = pay.waitForAlert(3000);
-                    pay.toggleSelectAll("SelectAllPharmacy");
+                    List<String> a = pay.waitForAlert(5000);
+                    String box = pay.confirmDialogText();      // a message can also come as a box or toast
+                    if (a.isEmpty() && !box.isEmpty()) a.add(box);
+                    pay.dismissModals();                       // the message window lies over the list
+                    try { pay.toggleSelectAll("SelectAllPharmacy"); } catch (Exception ignore) { }      // only tidying up
                     boolean wrote = pay.blockedWrites.size() > before;
-                    return r(!a.isEmpty() && !wrote, "Messages: " + a + " | payment request attempted: " + wrote);
+                    return r(!a.isEmpty() && !wrote, "Cash Counter: " + counter + " | Messages: " + a + " | payment request attempted: " + wrote);
                 });
 
         tc("PAY-18", "Settle a payment", "Would post INSERTPAYMENT", "(write operation - not executed)",

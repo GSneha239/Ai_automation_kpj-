@@ -126,6 +126,7 @@ public class PayableScheduleMaster extends DevHisBase {
                 if (ok) break;
                 if (!psm.lastToasts.toLowerCase().contains("already") && !tl.contains("overlap")) break;   // this payable already works in that time: take the next one
             }
+            psm.skipLastPayable();       // refused: the same person overlaps under every department
             // fresh form, next department/payable
             if (!psm.clickBack()) break;
             if (!(psm.clickAdd() && psm.addFormOpen())) break;

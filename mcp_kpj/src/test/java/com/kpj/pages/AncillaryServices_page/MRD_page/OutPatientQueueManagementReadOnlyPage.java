@@ -52,7 +52,7 @@ public class OutPatientQueueManagementReadOnlyPage extends ReadOnlyScreen {
     public static final String REG_TYPE = "queue.patientregtypeid";
     public static final String NRIC = "Registration.NationalId";
     public static final String PASSPORT = "Registration.FamilyName";
-    public static final String QUICK_SEARCH_CSS = "input#opSearchText";
+    public static final String QUICK_SEARCH_CSS = "input[placeholder='Search queue']";
 
     /** Action buttons: label, ng-click fragment. Order = the 19 buttons of the workbook. */
     public static final String[][] ACTION_BUTTONS = {
@@ -105,6 +105,7 @@ public class OutPatientQueueManagementReadOnlyPage extends ReadOnlyScreen {
                 route.fallback();
                 return;
             }
+            if (fallRiskSaveAllowed && low.split("\\?")[0].endsWith("/api/opipfallriskassessment/save")) { route.resume(); return; }
             String method = req.method().toUpperCase();
             String path = url.split("\\?")[0];
             String segment = path.substring(path.lastIndexOf('/') + 1);
@@ -438,6 +439,7 @@ public class OutPatientQueueManagementReadOnlyPage extends ReadOnlyScreen {
                 + " if (window.jQuery) jQuery(s).val(o.value).trigger('change'); else { s.value=o.value; s.dispatchEvent(new Event('change')); }"
                 + " return true; }", List.of(ngModel, optionText));
         waitForAngular(800);
+        page.waitForTimeout(1500);          // the screen searches by itself after a filter change: let that answer arrive before the script searches
         return Boolean.TRUE.equals(r);
     }
 
@@ -455,6 +457,17 @@ public class OutPatientQueueManagementReadOnlyPage extends ReadOnlyScreen {
      */
     @SuppressWarnings("unchecked")
     public List<String> select2Search(String ngModel, String text) {
+        // older select2: its box stands before the select, and the open list carries .select2-drop-active
+        Locator old = page.locator(ROOT + " .select2-container:has(+ select[ng-model='" + ngModel + "']) .select2-choice").first();
+        if (old.count() > 0) {
+            old.click();
+            waitForAngular(400);
+            if (text != null && !text.isEmpty()) { page.locator("#select2-drop:visible .select2-input, .select2-drop-active:visible .select2-input").first().fill(text); waitForAngular(700); }
+            Object list = page.evaluate("() => [...document.querySelectorAll('.select2-drop-active .select2-result-label')].filter(o => o.offsetHeight > 0).map(o => (o.textContent||'').trim())");
+            page.keyboard().press("Escape");
+            waitForAngular(300);
+            return list instanceof List ? (List<String>) list : List.of();
+        }
         Locator sel = page.locator(ROOT + " select[ng-model='" + ngModel + "'] + .select2-container .select2-selection, "
                 + ROOT + " select[ng-model='" + ngModel + "'] + span.select2 .select2-selection").first();
         sel.click();
@@ -482,7 +495,7 @@ public class OutPatientQueueManagementReadOnlyPage extends ReadOnlyScreen {
     }
 
     private Locator searchButton() {
-        return page.locator(ROOT + " button[type='submit']").filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*Search\\s*$"))).locator("visible=true").first();
+        return page.locator(ROOT + " button").filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*Search\\s*$"))).locator("visible=true").first();
     }
 
     /** Click Search and wait for the list request whose body contains every fragment in {@code bodyMustContain}. */
@@ -612,7 +625,7 @@ public class OutPatientQueueManagementReadOnlyPage extends ReadOnlyScreen {
     /** Type into the column filter box under {@code header}; falls back to the grid's own filter term when the header cell is not rendered (virtualised columns). */
     public void typeColumnFilter(String header, String text) {
         Locator input = page.locator(ROOT + " .ui-grid-header-cell").filter(new Locator.FilterOptions()
-                .setHas(page.locator(".ui-grid-header-cell-label").filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*" + Pattern.quote(header) + "\\s*$")))))
+                .setHas(page.locator(".ui-grid-header-cell-label").filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*" + literal(header) + "\\s*$")))))
                 .locator("input.ui-grid-filter-input").first();
         boolean typed = false;
         try {
@@ -644,7 +657,7 @@ public class OutPatientQueueManagementReadOnlyPage extends ReadOnlyScreen {
 
     /** Click the header of {@code header} (real click on its label) and return the sort direction the grid reports ("asc", "desc" or ""). */
     public String clickHeaderSort(String header) {
-        Locator label = page.locator(ROOT + " .ui-grid-header-cell-label").filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*" + Pattern.quote(header) + "\\s*$"))).first();
+        Locator label = page.locator(ROOT + " .ui-grid-header-cell-label").filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*" + literal(header) + "\\s*$"))).first();
         try { label.scrollIntoViewIfNeeded(new Locator.ScrollIntoViewIfNeededOptions().setTimeout(3000)); } catch (Exception ignore) { }
         label.click();
         waitForAngular(800);
@@ -770,7 +783,7 @@ public class OutPatientQueueManagementReadOnlyPage extends ReadOnlyScreen {
     public boolean tickRow(int index) {
         Locator c = rowSelector(index);
         try {
-            if (c.count() <= index) return false;
+            if (c.count() == 0) return false;
             c.click(new Locator.ClickOptions().setTimeout(6000));
             waitForAngular(700);
             return true;
@@ -783,6 +796,11 @@ public class OutPatientQueueManagementReadOnlyPage extends ReadOnlyScreen {
 
     public boolean headerSelectAllPresent() {
         return Boolean.TRUE.equals(page.evaluate("() => { const root=document.querySelector(\"" + ROOT + "\"); return !!root.querySelector('.ui-grid-header .ui-grid-selection-row-header-buttons, .ui-grid-header .ui-grid-icon-ok, .ui-grid-header [ng-click*=headerButtonClick]'); }"));
+    }
+
+    /** False when the table lets the user select only one row at a time. */
+    public boolean severalRowsSelectable() {
+        return !Boolean.FALSE.equals(page.evaluate("() => { " + GRID_JS + " return grid ? grid.options.multiSelect !== false : null; }"));
     }
 
     public boolean clickHeaderSelectAll() {
@@ -805,6 +823,48 @@ public class OutPatientQueueManagementReadOnlyPage extends ReadOnlyScreen {
                 break;
             }
         }
+    }
+
+    // ---- Fall Risk Assessment window (the one place this suite saves: own test patients only) ------------------
+
+    private static final String FRA = "#OpipFallRiskAssessmentModal";
+    private boolean fallRiskSaveAllowed = false;
+
+    public boolean fallRiskOpen() { return page.locator(FRA + " .fall-risk-btn-cancel").isVisible(); }
+
+    /** Answers every question (the first YES, the others NO) and selects the first intervention. Returns the answers as Y / N letters. */
+    public String fallRiskAnswerAll() {
+        Locator yes = page.locator(FRA + " .fall-risk-btn-yes"), no = page.locator(FRA + " .fall-risk-btn-no");
+        int n = yes.count();
+        for (int i = 0; i < n; i++) (i == 0 ? yes : no).nth(i).click(new Locator.ClickOptions().setTimeout(5000));
+        Locator box = page.locator(FRA + " .fall-risk-intervention-list input[type=checkbox]");
+        if (box.count() > 0 && !box.first().isChecked()) box.first().click(new Locator.ClickOptions().setTimeout(5000).setForce(true));
+        waitForAngular(500);
+        return fallRiskAnswers();
+    }
+
+    /** The answers now shown in the window: Y, N, or - for a question without an answer. */
+    public String fallRiskAnswers() {
+        return String.valueOf(page.evaluate("s => [...document.querySelectorAll(s+' .fall-risk-btn-yes')].map(y => { const n=y.parentElement.querySelector('.fall-risk-btn-no');"
+                + " return y.classList.contains('active-yes') ? 'Y' : n && n.classList.contains('active-no') ? 'N' : '-'; }).join('')", FRA));
+    }
+
+    /** Clicks Apply and returns the messages shown. */
+    public List<String> fallRiskApply() {
+        clearToasts();
+        fallRiskSaveAllowed = true;
+        try {
+            page.locator(FRA + " .fall-risk-btn-apply").click(new Locator.ClickOptions().setTimeout(5000));
+            return waitForMessage(15_000);
+        } finally {
+            page.waitForTimeout(800);
+            fallRiskSaveAllowed = false;
+        }
+    }
+
+    public void fallRiskCancel() {
+        page.locator(FRA + " .fall-risk-btn-cancel").click(new Locator.ClickOptions().setTimeout(5000));
+        waitForAngular(900);
     }
 
     // ---- action buttons ------------------------------------------------------------------------------
@@ -885,7 +945,8 @@ public class OutPatientQueueManagementReadOnlyPage extends ReadOnlyScreen {
         Object r = page.evaluate("() => { const vis=e=>e.getBoundingClientRect().height>0;"
                 + " const c=[...document.querySelectorAll('.modal.in, .jconfirm-box, .ng-confirm-box, .swal2-popup, .sweet-alert')].filter(vis); const m=c[c.length-1]; if(!m) return '';"
                 + " const bs=[...m.querySelectorAll('button,a.btn,input[type=button],[data-dismiss=modal]')].filter(vis);"
-                + " const pick=bs.find(b=>/^\\s*(cancel|close|no|back|exit)\\s*$/i.test((b.textContent||b.value||b.title||'').trim()))"
+                + " const pick=bs.find(b=>/^\\s*(cancel|close|back|exit)\\s*$/i.test((b.textContent||b.value||b.title||'').trim()))"
+                + "   || bs.find(b=>/^\\s*no\\s*$/i.test((b.textContent||b.value||'').trim()) && !/yesno/.test(b.className))"      // NO beside a checklist question is an answer, not a way out
                 + "   || bs.find(b=>b.classList.contains('close') || b.getAttribute('data-dismiss')==='modal' || /×|&times;/.test(b.innerHTML||''));"
                 + " if(!pick) return ''; const t=(pick.textContent||pick.value||'x').replace(/\\s+/g,' ').trim() || 'x'; pick.click(); return t; }");
         waitForAngular(900);
@@ -925,11 +986,11 @@ public class OutPatientQueueManagementReadOnlyPage extends ReadOnlyScreen {
     @SuppressWarnings("unchecked")
     public List<String> openRowActionMenu(int index) {
         Locator b = page.locator(ROOT + " [ng-click*='opOpenActionMenu']").nth(index);
-        if (b.count() <= index) return List.of();
+        if (b.count() == 0) return List.of();
         b.click(new Locator.ClickOptions().setTimeout(5000));
         waitForAngular(700);
         Object r = page.evaluate("() => { const m=[...document.querySelectorAll('.dropdown-menu,.op-action-menu,[class*=action-menu],ul[role=menu],.ui-grid-menu')].filter(e=>e.getBoundingClientRect().height>0 && e.getBoundingClientRect().width>0);"
-                + " const e=m[m.length-1]; if(!e) return []; return [...e.querySelectorAll('li,a,button')].map(x=>((x.title||'')+'|'+(x.textContent||'')).replace(/\\s+/g,' ').trim()).filter(t=>t.replace('|','')); }");
+                + " const e=m.find(x=>x.classList.contains('op-action-menu')) || m[m.length-1]; if(!e) return []; return [...e.querySelectorAll('li,a,button')].map(x=>((x.title||'')+'|'+(x.textContent||'')).replace(/\\s+/g,' ').trim()).filter(t=>t.replace('|','')); }");
         page.keyboard().press("Escape");
         page.mouse().click(2, 2);
         waitForAngular(300);
@@ -984,6 +1045,22 @@ public class OutPatientQueueManagementReadOnlyPage extends ReadOnlyScreen {
     }
 
     /** Click an export control (client-side file) and capture the download. No print dialog is opened by this method. */
+    /** The PDF opens in a new browser tab. Returns that tab's address (the tab is closed again), "" when none opened. */
+    public String pdfTabAddress(int timeoutMs) {
+        try {
+            page.evaluate("() => { const f=document.createElement('iframe'); f.style.display='none'; document.body.appendChild(f); window.open=f.contentWindow.open.bind(window); }");
+            Page tab = page.waitForPopup(new Page.WaitForPopupOptions().setTimeout(timeoutMs), () -> page.locator(ROOT + " [ng-click*=\"opExport('pdf')\"]").locator("visible=true").first().click());
+            for (int i = 0; i < 40 && !tab.url().startsWith("blob:"); i++) page.waitForTimeout(500);
+            String url = tab.url();
+            tab.close();
+            return url;
+        } catch (Exception e) {
+            return "";
+        } finally {
+            hookAlerts();
+        }
+    }
+
     public ExportOutcome clickExport(String ngClickFragment, int timeoutMs) {
         ExportOutcome o = new ExportOutcome();
         clearToasts();
@@ -1024,8 +1101,11 @@ public class OutPatientQueueManagementReadOnlyPage extends ReadOnlyScreen {
     }
 
     /** Real click on a tab anchor by its text. */
+    /** The text as a pattern the browser understands too (Pattern.quote writes \\Q..\\E, which it does not). */
+    private static String literal(String text) { return text.trim().replaceAll("([\\\\.\\[\\]{}()*+?^$|/])", "\\\\$1"); }
+
     public boolean clickTab(String text) {
-        Locator t = page.locator(ROOT + " a[ng-click*='fnToggleFilterPanel']").filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*" + Pattern.quote(text) + "\\s*$"))).locator("visible=true").first();
+        Locator t = page.locator(ROOT + " a[ng-click*='fnToggleFilterPanel']").filter(new Locator.FilterOptions().setHasText(Pattern.compile("^\\s*" + literal(text) + "\\s*$"))).locator("visible=true").first();
         try {
             if (t.count() == 0) return false;
             dismissReloadPrompt();

@@ -247,7 +247,7 @@ public class AppointmentListPage extends BasePage {
         try {
             page.waitForFunction(
                     "() => { const e=[...document.querySelectorAll('input')].find(x=>x.getAttribute('ng-model')==='PatientData.FromApptTime' && x.offsetParent!==null); return e && (e.value||'').trim().length>0; }",
-                    null, new Page.WaitForFunctionOptions().setTimeout(12000));
+                    null, new Page.WaitForFunctionOptions().setTimeout(4000));      // the screen no longer fills in the old time
         } catch (Exception ignore) {
             System.out.println("clickRescheduleAndOpenBooking: From time did not populate within timeout");
         }
@@ -398,14 +398,16 @@ public class AppointmentListPage extends BasePage {
     }
 
     /**
-     * Reschedule save: on the Book Appointment page there is NO Save button — click the footer
-     * <b>"Reschedule Appointment"</b> button, confirm the "Do you want to Save" alert, and capture the
+     * Reschedule save: click the footer <b>Save</b> button (called "Reschedule Appointment" before December 2026), confirm the "Do you want to Save" alert, and capture the
      * report tab that opens. Returns the report tab, or null.
      */
     public Page saveRescheduleAndCaptureReport() {
         page.evaluate("() => { window.__alerts=[]; document.querySelectorAll('#toast-container .toast').forEach(t=>t.remove());"
-                + " const b=[...document.querySelectorAll('button')].find(x=>/reschedule appointment/i.test((x.textContent||'').trim()) && x.getBoundingClientRect().width>0);"
-                + " if(b){ try{ const sc=angular.element(b).scope(); sc.$apply(function(){ sc.IsClicked=true; }); }catch(e){} b.click(); } }");
+                + " document.querySelectorAll('[data-auto-resave]').forEach(x=>x.removeAttribute('data-auto-resave')); const vis=x=>x&&x.getBoundingClientRect().width>0;"
+                + " const b=[...document.querySelectorAll('button')].find(x=>/reschedule appointment/i.test((x.textContent||'').trim()) && vis(x)) || [document.querySelector('#btnSave')].find(vis);"
+                + " if(b) b.setAttribute('data-auto-resave','1'); }");
+        try { page.locator("[data-auto-resave]").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(8000)); }
+        catch (Exception e) { System.out.println("saveRescheduleAndCaptureReport: the Save button could not be clicked (missing or switched off)"); }
         waitForAngular(600);
         try {
             page.waitForSelector(".ng-confirm-box button, .jconfirm button, button.btn-danger:has-text('SAVE')",
@@ -649,6 +651,8 @@ public class AppointmentListPage extends BasePage {
 
     /** Outcome of selecting a row and clicking "Request MRD File". */
     public static class MRDResult {
+        /** What the server answered when the request failed ("server error 500"), "" when it did not. */
+        public String error = "";
         /** "PatientName / AppointmentNo" of the selected appointment. */
         public String label;
         /** patientid of the selected row — lets a caller exclude every appointment for the SAME patient
@@ -740,6 +744,10 @@ public class AppointmentListPage extends BasePage {
         res.label = m.get("label") == null ? null : m.get("label").toString();
         res.patientId = (m.get("patientId") instanceof Number) ? ((Number) m.get("patientId")).longValue() : 0L;
         waitForAngular(500);
+        final String[] serverError = {""};
+        java.util.function.Consumer<com.microsoft.playwright.Response> onError = r -> { if (r.status() >= 400 && r.url().toLowerCase().contains("/mrdfile/")) serverError[0] = "server error " + r.status(); };
+        page.onResponse(onError);
+        try {
         Object clickDiag = page.evaluate("() => { window.__alerts=[]; const all=[...document.querySelectorAll(\"button[ng-click='fnRequestMRDFile()']\")];"
                 + "const b=all.find(x=>x.offsetParent!==null);"
                 + "if(!b) return 'not-found (total-in-dom=' + all.length + ')';"
@@ -762,8 +770,11 @@ public class AppointmentListPage extends BasePage {
                 res.reportPng = captureReportPng(res.reportTab);
                 return res;
             }
+            if (!serverError[0].isEmpty()) break;
             page.waitForTimeout(250);
         }
+        } finally { page.offResponse(onError); }
+        res.error = serverError[0];
         return res; // neither branch fired
     }
 

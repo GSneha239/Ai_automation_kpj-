@@ -4,6 +4,7 @@ import com.kpj.core.DevHisBase;
 import com.kpj.pages.LoginPage;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 // The page object is also named ItemSaleReturn — referenced by its fully-qualified name.
@@ -64,6 +65,11 @@ public class ItemSaleReturn extends DevHisBase {
 
     private static String dmy(LocalDate d) { return d.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")); }
 
+    private static String saleNo(String row) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("SALE\\w+").matcher(row);
+        return m.find() ? m.group() : "";
+    }
+
     @Override
     protected void body() {
         meta("Inventory - POS - Item Sale Return", "Inventory > POS > Item Sale Return",
@@ -87,7 +93,7 @@ public class ItemSaleReturn extends DevHisBase {
         if (!form) { addSummary("Result", "FAILED — the Item Sale Return form did not open"); return; }
 
         // 2) find a patient with something to return (silent scan: MRN, store, Get Sales, dates, Search, tick)
-        LocalDate to = LocalDate.now(), from = to.minusDays(DAYS_BACK);
+        LocalDate to = isr.siteDate(), from = to.minusDays(DAYS_BACK);
         List<String> candidates = PINNED_MRN.isEmpty() ? isr.candidateMrns(MAX_TRIES, (MAX_TRIES + 9) / 10) : List.of(PINNED_MRN);
         String chosen = "", chosenSale = "";
         StringBuilder skipped = new StringBuilder();
@@ -105,7 +111,11 @@ public class ItemSaleReturn extends DevHisBase {
                 isr.pickDate("ItemSale.todate", to);
                 List<String> sales = isr.clickSearchInPopup();
                 why = sales.isEmpty() ? "no sales in the range" : "sales found but nothing left to return";
-                for (int i = 0; i < sales.size(); i++) {
+                // newest sale first: an older one may already have a return waiting for approval, and the screen then refuses a second one
+                List<Integer> order = new ArrayList<>();
+                for (int i = 0; i < sales.size(); i++) order.add(i);
+                order.sort((a, b) -> saleNo(sales.get(b)).compareTo(saleNo(sales.get(a))));
+                for (int i : order) {
                     if (isr.tickSale(i) && isr.firstBalance() > 0) { chosen = mrn; chosenSale = isr.lastSale; break; }
                     isr.untickSale(i);
                 }
